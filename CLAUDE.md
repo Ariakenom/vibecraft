@@ -17,3 +17,19 @@
     fixed width.
   - Check by screenshotting before and after the change (same element
     boxes: `getBoundingClientRect` of the neighbours).
+- How the UI looks (the full checklist and how to take screenshots are in
+  `docs/ui-checklist.md`; read it before changing the interface):
+  - Colours come from the variables in `:root` (index.html): `--float`
+    for panels over the map, `--well`, `--slot`, `--panel`, `--line`,
+    `--bronze` for the one accent, `--ink`/`--muted` for text,
+    `--bad-text`/`--you-text` for red or blue text. No new hex values.
+  - Sentence case, no spaced capitals. Weights 400 and 500 (Alegreya Sans
+    has no 600); 700 only for the tiny keys and counts drawn on icons. The
+    display serif (Marcellus SC) is for titles, names and the big
+    Begin/Resume buttons, never small labels.
+  - Spacing on a 4px grid (2px steps inside small controls).
+  - Action buttons get a line icon from `ACT_ICONS`/`actIcon()`, never an
+    emoji or a Unicode symbol. On/off settings are `.ghost.toggle` buttons
+    with `aria-pressed` (`setPressed`).
+  - Text: plain statements, no "!"; short labels without a final period;
+    "a"/"an" before a name with `aN()`.

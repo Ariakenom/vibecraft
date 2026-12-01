@@ -64,7 +64,7 @@ await guest2.context().close();
 await host.waitForFunction(() => toastLog.some(m => / left\. The computer takes over .* when the game goes on/.test(m)), null, { timeout: 10000 });
 await guest.waitForFunction(() => toastLog.some(m => / left\. The computer takes over/.test(m)), null, { timeout: 10000 });
 check(true, "a player leaves while paused: the host and the others are told at once");
-check(await guest.evaluate(() => !$("netWait").hidden && /Paused by/.test($("netWait").textContent)) && await host.evaluate(() => /Press P to resume/.test($("netWait").textContent) && $("pauseBtn").textContent === "Resume"), "both are told it's paused");
+check(await guest.evaluate(() => !$("netWait").hidden && /Paused by/.test($("netWait").textContent)) && await host.evaluate(() => /Press P to resume/.test($("netWait").textContent) && $("pauseBtn").querySelector(".on").textContent === "Resume"), "both are told it's paused");
 // Orders given while paused go through once it runs again.
 await guest.evaluate(() => { readWorld(); const ids = []; for (let i = 0; i < entCount; i++) if (E(i, F.owner) === ME && E(i, F.kind) === 0) ids.push(E(i, F.id)); issue({ c: 1, ids: ids.slice(0, 2), x: 30, y: 30 }); });
 await host.keyboard.press("p");

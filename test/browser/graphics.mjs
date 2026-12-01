@@ -48,15 +48,16 @@ r = await pg.evaluate(() => {
   setGfx("grass", GFX_SETTINGS.find(s => s.key === "grass").fancy);
   const w = [0, 1].map(i => { setPressed("cheatBtn", i); return $("cheatBtn").getBoundingClientRect().width; });
   const v = [0, 1].map(i => { showLabel($("surrenderBtn"), i); return $("surrenderBtn").getBoundingClientRect().width; });
-  setPressed("cheatBtn", 0); showLabel($("surrenderBtn"), 0);
+  const pz = [0, 1].map(i => { showLabel($("pauseBtn"), i); return $("pauseBtn").getBoundingClientRect().width; });
+  setPressed("cheatBtn", 0); showLabel($("surrenderBtn"), 0); showLabel($("pauseBtn"), 0);
   // The tabs stay where they are, whichever tab is open (the card's top is pinned).
   const tabsAt = ["game", "players", "settings"].map(t => { showTab(document.querySelector("#menuScreen .card"), t); return document.querySelector("#menuScreen .tabs").getBoundingClientRect().top; });
   $("menuScreen").hidden = true;
-  return { h0, h1, w, v, tabsAt };
-  return { h0, h1, w, v };
+  return { h0, h1, w, v, pz, tabsAt };
 });
 check(r.h0 > 0 && r.h0 === r.h1, `a setting's row keeps its height when changed (${r.h0}, ${r.h1})`);
 check(r.w[0] === r.w[1] && r.v[0] === r.v[1], "the cheat and surrender buttons keep their width");
+check(r.pz[0] === r.pz[1], "Pause and Resume are the same width");
 check(new Set(r.tabsAt).size === 1, `the menu's tabs don't move between tabs (${r.tabsAt})`);
 
 // The effects, with a game on (drawing is off in tests, so step them by hand).
