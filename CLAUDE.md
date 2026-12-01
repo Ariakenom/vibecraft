@@ -9,8 +9,8 @@
   - A control that comes and goes keeps its space: hide it with
     `visibility: hidden` (a class), not the `hidden` attribute, which is
     `display: none !important` here (index.html) and collapses it.
-  - A button whose text changes ("Cheat mode: off/on", "Surrender" /
-    "Really surrender?") holds all its texts with `stableLabels` and
+  - A button whose text changes ("Surrender" / "Really surrender?")
+    holds all its texts with `stableLabels` and
     switches with `showLabel` (main.js), so it's always as wide as the
     longest.
   - Numbers that change get `font-variant-numeric: tabular-nums` and a

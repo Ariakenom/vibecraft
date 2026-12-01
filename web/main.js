@@ -1130,11 +1130,13 @@ function techCard(k) {
     (makes.length ? `<span>Makes <span class="cost inline">${slotsHtml(makes, false)}</span>${stat(k, 7) ? ` · ${stat(k, 7)} worker${stat(k, 7) === 1 ? "" : "s"}` : ""}</span>` : "") +
     (dep >= 0 ? `<span>Next to ${DEP_NAMES[dep]}</span>` : "") +
     (needs.length ? `<span class="needs">Needs ${needs.map(q => `<i class="${W.has_built(q) ? "ok" : ""}">${NAMES[q]}</i>`).join(" + ")}</span>` : "") +
-    `<span class="state">${grows != null ? (built ? "You have one" : `Grows from a ${NAMES[grows].toLowerCase()}`) : bld ? (built ? "Built" : open ? "Ready to build" : "Locked") : (open ? "Can train" : "Locked")}</span>`;
+    `<span class="state">${grows != null ? (built ? "You have one" : `Grows from ${aN(NAMES[grows].toLowerCase())}`) : bld ? (built ? "Built" : open ? "Ready to build" : "Locked") : (open ? "Can train" : "Locked")}</span>`;
   info.title = DESC[k] || "";
   card.append(info);
   return card;
 }
+// "a" or "an" before a name: an Iron Mine, a Hut.
+const aN = s => (/^[aeiou]/i.test(s) ? "an " : "a ") + s;
 const PERSON_ICON = '<svg viewBox="0 0 16 16"><circle cx="8" cy="4.5" r="2.8" fill="#d9c9a8"/><path d="M2.5 15c0-3.6 2.4-6 5.5-6s5.5 2.4 5.5 6z" fill="#d9c9a8"/></svg>';
 
 function renderSelection(force) {
@@ -1159,7 +1161,7 @@ function renderSelection(force) {
   } else if (sel.length === 0) {
     const d = document.createElement("div");
     d.className = "tips";
-    d.innerHTML = `<h3>Outlast your rivals</h3>Buildings <b>make</b> resources and everything you have <b>holds</b> some while it exists. Your free workers wait in the <b>town square</b>: they build, go to work and enlist by themselves, and every producer needs its workers standing there. Select a worker (or your Town Square) to build: a <b>Lumber Camp</b> by a forest, <b>Farms</b>, then <b>Huts</b>; each kind of food a hut gets is 2 more beds, and newcomers fill free beds. Press <kbd class="k">.</kbd> or the worker button at the bottom left to find workers left idle outside the square`;
+    d.innerHTML = `<h3>Outlast your rivals</h3>Buildings <b>make</b> resources, and everything you have <b>holds</b> some while it exists. Free workers wait in the <b>town square</b> and build, work and enlist by themselves; every producer needs its workers standing there.<p>Select a worker or your Town Square to build: a <b>Lumber Camp</b> by a forest, <b>Farms</b>, then <b>Huts</b>. Each kind of food a hut gets is 2 more beds, and newcomers fill free beds.</p><p>Press <kbd class="k">.</kbd> or the worker button at the bottom left to find workers idle outside the square.</p>`;
     panel.append(d);
   } else if (sel.length === 1) {
     singleInfo(panel, sel[0]);
@@ -1248,7 +1250,7 @@ function singleInfo(panel, i) {
     html += `<div class="statline"><b>${E(i, F.residents)}</b> of ${E(i, F.beds)} beds taken</div>`;
     if (owner === ME || observe) {
       html += `<div class="statline">Has ${have.length ? icons(have) : "nothing yet"}</div>`;
-      html += wants.length ? `<div class="statline">Wants ${icons(wants)} <span class="muted">(any ${wants.length > 1 ? `${house_room(k, goods)} of these` : "one"})</span></div>` : `<div class="statline">Has every good a ${NAMES[k]} can use.</div>`;
+      html += wants.length ? `<div class="statline">Wants ${icons(wants)} <span class="muted">(any ${wants.length > 1 ? `${house_room(k, goods)} of these` : "one"})</span></div>` : `<div class="statline">Has every good ${aN(NAMES[k])} can use.</div>`;
       if (owner === ME) html += houseTierLine(k, goods, E(i, F.residents), E(i, F.beds), id);
     }
   } else if (slotsOf(k, 1).length) {
@@ -1290,6 +1292,22 @@ function singleInfo(panel, i) {
   panel.append(por, info);
 }
 
+// Action icons: one line style (24 box, 1.75 stroke), drawn in the text colour.
+const ACT_ICONS = {
+  play: '<path d="M8 5.5v13l10.5-6.5z"/>',
+  pause: '<path d="M9 5.5v13M15 5.5v13"/>',
+  stop: '<rect x="6.5" y="6.5" width="11" height="11" rx="1.5"/>',
+  attack: '<path d="M4 4h3.5l9 9-3.5 3.5-9-9zM11.5 19l7.5-7.5M16 16l4 4"/>',
+  launch: '<path d="M12 3c3 2.6 4.2 6.4 3.4 11.5H8.6C7.8 9.4 9 5.6 12 3z"/><circle cx="12" cy="9" r="1.4"/><path d="M8.6 12.5L6 16.5h3M15.4 12.5l2.6 4h-3M12 17.5v3.5"/>',
+  arm: '<circle cx="12" cy="12" r="10"/><path d="M8.80 12.00L3.50 12.00A8.5 8.5 0 0 1 7.75 4.64L10.40 9.23A3.2 3.2 0 0 0 8.80 12.00ZM13.60 9.23L16.25 4.64A8.5 8.5 0 0 1 20.50 12.00L15.20 12.00A3.2 3.2 0 0 0 13.60 9.23ZM13.60 14.77L16.25 19.36A8.5 8.5 0 0 1 7.75 19.36L10.40 14.77A3.2 3.2 0 0 0 13.60 14.77Z" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/>',
+  demolish: '<path d="M13.5 4.5l6 6-2.5 2.5-6-6zM12.2 9.8L4.5 17.5l2 2 7.7-7.7"/>',
+  confirm: '<path d="M12 5.5v8M12 18v.5"/>',
+};
+function actIcon(name) {
+  const t = document.createElement("template");
+  t.innerHTML = `<svg class="act" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${ACT_ICONS[name]}</svg>`;
+  return t.content.firstChild;
+}
 function cmdButton(label, key, onClick, opts = {}) {
   const b = document.createElement("button");
   b.className = "cbtn" + (opts.glyph ? " glyph" : "") + (opts.poor ? " poor" : "") + (opts.locked ? " locked" : "");
@@ -1393,7 +1411,7 @@ function renderCommands(sel) {
     const paused = workplaces.every(i => E(i, F.flags) & 64);
     const ids = workplaces.map(i => E(i, F.id));
     const fn = () => { issue({ c: 10, ids, a: paused ? 1 : 0 }); Sfx.ui("command", 1); selKey = ""; };
-    act(cmdButton(paused ? "Resume" : "Pause", "Z", fn, { glyph: paused ? "▶" : "❚❚", tip: paused
+    act(cmdButton(paused ? "Resume" : "Pause", "Z", fn, { icon: actIcon(paused ? "play" : "pause"), tip: paused
       ? "<h4>Resume</h4><p>Hire workers again: free workers from the town square come.</p>"
       : "<h4>Pause</h4><p>Its workers go back to the town square. It keeps its slots but makes nothing.</p>" }), "Z", fn);
   }
@@ -1417,7 +1435,7 @@ function renderCommands(sel) {
       if (!armedOf(silos).length) { toast(arming ? "The nuke is still arming." : `No nuke is armed: Arm a nuke (${kArm}) first.`, "bad"); Sfx.ui("error"); return; }
       aimSilo = silos; amode = true; placing = null; updateCursor();
     };
-    const b1 = cmdButton("Launch", kLaunch, fnLaunch, { glyph: "🚀", count: many && armed, tip: `<h4>Launch the nuke</h4>${many ? `<p>${armed} of ${silos.length} ${what}s armed.</p>` : ""}<p>Click where it should fall${many ? "; Shift-click to launch the next one too" : ""}. It lands ${W.nuke_numbers(1)} seconds later, destroying everything within ${W.nuke_numbers(2)} tiles, yours too. Everyone sees it coming. An enemy Air Defense within ${W.nuke_numbers(3)} tiles of the target shoots it down.</p>` });
+    const b1 = cmdButton("Launch", kLaunch, fnLaunch, { icon: actIcon("launch"), count: many && armed, tip: `<h4>Launch the nuke</h4>${many ? `<p>${armed} of ${silos.length} ${what}s armed.</p>` : ""}<p>Click where it should fall${many ? "; Shift-click to launch the next one too" : ""}. It lands ${W.nuke_numbers(1)} seconds later, destroying everything within ${W.nuke_numbers(2)} tiles, yours too. Everyone sees it coming. An enemy Air Defense within ${W.nuke_numbers(3)} tiles of the target shoots it down.</p>` });
     if (!armed) b1.classList.add("off");
     act(b1, kLaunch, fnLaunch);
     const fnArm = () => {
@@ -1425,7 +1443,7 @@ function renderCommands(sel) {
       if (id == null) { toast(many ? `Every selected ${what} already has a nuke.` : `This ${what} already has a nuke.`, "bad"); Sfx.ui("error"); return; }
       const code = issue({ c: 11, ids: [id] }); if (code) { toast(explain(code), "bad"); Sfx.ui("error"); } else Sfx.ui("queued"); selKey = "";
     };
-    const b2 = cmdButton("Arm a nuke", kArm, fnArm, { glyph: "☢", count: many && empty, tip: `<h4>Arm a nuke</h4>${many ? `<p>${empty} of ${silos.length} ${what}s empty; each press arms one.</p>` : ""}<p>Holds 2 uranium and 2 explosives until it's launched, and takes ${W.nuke_numbers(0) / 60} minutes${subs.length ? ", lying at one of your docks (it waits while the submarine is away)" : ""}.</p>` });
+    const b2 = cmdButton("Arm a nuke", kArm, fnArm, { icon: actIcon("arm"), count: many && empty, tip: `<h4>Arm a nuke</h4>${many ? `<p>${empty} of ${silos.length} ${what}s empty; each press arms one.</p>` : ""}<p>Holds 2 uranium and 2 explosives until it's launched, and takes ${W.nuke_numbers(0) / 60} minutes${subs.length ? ", lying at one of your docks (it waits while the submarine is away)" : ""}.</p>` });
     if (!empty) b2.classList.add("off");
     act(b2, kArm, fnArm);
   }
@@ -1442,11 +1460,11 @@ function renderCommands(sel) {
   }
   if (hasUnits) { // every unit, workers too
     const fn = () => setAmode(true);
-    act(cmdButton("Attack-move", "Z", fn, { glyph: "⚔︎", tip: "<h4>Attack-move</h4><p>Walk to a spot and fight anything met on the way. Click it on the map or on the minimap.</p>" }), "Z", fn);
+    act(cmdButton("Attack-move", "Z", fn, { icon: actIcon("attack"), tip: "<h4>Attack-move</h4><p>Walk to a spot and fight anything met on the way. Click it on the map or on the minimap.</p>" }), "Z", fn);
   }
   if (hasUnits) {
     const fn = () => issue({ c: 3, ids: myIds(false) });
-    act(cmdButton("Stop", "X", fn, { glyph: "■", tip: "<h4>Stop</h4><p>Drop the current order.</p>" }), "X", fn);
+    act(cmdButton("Stop", "X", fn, { icon: actIcon("stop"), tip: "<h4>Stop</h4><p>Drop the current order.</p>" }), "X", fn);
   }
   // Demolish your buildings (Delete or Shift+Q, at once), or disband your
   // units (the same keys, pressed twice: an army is hard to get back).
@@ -1464,7 +1482,7 @@ function renderCommands(sel) {
     const tip = hasUnits
       ? "<h4>Disband</h4><p>Your selected units are gone: their slots and beds come free, and newcomers can take their place. Press twice (Shift+Q or Delete).</p>"
       : "<h4>Demolish</h4><p>Tear it down at once. Its slots and workers come free; anyone in a house or a training queue is lost. (Shift+Q or Delete.)</p>";
-    const b = cmdButton(armed ? `Really ${what.toLowerCase()}?` : what, "⇧Q", fn, { glyph: armed ? "!" : "⌧", tip });
+    const b = cmdButton(armed ? `Really ${what.toLowerCase()}?` : what, "⇧Q", fn, { icon: actIcon(armed ? "confirm" : "demolish"), tip });
     act(b, "⇧Q", fn);
     bind("Delete", fn);
   }
@@ -1509,17 +1527,17 @@ function houseTierLine(k, goods, residents, beds, id) {
   const tier = stat(k, 10), n = popcount(goods), max = W.house_max_goods(tier), t = HOUSE_UP[k];
   if (!t || W.era_progress(2) < tier + 1) return "";
   const [up, mats] = t, st = W.house_upgrade_state(id);
-  if (st === 0) return `<div class="statline good">Ready: upgrade it to a ${NAMES[up]} (Z), holding ${mats}.</div>`;
-  if (W.era() + 1 < tier + 1) return `<div class="statline muted">Can be upgraded to a ${NAMES[up]} in the ${ERA_NAMES[tier]} era.</div>`;
+  if (st === 0) return `<div class="statline good">Ready: upgrade it to ${aN(NAMES[up])} (Z), holding ${mats}.</div>`;
+  if (W.era() + 1 < tier + 1) return `<div class="statline muted">Can be upgraded to ${aN(NAMES[up])} in the ${ERA_NAMES[tier]} era.</div>`;
   const need = [];
   if (residents < beds || beds === 0) need.push("every bed taken");
   if (n < max) need.push(`all ${max} goods`);
-  return `<div class="statline muted">${need.length ? `Can be upgraded to a ${NAMES[up]} with ${need.join(" and ")} (and ${mats}).` : `Can be upgraded to a ${NAMES[up]} once ${mats} are free.`}</div>`;
+  return `<div class="statline muted">${need.length ? `Can be upgraded to ${aN(NAMES[up])} with ${need.join(" and ")} (and ${mats}).` : `Can be upgraded to ${aN(NAMES[up])} once ${mats} are free.`}</div>`;
 }
 function house_room(k, goods) { return W.house_max_goods(stat(k, 10)) - popcount(goods); }
 const popcount = v => { let n = 0; for (; v; v >>>= 1) n += v & 1; return n; };
 function explain(code) {
-  if (code >= 2000) return `Build a ${NAMES[code - 2000]} first`;
+  if (code >= 2000) return `Build ${aN(NAMES[code - 2000])} first`;
   if (code >= 1000 && RES_NAMES[code - 1000]) { // (a code past the list: "Can't do that", not "Not enough undefined")
     const r = code - 1000, p = producerOf(r);
     return `Not enough ${RES_NAMES[r]}` + (p != null ? `: build another ${NAMES[p]}` : "");
@@ -2079,7 +2097,7 @@ function handleEvents() {
       else if (type === EV.SiloBuilt) toast(`${pnc(d)} has built a missile silo.`);
       else if (type === EV.NukeArming) toast(`${pnc(d)} is arming a nuke.`);
       else if (type === EV.NukeArmed) toast(`${pnc(d)} has a nuke ready.`);
-      else if (type === EV.NukeLaunched) toast(`${pnc(d)} has launched a nuke!`);
+      else if (type === EV.NukeLaunched) toast(`${pnc(d)} has launched a nuke.`);
       else if (type === EV.NukeIntercepted) toast(`An air defense shot down ${pnc(d)}'s nuke.`);
       if (type === EV.NukeDetonated) { Sfx.ui("nuke"); nukeFlash(x, y); }
       if (type === EV.NukeIntercepted) { Sfx.at("cannon", x, y, 40); nukeBurst(x, y); }
@@ -2144,7 +2162,7 @@ function handleEvents() {
         break;
       case EV.NukeLaunched:
         // Everyone is told, and shown where it will fall.
-        toast(d === ME ? "Nuke launched. It lands in 20 seconds." : `${pnc(d)} has launched a nuke! It lands in 20 seconds: get out of the marked area.`, d === ME ? "good" : "bad");
+        toast(d === ME ? "Nuke launched. It lands in 20 seconds." : `${pnc(d)} has launched a nuke. It lands in 20 seconds: get out of the marked area.`, d === ME ? "good" : "bad");
         Sfx.ui("siren");
         alertAt(x, y);
         break;
@@ -2154,7 +2172,7 @@ function handleEvents() {
         break;
       case EV.Upgraded: { // (the count only when it's the kind of house the next era needs)
         const era = W.era(), got = W.era_progress(0), need = W.era_progress(1);
-        toast(`A house grew into a ${NAMES[d]}.` + (era < W.era_progress(2) && stat(d, 10) > era ? ` ${got} of ${need} for the ${ERA_NAMES[era + 1]} era.` : ""), "good");
+        toast(`A house grew into ${aN(NAMES[d])}.` + (era < W.era_progress(2) && stat(d, 10) > era ? ` ${got} of ${need} for the ${ERA_NAMES[era + 1]} era.` : ""), "good");
         Sfx.at("hammer", x, y, 90);
         break; }
       case EV.EraReached: {
@@ -2163,7 +2181,7 @@ function handleEvents() {
           const opened = BUILD_MENU.map(([k]) => k).filter(k => W.unlocked(k) && !knownUnlocked.has(k));
           opened.forEach(k => knownUnlocked.add(k));
           const units = Object.values(TRAINS).flat().filter(k => W.kind_era(k) === era);
-          toast(`The ${ERA_NAMES[era]} era! New: ${opened.concat(units).map(k => NAMES[k]).join(", ")}.`, "good");
+          toast(`${ERA_NAMES[era]} era reached. New: ${opened.concat(units).map(k => NAMES[k]).join(", ")}.`, "good");
           Sfx.ui("fanfare", true);
           selKey = "";
         } else {
@@ -2172,7 +2190,7 @@ function handleEvents() {
         break; }
       case EV.Short: {
         const p = producerOf(d);
-        toast(`You hold more ${RES_NAMES[d]} than you make. Your newest units that need it are losing health` + (p != null ? `: build a ${NAMES[p]}.` : "."), "bad");
+        toast(`You hold more ${RES_NAMES[d]} than you make. Your newest units that need it are losing health` + (p != null ? `: build ${aN(NAMES[p])}.` : "."), "bad");
         Sfx.ui("starving");
         break; }
       case EV.Starving:
@@ -2518,7 +2536,7 @@ function toggleTrace(show = $("netTrace").hidden) {
   $("netTrace").hidden = !show || !running;
   renderTrace();
 }
-$("netBtn").onclick = () => toggleTrace();
+$("netBtn").onclick = () => { $("menuScreen").hidden = true; if (paused && !mp) togglePause(); toggleTrace(true); };
 $("netTraceClose").onclick = () => toggleTrace(false);
 $("netTraceCopy").onclick = () => {
   const text = Trace.dump(), btn = $("netTraceCopy");
@@ -3428,7 +3446,7 @@ function takeSeat(w) {
   if (i != null) centerOn(E(i, F.x), E(i, F.y));
   renderSelection(true);
   Sfx.ui("trained");
-  toast(`You are ${PNAME[slot]} now. Your turn to play!`, "good");
+  toast(`You are ${PNAME[slot]} now. Your turn to play.`, "good");
 }
 
 // The host's menu, during a game: everyone as chips. Drag a spectator onto
@@ -3896,10 +3914,9 @@ function stableLabels(btn, texts) {
   btn.append(stack);
 }
 function showLabel(btn, i) { [...btn.querySelector(".stack").children].forEach((sp, k) => sp.classList.toggle("on", k === i)); }
-stableLabels($("cheatBtn"), ["Cheat mode: off", "Cheat mode: on"]);
 stableLabels($("surrenderBtn"), ["Surrender", "Really surrender?"]);
-stableLabels($("revealBtn"), ["Reveal map: off", "Reveal map: on"]);
-showLabel($("cheatBtn"), 0); showLabel($("surrenderBtn"), 0); showLabel($("revealBtn"), 0);
+showLabel($("surrenderBtn"), 0);
+const setPressed = (id, on) => $(id).setAttribute("aria-pressed", on ? "true" : "false");
 // Lift the fog for yourself: only what this computer shows (see set_view in
 // lib.rs), so it never changes the game. Single player only, since online it
 // would show you what your rivals can't see.
@@ -3907,14 +3924,14 @@ $("revealBtn").onclick = () => {
   if (mp || observe) return;
   const on = !W.view_reveal();
   W.set_view(W.local_player(), on ? 1 : 0);
-  showLabel($("revealBtn"), on ? 1 : 0);
+  setPressed("revealBtn", on);
   toast(on ? "Map revealed: you see everything." : "Fog of war is back.", "good");
 };
 $("cheatBtn").onclick = () => {
   const cmd = [15, W.cheats_on() ? 0 : 1, 0, 0];
   if (mp && mp.server) mp.server.system(cmd);
   else if (!mp) { applyCmd(0, cmd); Rec.add(simTick, [0, ++Rec.seq, ...cmd]); handleEvents(); }
-  showLabel($("cheatBtn"), cmd[1] ? 1 : 0);
+  setPressed("cheatBtn", cmd[1]);
   selKey = "";
 };
 $("menuBtn").onclick = () => {
@@ -3928,9 +3945,9 @@ $("menuBtn").onclick = () => {
   $("surrenderBtn").hidden = !playing;
   // The host (or a single player) can switch cheat mode for every person.
   $("cheatBtn").hidden = !!observe || !!(mp && !mp.server);
-  showLabel($("cheatBtn"), W.cheats_on() ? 1 : 0);
+  setPressed("cheatBtn", W.cheats_on());
   $("revealBtn").hidden = !!mp || !!observe;
-  showLabel($("revealBtn"), W.view_reveal() ? 1 : 0);
+  setPressed("revealBtn", W.view_reveal());
   delete $("surrenderBtn").dataset.sure; showLabel($("surrenderBtn"), 0);
   $("watchLinkBtn").hidden = !watchLink() || !!observe && observe.kind !== "out";
   $("quitBtn").textContent = watcher ? "Stop watching" : Replay.on ? "Exit replay" : mp ? "Leave game" : "New game";

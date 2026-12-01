@@ -46,9 +46,9 @@ r = await pg.evaluate(() => {
   setGfx("grass", 0.2);
   const h1 = row.getBoundingClientRect().height;
   setGfx("grass", GFX_SETTINGS.find(s => s.key === "grass").fancy);
-  const w = [0, 1].map(i => { showLabel($("cheatBtn"), i); return $("cheatBtn").getBoundingClientRect().width; });
+  const w = [0, 1].map(i => { setPressed("cheatBtn", i); return $("cheatBtn").getBoundingClientRect().width; });
   const v = [0, 1].map(i => { showLabel($("surrenderBtn"), i); return $("surrenderBtn").getBoundingClientRect().width; });
-  showLabel($("cheatBtn"), 0); showLabel($("surrenderBtn"), 0);
+  setPressed("cheatBtn", 0); showLabel($("surrenderBtn"), 0);
   // The tabs stay where they are, whichever tab is open (the card's top is pinned).
   const tabsAt = ["game", "players", "settings"].map(t => { showTab(document.querySelector("#menuScreen .card"), t); return document.querySelector("#menuScreen .tabs").getBoundingClientRect().top; });
   $("menuScreen").hidden = true;
