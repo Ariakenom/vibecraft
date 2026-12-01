@@ -2645,7 +2645,7 @@ function enterWorld(local = 0) {
   cam.dist = 24; cam.pitch = 0.95; cam.yaw = 0;
   if (i != null) centerOn(E(i, F.x), E(i, F.y));
   groups = {}; placing = null; amode = false; updateCursor();
-  paused = false; $("pauseBtn").setAttribute("aria-pressed", "false"); $("pauseBtn").textContent = "Pause";
+  paused = false; $("pauseBtn").setAttribute("aria-pressed", "false"); showLabel($("pauseBtn"), 0);
   knownUnlocked = new Set(BUILD_MENU.map(([k]) => k).filter(k => W.unlocked(k)));
   acc = 0; selKey = ""; titleSpin = false; topBar = null; $("techScreen").hidden = true;
   // Online, only the host pauses or changes the speed (syncPaceUi).
@@ -2731,7 +2731,7 @@ function togglePause() {
   }
   paused = !paused;
   $("pauseBtn").setAttribute("aria-pressed", String(paused));
-  $("pauseBtn").textContent = paused ? "Resume" : "Pause";
+  showLabel($("pauseBtn"), paused ? 1 : 0);
 }
 
 
@@ -3622,7 +3622,7 @@ function finishMultiplayer() {
   if (mp) { Trace.event("end", {}); W.mp_end(); }
   mp = null;
   paused = false; speed = 1; lastPace = 1; slowFor.clear(); announced.clear();
-  $("pauseBtn").textContent = "Pause"; $("pauseBtn").setAttribute("aria-pressed", "false");
+  showLabel($("pauseBtn"), 0); $("pauseBtn").setAttribute("aria-pressed", "false");
   syncSpeedUi();
   $("netTrace").hidden = true;
   $("netWait").hidden = true;
@@ -3644,7 +3644,7 @@ function syncPaceUi() {
   const host = !!mp.server, rate = mp.pace();
   $("pauseBtn").hidden = !host;
   $("pauseBtn").setAttribute("aria-pressed", String(host && paused));
-  $("pauseBtn").textContent = host && paused ? "Resume" : "Pause";
+  showLabel($("pauseBtn"), host && paused ? 1 : 0);
   $("pauseBtn").title = "Pause the game for everyone (P)";
   // Guests: the speed shows, when it isn't the usual one.
   $("speedBox").hidden = !host && (rate === 1 || rate === 0);
@@ -3916,6 +3916,9 @@ function stableLabels(btn, texts) {
 function showLabel(btn, i) { [...btn.querySelector(".stack").children].forEach((sp, k) => sp.classList.toggle("on", k === i)); }
 stableLabels($("surrenderBtn"), ["Surrender", "Really surrender?"]);
 showLabel($("surrenderBtn"), 0);
+// Pause / Resume: as wide as "Resume" either way, so the top bar never shifts.
+stableLabels($("pauseBtn"), ["Pause", "Resume"]);
+showLabel($("pauseBtn"), 0);
 const setPressed = (id, on) => $(id).setAttribute("aria-pressed", on ? "true" : "false");
 // Lift the fog for yourself: only what this computer shows (see set_view in
 // lib.rs), so it never changes the game. Single player only, since online it
@@ -4028,7 +4031,7 @@ const Boot = {
       requestAnimationFrame(go); setTimeout(go, 120);
     });
   },
-  fail(text) { this.step(text, 1); $("bootStep").style.color = "var(--bad)"; $("bootTip").textContent = ""; },
+  fail(text) { this.step(text, 1); $("bootStep").style.color = "var(--bad-text)"; $("bootTip").textContent = ""; },
   // Fade out once the title scene has really been drawn.
   done() {
     this.step("Ready", 1);

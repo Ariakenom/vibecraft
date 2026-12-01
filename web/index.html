@@ -51,7 +51,7 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--bronze
 .res .chip svg { align-self: center; }
 .res .chip:hover, .res .chip:focus-visible { background: #ffffff10; }
 .res .chip small { font-size: 12px; font-weight: 500; color: var(--muted); }
-.res .chip.over b { color: var(--bad); }
+.res .chip.over b { color: var(--bad-text); }
 .res .era-div { align-self: stretch; width: 1px; margin: 4px 2px; background: var(--line); flex: none; }
 .res.many .era-div { margin: 4px 0; }
 .res.many { gap: 8px; }
@@ -75,11 +75,11 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--bronze
 #restip .row.neg b { color: var(--bad-text); }
 #restip .row.total { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; }
 #restip p { margin: 4px 0 0; color: var(--muted); }
-#restip p.bad { color: var(--bad); }
+#restip p.bad { color: var(--bad-text); }
 #restip p.note { font-size: 12px; }
 .res svg, .cost svg { width: 15px; height: 15px; flex: none; }
 .res .pop { color: var(--muted); font-weight: 500; }
-.res .pop.full { color: var(--bad); }
+.res .pop.full { color: var(--bad-text); }
 .spacer { flex: 1; }
 .clock { font-variant-numeric: tabular-nums; color: var(--muted); min-width: 44px; text-align: right; }
 .tbtn { background: var(--panel); border: 1px solid var(--line); border-radius: 3px; padding: 4px 10px; font-size: 13px; cursor: pointer; min-width: 40px; }
@@ -230,10 +230,10 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--bronze
 #tip p { margin: 4px 0 0; color: var(--muted); }
 .cost { display: flex; gap: 10px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
 .cost span { display: inline-flex; align-items: center; gap: 4px; }
-.cost .short { color: var(--bad); }
+.cost .short { color: var(--bad-text); }
 .cost .free { color: var(--muted); }
 .cost.inline { display: inline-flex; gap: 8px; vertical-align: middle; margin-left: 4px; }
-.statline.bad { color: var(--bad); }
+.statline.bad { color: var(--bad-text); }
 .statline.good { color: var(--good); }
 
 /* ---- overlays ---- */
@@ -361,7 +361,7 @@ kbd.k { font: 500 12px var(--body); background: var(--panel-hi); border: 1px sol
 #relayUrl { width: min(260px, 100%); }
 .lobby input, #mpStatus { user-select: text; -webkit-user-select: text; }
 .lobby code { font-size: 12px; }
-#mpStatus.bad { color: var(--bad); }
+#mpStatus.bad { color: var(--bad-text); }
 #startBtn:disabled { opacity: .55; cursor: default; filter: none; }
 /* While a new game's world is made (a second or two on the Globe): over
    everything, so nothing moves; hidden, not removed, when not in use. */

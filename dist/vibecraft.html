@@ -51,7 +51,7 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--bronze
 .res .chip svg { align-self: center; }
 .res .chip:hover, .res .chip:focus-visible { background: #ffffff10; }
 .res .chip small { font-size: 12px; font-weight: 500; color: var(--muted); }
-.res .chip.over b { color: var(--bad); }
+.res .chip.over b { color: var(--bad-text); }
 .res .era-div { align-self: stretch; width: 1px; margin: 4px 2px; background: var(--line); flex: none; }
 .res.many .era-div { margin: 4px 0; }
 .res.many { gap: 8px; }
@@ -75,11 +75,11 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--bronze
 #restip .row.neg b { color: var(--bad-text); }
 #restip .row.total { border-top: 1px solid var(--line); margin-top: 4px; padding-top: 4px; }
 #restip p { margin: 4px 0 0; color: var(--muted); }
-#restip p.bad { color: var(--bad); }
+#restip p.bad { color: var(--bad-text); }
 #restip p.note { font-size: 12px; }
 .res svg, .cost svg { width: 15px; height: 15px; flex: none; }
 .res .pop { color: var(--muted); font-weight: 500; }
-.res .pop.full { color: var(--bad); }
+.res .pop.full { color: var(--bad-text); }
 .spacer { flex: 1; }
 .clock { font-variant-numeric: tabular-nums; color: var(--muted); min-width: 44px; text-align: right; }
 .tbtn { background: var(--panel); border: 1px solid var(--line); border-radius: 3px; padding: 4px 10px; font-size: 13px; cursor: pointer; min-width: 40px; }
@@ -230,10 +230,10 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--bronze
 #tip p { margin: 4px 0 0; color: var(--muted); }
 .cost { display: flex; gap: 10px; flex-wrap: wrap; font-variant-numeric: tabular-nums; }
 .cost span { display: inline-flex; align-items: center; gap: 4px; }
-.cost .short { color: var(--bad); }
+.cost .short { color: var(--bad-text); }
 .cost .free { color: var(--muted); }
 .cost.inline { display: inline-flex; gap: 8px; vertical-align: middle; margin-left: 4px; }
-.statline.bad { color: var(--bad); }
+.statline.bad { color: var(--bad-text); }
 .statline.good { color: var(--good); }
 
 /* ---- overlays ---- */
@@ -361,7 +361,7 @@ kbd.k { font: 500 12px var(--body); background: var(--panel-hi); border: 1px sol
 #relayUrl { width: min(260px, 100%); }
 .lobby input, #mpStatus { user-select: text; -webkit-user-select: text; }
 .lobby code { font-size: 12px; }
-#mpStatus.bad { color: var(--bad); }
+#mpStatus.bad { color: var(--bad-text); }
 #startBtn:disabled { opacity: .55; cursor: default; filter: none; }
 /* While a new game's world is made (a second or two on the Globe): over
    everything, so nothing moves; hidden, not removed, when not in use. */
@@ -6574,7 +6574,7 @@ function iconEl(k, owner, px) {
 
 // This build (filled in by build.sh; null when the page runs unbuilt), and
 // the commit the server says it deployed (fetched at start, live site only).
-const BUILD_INFO = {"sim": "f3adb80fe867", "base": "b6eb8700cf"};
+const BUILD_INFO = {"sim": "f3adb80fe867", "base": "6224249036"};
 let deployedCommit = null;
 // (Only where a server writes version.txt: the live site, over https.)
 if (location.protocol === "https:" && !/claude\.ai|claudeusercontent/.test(location.hostname)) try { fetch("version.txt?t=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.text() : "").then(t => { const c = t.trim().split(/\s+/)[0]; if (/^[0-9a-f]{7,40}$/.test(c)) deployedCommit = c; }).catch(() => {}); } catch { /* no fetch here */ }
@@ -10201,7 +10201,7 @@ function enterWorld(local = 0) {
   cam.dist = 24; cam.pitch = 0.95; cam.yaw = 0;
   if (i != null) centerOn(E(i, F.x), E(i, F.y));
   groups = {}; placing = null; amode = false; updateCursor();
-  paused = false; $("pauseBtn").setAttribute("aria-pressed", "false"); $("pauseBtn").textContent = "Pause";
+  paused = false; $("pauseBtn").setAttribute("aria-pressed", "false"); showLabel($("pauseBtn"), 0);
   knownUnlocked = new Set(BUILD_MENU.map(([k]) => k).filter(k => W.unlocked(k)));
   acc = 0; selKey = ""; titleSpin = false; topBar = null; $("techScreen").hidden = true;
   // Online, only the host pauses or changes the speed (syncPaceUi).
@@ -10287,7 +10287,7 @@ function togglePause() {
   }
   paused = !paused;
   $("pauseBtn").setAttribute("aria-pressed", String(paused));
-  $("pauseBtn").textContent = paused ? "Resume" : "Pause";
+  showLabel($("pauseBtn"), paused ? 1 : 0);
 }
 
 
@@ -11178,7 +11178,7 @@ function finishMultiplayer() {
   if (mp) { Trace.event("end", {}); W.mp_end(); }
   mp = null;
   paused = false; speed = 1; lastPace = 1; slowFor.clear(); announced.clear();
-  $("pauseBtn").textContent = "Pause"; $("pauseBtn").setAttribute("aria-pressed", "false");
+  showLabel($("pauseBtn"), 0); $("pauseBtn").setAttribute("aria-pressed", "false");
   syncSpeedUi();
   $("netTrace").hidden = true;
   $("netWait").hidden = true;
@@ -11200,7 +11200,7 @@ function syncPaceUi() {
   const host = !!mp.server, rate = mp.pace();
   $("pauseBtn").hidden = !host;
   $("pauseBtn").setAttribute("aria-pressed", String(host && paused));
-  $("pauseBtn").textContent = host && paused ? "Resume" : "Pause";
+  showLabel($("pauseBtn"), host && paused ? 1 : 0);
   $("pauseBtn").title = "Pause the game for everyone (P)";
   // Guests: the speed shows, when it isn't the usual one.
   $("speedBox").hidden = !host && (rate === 1 || rate === 0);
@@ -11472,6 +11472,9 @@ function stableLabels(btn, texts) {
 function showLabel(btn, i) { [...btn.querySelector(".stack").children].forEach((sp, k) => sp.classList.toggle("on", k === i)); }
 stableLabels($("surrenderBtn"), ["Surrender", "Really surrender?"]);
 showLabel($("surrenderBtn"), 0);
+// Pause / Resume: as wide as "Resume" either way, so the top bar never shifts.
+stableLabels($("pauseBtn"), ["Pause", "Resume"]);
+showLabel($("pauseBtn"), 0);
 const setPressed = (id, on) => $(id).setAttribute("aria-pressed", on ? "true" : "false");
 // Lift the fog for yourself: only what this computer shows (see set_view in
 // lib.rs), so it never changes the game. Single player only, since online it
@@ -11584,7 +11587,7 @@ const Boot = {
       requestAnimationFrame(go); setTimeout(go, 120);
     });
   },
-  fail(text) { this.step(text, 1); $("bootStep").style.color = "var(--bad)"; $("bootTip").textContent = ""; },
+  fail(text) { this.step(text, 1); $("bootStep").style.color = "var(--bad-text)"; $("bootTip").textContent = ""; },
   // Fade out once the title scene has really been drawn.
   done() {
     this.step("Ready", 1);
