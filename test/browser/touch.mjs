@@ -84,8 +84,8 @@ const vis = await pg.evaluate(() => !$("revealBtn").hidden && $("revealBtn").par
 check(vis, "Reveal map sits next to Cheat mode in single player");
 const w0 = await pg.evaluate(() => $("revealBtn").getBoundingClientRect().width);
 await pg.evaluate(() => $("revealBtn").click());
-const on = await pg.evaluate(() => ({ r: W.view_reveal(), w: $("revealBtn").getBoundingClientRect().width, label: $("revealBtn").querySelector(".on").textContent }));
-check(on.r === 1 && on.label === "Reveal map: on", "Reveal map lifts the fog");
+const on = await pg.evaluate(() => ({ r: W.view_reveal(), w: $("revealBtn").getBoundingClientRect().width, label: $("revealBtn").getAttribute("aria-pressed") }));
+check(on.r === 1 && on.label === "true", "Reveal map lifts the fog");
 check(Math.abs(on.w - w0) < 0.5, "the button keeps its width");
 const sum0 = await pg.evaluate(() => W.checksum());
 await pg.evaluate(() => $("revealBtn").click());

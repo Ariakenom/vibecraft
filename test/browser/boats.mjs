@@ -51,7 +51,7 @@ const r = await page.evaluate(() => {
   const ns = W.debug_spawn(K.NuclearSub, hx, hy);
   readWorld(); setSelection([ns]); renderSelection(true);
   const buttons = [...document.querySelectorAll("#cmd .cbtn")].map(b => b.textContent);
-  const subButtons = buttons.filter(t => t === "🚀C" || t === "☢V").length;
+  const subButtons = [...document.querySelectorAll("#cmd .cbtn")].filter(b => ["Launch", "Arm a nuke"].includes(b.getAttribute("aria-label"))).length;
   const subArm = issue({ c: 11, ids: [ns] }); // away from any dock: refused
   // An aircraft's panel: its fuel and its ammunition.
   const fighter = W.debug_spawn(K.Fighter, hx, hy);
