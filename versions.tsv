@@ -87,3 +87,5 @@
 1795559175	2026-11-24	ce89ae9ebd4d5066a6ad2be7091e29c2fc1217c4	Merge pull request #78 from Ariakenom/globe-ball
 1795803056	2026-11-27	eb9dabde905cd48b3bd5080b009f1611f47a56cd	Phones: pinch to zoom, twist to turn; Reveal map in the menu
 1795803069	2026-11-27	b6eb8700cf4410444192b082e4027153d3ed6b01	Merge pull request #79 from Ariakenom/phone-zoom
+1796114053	2026-12-01	d13d75c16951bfb93498a5d2c97f13c670697177	UI polish: fix the frame round the game, a/an, and an unslop pass
+1796114086	2026-12-01	622424903677729301498a6c5546e7634b664ddf	Merge pull request #80 from Ariakenom/ui-unslop
