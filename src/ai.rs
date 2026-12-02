@@ -142,7 +142,7 @@ const NAVY: [Kind; 7] = [Kind::Galley, Kind::Cog, Kind::Galleon, Kind::Ironclad,
 /// The build plan: (building, how many we want), in order. It follows the
 /// tech tree, so each step is unlocked in time. Producers for whatever runs
 /// short are added along the way (`ai_project`), and beds come first.
-const PLAN: [(Kind, u32); 66] = [
+const PLAN: [(Kind, u32); 68] = [
     (Kind::LumberCamp, 1),
     (Kind::Farm, 1),
     (Kind::Barracks, 1),
@@ -220,6 +220,8 @@ const PLAN: [(Kind, u32); 66] = [
     (Kind::FieldHospital, 1),
     (Kind::RailDepot, 1),
     (Kind::RadarStation, 1),
+    (Kind::DrillGround, 1),
+    (Kind::SatelliteUplink, 1),
 ];
 
 /// A snapshot of what the AI owns, gathered once per think.

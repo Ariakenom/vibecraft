@@ -15,16 +15,6 @@ ask for it) to have it done.
   fine but plainer than their neighbours. Make each in models.py with
   `@own_seed(n)` (see assets/README.md), keeping the radar's dish a
   separate part that turns (`R3.dishes`).
-- **Radar blips.** A Radar Station could also show enemy aircraft and
-  ships within ~40 tiles of it on the minimap, as blips through the fog.
-  The simulation already knows; it needs a render-buffer flag for
-  "seen by radar" (like `spotted` for submarines) and a minimap pass. That
-  would make the radar feel like a radar, not only further sight.
-- **An upgrade for the Ancient and Atomic eras too.** Ancient: a *Drill
-  Ground* (soldiers +20% health) to make the first army a choice. Atomic: a
-  *Satellite Uplink* that reveals the whole map for 10 s every 2 minutes.
-  Both fit `Upgrade` as more bits (`Game::ups`). Max health from an upgrade
-  needs care: `stats().hp` is used as the maximum in many places.
 - **Upgrades the AI uses on purpose.** The computer builds them last in its
   plan, when nothing else is waiting. A Blacksmith before an attack wave, a
   Field Hospital once it has lost units, and a Rail Depot on big maps would

@@ -18,7 +18,7 @@ const K = { Worker: 0, Spearman: 1, Archer: 2, Horseman: 3, Swordsman: 5, Crossb
   Apartment: 100, OilWell: 101, BauxiteMine: 102, PowerPlant: 103, HaberBosch: 104, RadioFactory: 105, TankWorks: 106, Airfield: 107,
   TowerBlock: 108, UraniumMine: 109, Reactor: 110, CarPlant: 111, TvPlant: 112, MissileSilo: 113,
   Sawmill: 114, Stoneworks: 115, AirDefense: 116, Kiln: 117, Dock: 118,
-  Blacksmith: 119, FieldHospital: 120, RailDepot: 121, RadarStation: 122 };
+  Blacksmith: 119, FieldHospital: 120, RailDepot: 121, RadarStation: 122, DrillGround: 123, SatelliteUplink: 124 };
 // Aircraft fly above everything (drawn high up; see defs.rs Kind::is_air).
 const isAir = k => k === K.Fighter || k === K.Bomber || k === K.Jet;
 // Boats sail on the water (see defs.rs Kind::is_naval).
@@ -49,7 +49,7 @@ const NAMES = { [K.Worker]: "Worker", [K.Hut]: "Hut", [K.Spearman]: "Spearman", 
   [K.RocketArtillery]: "Rocket Artillery", [K.Jet]: "Jet", [K.TowerBlock]: "Tower Block", [K.UraniumMine]: "Uranium Mine",
   [K.Reactor]: "Reactor", [K.CarPlant]: "Car Plant", [K.TvPlant]: "TV Plant", [K.MissileSilo]: "Missile Silo",
   [K.Sawmill]: "Sawmill", [K.Stoneworks]: "Stone Works", [K.Kiln]: "Kiln", [K.AirDefense]: "Air Defense",
-  [K.Blacksmith]: "Blacksmith", [K.FieldHospital]: "Field Hospital", [K.RailDepot]: "Rail Depot", [K.RadarStation]: "Radar Station",
+  [K.Blacksmith]: "Blacksmith", [K.FieldHospital]: "Field Hospital", [K.RailDepot]: "Rail Depot", [K.RadarStation]: "Radar Station", [K.DrillGround]: "Drill Ground", [K.SatelliteUplink]: "Satellite Uplink",
   [K.Dock]: "Dock", [K.FishingBoat]: "Fishing Boat", [K.Transport]: "Transport", [K.Galley]: "Galley", [K.Cog]: "War Cog",
   [K.Galleon]: "Galleon", [K.Ironclad]: "Ironclad", [K.Destroyer]: "Destroyer", [K.Submarine]: "Submarine", [K.NuclearSub]: "Nuclear Submarine", [K.Carrier]: "Aircraft Carrier", [K.Whaler]: "Whaler", [K.Battleship]: "Battleship" };
 const DESC = {
@@ -139,7 +139,9 @@ const DESC = {
   [K.Blacksmith]: "Upgrade: while it has its 2 smiths, all your soldiers, warships and aircraft hit 25% harder. One is enough. Costs iron.",
   [K.FieldHospital]: "Upgrade: while it has its 2 nurses, all your units heal 2% of their health a second when they aren't fighting. One is enough.",
   [K.RailDepot]: "Upgrade: while it has its 3 railwaymen, everyone of yours on land, workers too, moves 30% faster. One is enough.",
-  [K.RadarStation]: "Upgrade: while it has its 3 operators, everything of yours sees half as far again, and the station itself watches 22 tiles around. One is enough. Uses electricity.",
+  [K.RadarStation]: "Upgrade: while it has its 3 operators, everything of yours sees half as far again, the station itself watches 22 tiles around, and enemy aircraft and ships within 40 tiles of it show on the minimap through the fog. Uses electricity.",
+  [K.DrillGround]: "Upgrade: while its drill sergeant is there, every unit you train is ready 40% sooner. One is enough. Needs a barracks.",
+  [K.SatelliteUplink]: "Upgrade: while it has its 4 controllers, a satellite passes over every 2 minutes and shows you the whole map for 12 seconds. One is enough. Needs a radar station.",
   [K.AirDefense]: "A surface-to-air missile battery. Every 5 seconds it fires a missile that brings down any aircraft in one hit, out to 10 tiles. It shoots down any nuke falling within 10 tiles of it, then needs 90 seconds to reload. It can't hit anything on the ground.",
   [K.MissileSilo]: "Arms a nuke (V) (2 uranium and 2 explosives, held until it's launched; 2 minutes), then launches it (C) anywhere on the map. Everyone sees it coming, and is told when a silo is built and when it starts arming: 20 seconds after launch everything within 15 tiles of where it lands is destroyed, and a crater stays. An enemy Air Defense near the target shoots it down.",
 };
@@ -220,12 +222,12 @@ function setNames(o) {
 // The build menu has a page per era: Tab goes to the next page, Shift+Tab
 // back. Each page hands out the same hotkeys in order (`PAGE_KEYS`, which
 // avoid W, A, S and D, the camera keys). Buildings in tech-tree order:
-const BUILD_ORDER = [K.Hut, K.Farm, K.LumberCamp, K.Quarry, K.Dock, K.HuntingLodge, K.Orchard, K.Pasture, K.Barracks, K.Range, K.Stable, K.Tower,
+const BUILD_ORDER = [K.Hut, K.Farm, K.LumberCamp, K.Quarry, K.Dock, K.HuntingLodge, K.Orchard, K.Pasture, K.Barracks, K.Range, K.Stable, K.Tower, K.DrillGround,
   K.Sawmill, K.SheepFarm, K.Weaver, K.IronMine, K.Brickworks, K.Bakery, K.Brewery, K.SiegeWorkshop, K.Capitol, K.Blacksmith,
   K.Stoneworks, K.Kiln, K.SaltpeterWorks, K.PowderMill, K.Carpenter, K.Printer, K.Circus, K.FieldHospital,
   K.CoalMine, K.SteelMill, K.ExplosivesWorks, K.Cannery, K.CoalYard, K.Press, K.Factory, K.RailDepot,
   K.OilWell, K.BauxiteMine, K.PowerPlant, K.HaberBosch, K.RadioFactory, K.TankWorks, K.Airfield, K.AirDefense, K.RadarStation,
-  K.UraniumMine, K.Reactor, K.CarPlant, K.TvPlant, K.MissileSilo]; // (the dock has the fishing hut's old place: F)
+  K.UraniumMine, K.Reactor, K.CarPlant, K.TvPlant, K.MissileSilo, K.SatelliteUplink]; // (the dock has the fishing hut's old place: F)
 const PAGE_KEYS = "QERTFGCVBYUIOJLN"; // the left hand's keys first (Y is a stretch)
 // Every building (for code that wants them all; keys are per page).
 const BUILD_MENU = BUILD_ORDER.map(k => [k, ""]);
@@ -373,6 +375,7 @@ const byId = {
 };
 let resBuf = new Float32Array(0), resCount = 0;
 let projBuf = new Float32Array(0), projCount = 0;
+let blipBuf = new Float32Array(0), blipCount = 0; // radar blips: x, y, kind
 let mouse = { x: 0, y: 0, inside: false };
 // Where the pointer is in the whole browser window, for scrolling at its edges.
 const page = { x: 0, y: 0, inside: false };
@@ -672,6 +675,8 @@ function readWorld() {
   resBuf = viewOf("res", W.res_ptr(), resCount * 5);
   projCount = W.proj_count();
   projBuf = viewOf("proj", W.proj_ptr(), projCount * PROJ_STRIDE);
+  blipCount = W.blips_count();
+  blipBuf = viewOf("blips", W.blips_ptr(), blipCount * 3);
   byId.reset();
   for (let i = 0; i < entCount; i++) byId.set(ents[i * ENT_STRIDE], i);
 }
@@ -789,8 +794,20 @@ function drawMinimap() {
     if (isBld(k)) { const z = Math.max(2, groundSize(k) * s); mctx.fillRect(x - z / 2, y - z / 2, z, z); }
     else mctx.fillRect(x - 1.5, y - 1.5, 3, 3);
   }
-  // Warnings: a red ring that pulses for the first seconds, then fades.
   const now = performance.now();
+  // Radar blips: enemy aircraft (a triangle) and ships (a diamond) out in
+  // the fog, glowing with the dish's sweep.
+  if (blipCount) {
+    mctx.fillStyle = `rgba(255,90,70,${(0.65 + 0.35 * Math.sin(now / 160)).toFixed(2)})`;
+    for (let i = 0; i < blipCount; i++) {
+      const [x, y] = at(blipBuf[i * 3], blipBuf[i * 3 + 1]), r = 3.5;
+      mctx.beginPath();
+      if (isAir(blipBuf[i * 3 + 2])) { mctx.moveTo(x, y - r); mctx.lineTo(x + r, y + r); mctx.lineTo(x - r, y + r); }
+      else { mctx.moveTo(x, y - r); mctx.lineTo(x + r, y); mctx.lineTo(x, y + r); mctx.lineTo(x - r, y); }
+      mctx.fill();
+    }
+  }
+  // Warnings: a red ring that pulses for the first seconds, then fades.
   alertMarks = alertMarks.filter(m => now - m.t < ALERT_MS);
   for (const m of alertMarks) {
     const age = now - m.t, [x, y] = at(m.x, m.y);
@@ -1216,7 +1233,8 @@ function renderSelection(force) {
 
 // The upgrade facilities: their bit in W.upgrades(p), and what they do.
 const UPGRADE_OF = { [K.Blacksmith]: [1, "all your soldiers, warships and aircraft hit 25% harder"], [K.FieldHospital]: [2, "your units heal when they aren't fighting"],
-  [K.RailDepot]: [4, "everyone of yours on land moves 30% faster"], [K.RadarStation]: [8, "everything of yours sees half as far again"] };
+  [K.RailDepot]: [4, "everyone of yours on land moves 30% faster"], [K.RadarStation]: [8, "everything of yours sees half as far again; enemy aircraft and ships near it show on the minimap"],
+  [K.SatelliteUplink]: [16, "a satellite shows you the whole map for 12 seconds every 2 minutes"], [K.DrillGround]: [32, "units train 40% faster"] };
 // A unit's line of upgrades at work for it ("" if none).
 function upgradeNotes(k, ups) {
   const n = [];
@@ -2111,7 +2129,12 @@ function panCam(east, south) {
 const EV = { Alert: 1, Trained: 2, Built: 3, Lost: 4, Death: 5, Melee: 6, Shoot: 7, Hammer: 9, ArrowHit: 11, Short: 12, Eliminated: 14,
   Upgraded: 15, Downgraded: 16, EraReached: 17, NukeArmed: 18, NukeLaunched: 19, NukeDetonated: 20,
   NukeIntercepted: 22, SiloBuilt: 23, NukeArming: 24, Cheats: 25, SpotTaken: 26, Starving: 27 };
+let satWas = 0;
 function handleEvents() {
+  // A satellite pass: the whole map, for a few seconds.
+  const sat = W.satellite_on();
+  if (sat && !satWas && !observe) { toast("Satellite pass: the whole map is in view for 12 seconds.", "good"); Sfx.ui("trained"); }
+  satWas = sat;
   const n = W.take_events();
   if (!n) return;
   // Copy out: playing sounds reads fog memory, and wasm memory could move.

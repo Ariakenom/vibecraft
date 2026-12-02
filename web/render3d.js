@@ -1330,6 +1330,34 @@ function buildingModel(kind, owner) {
       for (const [x, z] of [[1.0, -1.1], [1.3, -1.1], [1.0, -0.8], [1.3, -0.8]]) m.add(box(0.05, 0.8, 0.05), DARKWOOD, x, 0.4, z);
       break;
     }
+    case K.DrillGround: {
+      // A fenced yard of beaten earth: straw dummies on posts, a row of
+      // targets, a climbing wall, and the sergeant's flag.
+      m.add(box(2.7, 0.06, 2.7), "#a08a66", 0, 0.03, 0);
+      for (let i = 0; i < 9; i++) for (const [x, z, r] of [[-1.35 + i * 0.34, -1.35, 0], [-1.35 + i * 0.34, 1.35, 0], [-1.35, -1.35 + i * 0.34, Math.PI / 2], [1.35, -1.35 + i * 0.34, Math.PI / 2]]) if (!(z === 1.35 && i >= 3 && i <= 5)) m.add(box(0.05, 0.32, 0.05), DARKWOOD, x, 0.16, z);
+      for (const z of [-1.35, 1.35]) m.add(box(2.7, 0.04, 0.03), WOOD, 0, 0.26, z);
+      for (const x of [-1.35, 1.35]) m.add(box(0.03, 0.04, 2.7), WOOD, x, 0.26, 0);
+      for (const [x, z] of [[-0.8, -0.6], [-0.3, -0.6], [0.2, -0.6]]) {   // straw dummies
+        m.add(cyl(0.025, 0.025, 0.6, 5), DARKWOOD, x, 0.3, z).add(cyl(0.11, 0.12, 0.3, 8), "#d9c27a", x, 0.5, z).add(ball(0.08, 1), "#d9c27a", x, 0.74, z).add(box(0.34, 0.04, 0.04), DARKWOOD, x, 0.56, z);
+      }
+      for (const [r, c] of [[0.22, "#efe6d1"], [0.15, team], [0.07, "#efe6d1"]]) { const d = cyl(r, r, 0.03 + (0.22 - r) * 0.1, 14); d.rotateX(Math.PI / 2); m.add(d, c, 0.85, 0.42, -1.15 + (0.22 - r) * 0.05); }
+      m.add(box(0.05, 0.4, 0.05), DARKWOOD, 0.85, 0.2, -1.17);
+      m.add(box(0.9, 0.6, 0.08), "#8a6a44", 0.3, 0.3, 0.55);                 // the climbing wall
+      for (let i = 0; i < 4; i++) m.add(box(0.92, 0.03, 0.1), DARKWOOD, 0.3, 0.1 + i * 0.15, 0.55);
+      banner(-1.0, 0.9, 1.3);
+      break;
+    }
+    case K.SatelliteUplink: {
+      // A white dome, a control block, and a big dish on a pedestal that
+      // tracks the satellite (`updateCampfires`).
+      m.add(box(1.7, 0.12, 1.7), "#9a978f", 0, 0.06, 0);
+      m.add(box(0.7, 0.4, 0.5), "#d9d6cc", -0.45, 0.32, 0.5).add(box(0.72, 0.04, 0.52), "#55595f", -0.45, 0.54, 0.5);
+      m.add(new THREE.SphereGeometry(0.3, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), "#f2f0ea", -0.45, 0.12, -0.45);
+      m.add(cyl(0.12, 0.2, 0.7, 10), "#c9c5b8", 0.35, 0.47, -0.05);
+      for (const [x, z] of [[0.6, 0.6], [0.2, 0.7]]) m.add(cyl(0.01, 0.01, 0.9, 4), IRON, x, 0.55, z).add(ball(0.03, 0), "#c8322a", x, 1.0, z);
+      banner(-0.75, -0.75, 1.0);
+      break;
+    }
     case K.RadarStation: {
       // A concrete pad, an operators' hut with aerials, and a lattice mast;
       // the dish on top turns (`updateCampfires`).
@@ -2911,7 +2939,7 @@ function campfire() {
 }
 function updateCampfires(now) {
   // Radar dishes turn, one sweep every 4 seconds.
-  if (R3.dishes) { R3.dishes = R3.dishes.filter(d => d.parent && d.parent.parent); for (const d of R3.dishes) d.rotation.y = now * 0.00157 + d.id; }
+  if (R3.dishes) { R3.dishes = R3.dishes.filter(d => d.parent && d.parent.parent); for (const d of R3.dishes) d.rotation.y = now * (d.userData.slow ? 0.00012 : 0.00157) + d.id; }
   if (!R3.flames) return;
   R3.flames = R3.flames.filter(f => f.parent && f.parent.parent && f.parent.parent.parent);
   for (const f of R3.flames) { const s = 0.85 + 0.2 * Math.sin(now * 0.017 + f.id) + 0.1 * Math.sin(now * 0.041); f.scale.set(1, s, 1); f.rotation.y = now * 0.002; }
@@ -2947,6 +2975,19 @@ function makeObj(i) {
       }
       o.dish = new THREE.Mesh(R3.dishGeo, entMat); o.dish.castShadow = true;
       o.dish.position.set(0.4, 1.86, -0.26); o.dish.userData.obj = o;
+      root.add(o.dish);
+      (R3.dishes ??= []).push(o.dish);
+    }
+    if (kind === K.SatelliteUplink) {
+      if (!R3.bigDishGeo) {
+        const d = new Model();
+        d.add(cyl(0.62, 0.16, 0.18, 22).rotateX(-0.9), "#eef0f2", 0, 0.1, 0);
+        d.add(cyl(0.015, 0.015, 0.7, 4).rotateX(-0.9), "#6f757c", 0, 0.38, -0.2).add(cyl(0.05, 0.05, 0.08, 8), "#3c4047", 0, 0.62, -0.42);
+        d.add(box(0.2, 0.18, 0.2), "#8f969e", 0, -0.08, 0);
+        R3.bigDishGeo = d.build();
+      }
+      o.dish = new THREE.Mesh(R3.bigDishGeo, entMat); o.dish.castShadow = true;
+      o.dish.position.set(0.35, 0.95, -0.05); o.dish.userData.obj = o; o.dish.userData.slow = true;
       root.add(o.dish);
       (R3.dishes ??= []).push(o.dish);
     }

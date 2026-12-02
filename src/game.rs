@@ -1441,7 +1441,8 @@ impl Game {
         // Training goes on while its recruit is inside.
         if let Some(&unit) = self.ents[i].queue.first() {
             if self.ents[i].recruits > 0 {
-                self.ents[i].progress += DT / unit.stats().time;
+                let drill = if self.has_up(owner as u8, Upgrade::Drill) { DRILL_TIME } else { 1.0 };
+                self.ents[i].progress += DT / (unit.stats().time * drill);
                 if self.ents[i].progress >= 1.0 {
                     self.ents[i].progress = 0.0;
                     self.ents[i].queue.remove(0);
@@ -2818,6 +2819,12 @@ impl Game {
 
     /// Mark what every player's things can see as explored by them.
     pub(crate) fn explore(&mut self) {
+        // A satellite shows its owner the whole map.
+        for p in self.player_ids() {
+            if p < 8 && self.satellite_on(p) {
+                self.explored.iter_mut().for_each(|v| *v |= 1 << p);
+            }
+        }
         let (w, h) = (self.map.w, self.map.h);
         let (map, ups) = (&self.map, &self.ups);
         for e in self.ents.iter().filter(|e| e.alive && e.owner != GAIA && e.owner <= self.n_players && e.owner < 8 && Self::staked_on(map, e)) {
@@ -2847,9 +2854,14 @@ impl Game {
         self.map.inside(x, y) && p < 8 && self.explored[self.map.idx(x, y)] & (1 << p) != 0
     }
 
+    /// Is player `p`'s satellite showing them the whole map now?
+    pub fn satellite_on(&self, p: u8) -> bool {
+        self.has_up(p, Upgrade::Satellite) && self.time.rem_euclid(SATELLITE_EVERY) < SATELLITE_SHOWS
+    }
+
     pub(crate) fn update_fog(&mut self) {
         FOG_GEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
-        if self.reveal {
+        if self.reveal || self.satellite_on(self.local) {
             self.fog.iter_mut().for_each(|v| *v = 2);
             for e in self.ents.iter_mut().filter(|e| e.alive && e.is_building()) {
                 e.seen = true;
