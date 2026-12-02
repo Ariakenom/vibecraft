@@ -74,7 +74,7 @@ const DESC = {
   [K.Infantry]: "Modern foot soldiers with automatic rifles. They can shoot at aircraft too. Costs steel and explosives.",
   [K.Tank]: "Armour: tough, fast and hard-hitting, it runs down guns and gunners. Infantry beat it. Costs steel, oil and explosives.",
   [K.Fighter]: "Flies over everything. Shoots down aircraft, and strafes the ground a little. Fuel for 45 seconds away from an airfield or carrier, then it's slow until it gets back, and 12 bursts of fire. Costs aluminum and oil.",
-  [K.Bomber]: "Flies over everything and carries one heavy bomb that wrecks a building and everything round it. Can't hit aircraft: escort it with fighters. Flies home to rearm after its bomb, and has fuel for 60 seconds away from an airfield or carrier. Costs aluminum, oil and explosives.",
+  [K.Bomber]: "Flies over everything and carries one heavy bomb that wrecks a building and everything round it; several sent at one building spread out over the buildings round it. Can't hit aircraft: escort it with fighters. Flies home to rearm after its bomb, and has fuel for 60 seconds away from an airfield or carrier. Costs aluminum, oil and explosives.",
   [K.RocketArtillery]: "Fires salvoes of rockets from further than anything else can shoot. Flattens buildings and whole groups of soldiers.",
   [K.Jet]: "A faster, tougher fighter that fires 4 heavy missiles from further off: two bring down any plane. Owns the air. Fuel for 50 seconds away from an airfield or carrier, then it's slow until it gets back. Costs aluminum and oil.",
   [K.Archer]: "Fires from range. Strong against foot soldiers, weak against riders.",

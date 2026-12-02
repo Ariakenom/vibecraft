@@ -6,18 +6,15 @@ wasn't sure it could finish in one go. Each says what it is, why it would be
 fun, and what is known about doing it. Move one to `docs/todo.md` (or just
 ask for it) to have it done.
 
-## From that night's work (PRs #82–#90)
+## From that night's work (PRs #82–#91)
 
 - **Upgrades the AI uses on purpose.** The computer builds them last in its
   plan, when nothing else is waiting. A Blacksmith before an attack wave, a
   Field Hospital once it has lost units, and a Rail Depot on big maps would
   play better. Check with `ai_stats` (fights), not only `ai_pace`.
-- **Bombers in formation.** A bomber now carries one heavy bomb. Several
-  selected bombers ordered at one building could spread over the target's
-  neighbours (carpet bombing), and fly in a V on the way.
-- **Shore bombardment for the AI.** Battleships outrange towers; the
-  computer could park them off a rival's coast and shell its waterfront.
-  Today its warships go where its army goes.
+- **Bombers flying in a V.** Bombers sent together now spread their
+  bombs over the buildings round the target (#91); they could also fly
+  there in formation instead of each on its own line.
 
 ## Bigger worlds
 
