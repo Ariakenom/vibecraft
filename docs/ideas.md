@@ -6,7 +6,7 @@ wasn't sure it could finish in one go. Each says what it is, why it would be
 fun, and what is known about doing it. Move one to `docs/todo.md` (or just
 ask for it) to have it done.
 
-## From that night's work (PRs #82–#85)
+## From that night's work (PRs #82–#86)
 
 - **Blender models for the new kinds.** The four upgrade buildings
   (Blacksmith, Field Hospital, Rail Depot, Radar Station) and the
@@ -32,9 +32,6 @@ ask for it) to have it done.
 - **Bombers in formation.** A bomber now carries one heavy bomb. Several
   selected bombers ordered at one building could spread over the target's
   neighbours (carpet bombing), and fly in a V on the way.
-- **Contrails.** White trails behind fast aircraft at altitude (jets
-  always, fighters when turning), as Fx soft particles: cheap, and the
-  sky would show where the air war is.
 - **Shore bombardment for the AI.** Battleships outrange towers; the
   computer could park them off a rival's coast and shell its waterfront.
   Today its warships go where its army goes.
