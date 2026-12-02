@@ -212,6 +212,9 @@ pub enum Kind {
     Whaler = 31,
     /// Modern: a floating airfield. Aircraft refuel next to it.
     Carrier = 30,
+    /// Atomic: the biggest guns afloat. Slow, armoured, it outranges
+    /// everything on the coast but rocket artillery.
+    Battleship = 32,
     Capitol = 64,
     Barracks = 65,
     Range = 66,
@@ -418,6 +421,7 @@ static SUBMARINE: Stats = unit(500.0, 130.0, 5.0, 5.0, 2.8, 8.0, &[(Steel, 2), (
 static NUCLEAR_SUB: Stats = unit(750.0, 100.0, 5.0, 5.0, 3.0, 9.0, &[(Steel, 3), (Uranium, 1)], 45.0);
 // No guns of its own: it fights only through its aircraft.
 static CARRIER: Stats = unit(2000.0, 0.0, 0.0, 0.0, 2.2, 15.0, &[(Steel, 4), (Oil, 2), (Aluminum, 1)], 50.0);
+static BATTLESHIP: Stats = unit(2600.0, 230.0, 14.0, 5.0, 2.0, 15.0, &[(Steel, 4), (Oil, 2), (Explosives, 2)], 55.0);
 static DESTROYER: Stats = unit(1000.0, 70.0, 9.0, 1.8, 3.6, 14.0, &[(Steel, 2), (Oil, 1), (Explosives, 1)], 36.0);
 
 // The Capitol makes a little of the basics by itself, with no workers, and
@@ -606,6 +610,7 @@ pub fn splash_radius(k: Kind) -> f32 {
         Kind::Galleon => 1.2,
         Kind::Ironclad => 1.8,
         Kind::Destroyer => 1.0,
+        Kind::Battleship => 2.2,
         Kind::Jet => 0.8,
         _ => 0.0,
     }
@@ -669,10 +674,10 @@ pub const LAST_ERA: u8 = 5;
 impl Kind {
     /// Every kind, for loops over all of them: units, then buildings in
     /// tech-tree order (the tech tree panel shows them in this order).
-    pub const ALL: [Kind; 88] = {
+    pub const ALL: [Kind; 89] = {
         use Kind::*;
         [
-            Worker, Spearman, Archer, Horseman, Swordsman, Crossbowman, Knight, Trebuchet, Musketeer, Dragoon, Cannon, Rifleman, MachineGunner, FieldGun, FishingBoat, Transport, Galley, Cog, Galleon, Ironclad, Submarine, Destroyer, Carrier, NuclearSub, Whaler, Capitol, Hut, Farm, LumberCamp, Quarry, Dock, HuntingLodge, Orchard, Pasture,
+            Worker, Spearman, Archer, Horseman, Swordsman, Crossbowman, Knight, Trebuchet, Musketeer, Dragoon, Cannon, Rifleman, MachineGunner, FieldGun, FishingBoat, Transport, Galley, Cog, Galleon, Ironclad, Submarine, Destroyer, Carrier, NuclearSub, Whaler, Battleship, Capitol, Hut, Farm, LumberCamp, Quarry, Dock, HuntingLodge, Orchard, Pasture,
             Barracks, Range, Stable, Tower, Cottage, SheepFarm, IronMine, Brickworks, Bakery, Weaver, Brewery, SiegeWorkshop, Townhouse, SaltpeterWorks, PowderMill, Carpenter, Printer, Circus, Tenement, CoalMine, SteelMill,
             ExplosivesWorks, Cannery, CoalYard, Press, Factory, Infantry, Tank, Fighter, Bomber, Apartment, OilWell, BauxiteMine, PowerPlant, HaberBosch, RadioFactory, TankWorks, Airfield,
             RocketArtillery, Jet, TowerBlock, UraniumMine, Reactor, CarPlant, TvPlant, MissileSilo, Sawmill, Stoneworks, Kiln, AirDefense,
@@ -772,6 +777,7 @@ impl Kind {
             Submarine => &SUBMARINE,
             NuclearSub => &NUCLEAR_SUB,
             Carrier => &CARRIER,
+            Battleship => &BATTLESHIP,
             Dock => &DOCK,
             Blacksmith => &BLACKSMITH,
             FieldHospital => &FIELD_HOSPITAL,
@@ -844,7 +850,7 @@ impl Kind {
             Horseman | Knight | Dragoon | Tank => Class::Mounted,
             Trebuchet | Cannon | FieldGun | Bomber | RocketArtillery => Class::Siege,
             Fighter | Jet => Class::Air,
-            Galley | Cog | Galleon | Ironclad | Submarine | NuclearSub | Destroyer | Carrier => Class::Naval,
+            Galley | Cog | Galleon | Ironclad | Submarine | NuclearSub | Destroyer | Carrier | Battleship => Class::Naval,
             FishingBoat | Transport | Whaler => Class::Civilian,
             _ => Class::Building,
         }
@@ -879,7 +885,7 @@ impl Kind {
             Galleon | Stoneworks | Kiln | Musketeer | Dragoon | Cannon | Townhouse | SaltpeterWorks | PowderMill | Carpenter | Printer | Circus | FieldHospital => 2,
             Ironclad | Submarine | Whaler | Rifleman | MachineGunner | FieldGun | Tenement | CoalMine | SteelMill | ExplosivesWorks | Cannery | CoalYard | Press | Factory | RailDepot => 3,
             Carrier | Destroyer | Infantry | Tank | Fighter | Bomber | Apartment | OilWell | BauxiteMine | PowerPlant | HaberBosch | RadioFactory | TankWorks | Airfield | AirDefense | RadarStation => 4,
-            NuclearSub | RocketArtillery | Jet | TowerBlock | UraniumMine | Reactor | CarPlant | TvPlant | MissileSilo => 5,
+            NuclearSub | Battleship | RocketArtillery | Jet | TowerBlock | UraniumMine | Reactor | CarPlant | TvPlant | MissileSilo => 5,
             _ => 0,
         }
     }
@@ -915,7 +921,7 @@ impl Kind {
 
     /// Does it sail? Boats move on water only, land units on land only.
     pub fn is_naval(self) -> bool {
-        matches!(self, Kind::FishingBoat | Kind::Whaler | Kind::Transport | Kind::Galley | Kind::Cog | Kind::Galleon | Kind::Ironclad | Kind::Submarine | Kind::NuclearSub | Kind::Destroyer | Kind::Carrier)
+        matches!(self, Kind::FishingBoat | Kind::Whaler | Kind::Transport | Kind::Galley | Kind::Cog | Kind::Galleon | Kind::Ironclad | Kind::Submarine | Kind::NuclearSub | Kind::Destroyer | Kind::Carrier | Kind::Battleship)
     }
 
     /// Does it sail under the water? Hidden until spotted (`SUB_DETECT`),
@@ -966,7 +972,7 @@ impl Kind {
             Kind::Factory => &[Kind::FieldGun, Kind::RocketArtillery],
             Kind::Stable => &[Kind::Horseman, Kind::Knight, Kind::Dragoon],
             Kind::SiegeWorkshop => &[Kind::Trebuchet, Kind::Cannon],
-            Kind::Dock => &[Kind::FishingBoat, Kind::Transport, Kind::Galley, Kind::Cog, Kind::Galleon, Kind::Ironclad, Kind::Submarine, Kind::Whaler, Kind::Destroyer, Kind::Carrier, Kind::NuclearSub],
+            Kind::Dock => &[Kind::FishingBoat, Kind::Transport, Kind::Galley, Kind::Cog, Kind::Galleon, Kind::Ironclad, Kind::Submarine, Kind::Whaler, Kind::Destroyer, Kind::Carrier, Kind::NuclearSub, Kind::Battleship],
             _ => &[],
         }
     }
@@ -992,7 +998,7 @@ impl Kind {
             Kind::Transport | Kind::Galley | Kind::Cog => 0.48,
             Kind::Galleon | Kind::Ironclad | Kind::Destroyer => 0.55,
             Kind::Submarine | Kind::NuclearSub => 0.5,
-            Kind::Carrier => 0.7,
+            Kind::Carrier | Kind::Battleship => 0.7,
             _ => 0.32,
         }
     }
@@ -1090,7 +1096,7 @@ mod tests {
             let r = fight(a, n, b, m);
             println!("{n} {a:?} v {m} {b:?}: {} wins with {:.0}% left", if r > 0.0 { format!("{a:?}") } else { format!("{b:?}") }, r.abs() * 100.0);
         };
-        for line in [&[Spearman, Swordsman, Musketeer, Rifleman, Infantry][..], &[Archer, Crossbowman, MachineGunner], &[Horseman, Knight, Dragoon, Tank], &[Galley, Cog, Galleon, Ironclad, Destroyer]] {
+        for line in [&[Spearman, Swordsman, Musketeer, Rifleman, Infantry][..], &[Archer, Crossbowman, MachineGunner], &[Horseman, Knight, Dragoon, Tank], &[Galley, Cog, Galleon, Ironclad, Destroyer, Battleship]] {
             for w in line.windows(2) {
                 show(w[1], 1, w[0], 1);
                 show(w[1], 1, w[0], 2);
