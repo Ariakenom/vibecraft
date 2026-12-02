@@ -142,7 +142,7 @@ const NAVY: [Kind; 6] = [Kind::Galley, Kind::Cog, Kind::Galleon, Kind::Ironclad,
 /// The build plan: (building, how many we want), in order. It follows the
 /// tech tree, so each step is unlocked in time. Producers for whatever runs
 /// short are added along the way (`ai_project`), and beds come first.
-const PLAN: [(Kind, u32); 62] = [
+const PLAN: [(Kind, u32); 66] = [
     (Kind::LumberCamp, 1),
     (Kind::Farm, 1),
     (Kind::Barracks, 1),
@@ -215,6 +215,11 @@ const PLAN: [(Kind, u32); 62] = [
     (Kind::TvPlant, 1),
     (Kind::MissileSilo, 1),
     (Kind::AirDefense, 2),
+    // Last, when the town has all it plans for its era: the upgrades.
+    (Kind::Blacksmith, 1),
+    (Kind::FieldHospital, 1),
+    (Kind::RailDepot, 1),
+    (Kind::RadarStation, 1),
 ];
 
 /// A snapshot of what the AI owns, gathered once per think.
@@ -697,7 +702,7 @@ impl Game {
             // Soldiers' buildings only from a surplus: what `ai_free_up`
             // tears down for a house must not be rebuilt before the house
             // has used the room.
-            if matches!(kind, Kind::Tower | Kind::Range | Kind::Stable | Kind::SiegeWorkshop | Kind::Dock) || (n >= 2 && matches!(kind, Kind::Barracks | Kind::Capitol)) {
+            if matches!(kind, Kind::Tower | Kind::Range | Kind::Stable | Kind::SiegeWorkshop | Kind::Dock) || kind.upgrade_of().is_some() || (n >= 2 && matches!(kind, Kind::Barracks | Kind::Capitol)) {
                 if kind.stats().cost.iter().any(|&(r, k)| p.free(r) < k as i32 + LUXURY_RESERVE) {
                     continue;
                 }

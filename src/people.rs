@@ -372,6 +372,14 @@ impl Game {
                 self.house_tiers(owner, &houses);
             }
         }
+        // The upgrade facilities working, with their full crews.
+        let mut ups = vec![0u8; n];
+        for e in self.ents.iter().filter(|e| e.alive && e.crewed) {
+            if let Some(u) = e.kind.upgrade_of() {
+                ups[e.owner as usize] |= u as u8;
+            }
+        }
+        self.ups = ups;
     }
 
     /// Can house `i` grow into the next kind now? It can when every bed is

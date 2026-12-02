@@ -548,6 +548,9 @@ pub struct Game {
     idle_cursor: u32,
     /// Frontier games only: the barbarian sites and camps (`barbarians.rs`).
     pub frontier: Option<crate::barbarians::Frontier>,
+    /// Per player: the upgrades they have working (`Upgrade` bits). Not
+    /// saved: worked out from the crews in every `resolve`.
+    pub ups: Vec<u8>,
     /// What kind of game this is (`map_frontier::MODE_COUNT`): 0 Skirmish.
     /// Saved, so whatever starts from a copy of the game (spectators,
     /// replays, a loaded save, Restart after one) knows it too.
@@ -638,6 +641,7 @@ impl Game {
             alert_cooldown: 0.0,
             idle_cursor: 0,
             frontier: None,
+            ups: Vec::new(),
             mode: 0,
         };
         g.sea = g.open_sea();
@@ -704,11 +708,21 @@ impl Game {
         map.elevation(e.x, e.y)
     }
     /// How far it sees: one more time as far for each level of height.
-    pub fn sight_on(map: &Map, e: &Entity) -> f32 {
-        e.kind.stats().sight * (1.0 + Self::elevation_of(map, e))
+    /// (`ups`: everyone's upgrades, `Game::ups`; a radar lets all of its
+    /// owner's things see further.)
+    pub fn sight_on(map: &Map, ups: &[u8], e: &Entity) -> f32 {
+        let radar = if Self::up_in(ups, e.owner, Upgrade::Radar) { RADAR_SIGHT } else { 1.0 };
+        e.kind.stats().sight * (1.0 + Self::elevation_of(map, e)) * radar
     }
     pub fn sight_of(&self, e: &Entity) -> f32 {
-        Self::sight_on(&self.map, e)
+        Self::sight_on(&self.map, &self.ups, e)
+    }
+    /// Has player `p` the upgrade `u` working?
+    pub fn has_up(&self, p: u8, u: Upgrade) -> bool {
+        Self::up_in(&self.ups, p, u)
+    }
+    fn up_in(ups: &[u8], p: u8, u: Upgrade) -> bool {
+        ups.get(p as usize).is_some_and(|&b| b & u as u8 != 0)
     }
     /// How far it shoots, for those that shoot: as sight.
     pub fn range_of(&self, e: &Entity) -> f32 {
@@ -1232,6 +1246,7 @@ impl Game {
             let _s = span(Part::Resolve);
             self.resolve();
         }
+        self.heal();
         {
             let _s = span(Part::Stake);
             self.stake_foundations();
@@ -2400,7 +2415,7 @@ impl Game {
         }
         let a = &self.ents[i];
         let st = a.kind.stats();
-        let dmg = st.attack * damage_mult(a.kind, self.ents[target as usize].kind);
+        let dmg = st.attack * damage_mult(a.kind, self.ents[target as usize].kind) * self.weapons(a);
         let kind = a.kind as u32 as f32;
         if st.range > 1.5 {
             let (x, y, shooter) = (a.x, a.y, a.kind);
@@ -2417,6 +2432,26 @@ impl Game {
         }
     }
 
+    /// A field hospital's medicine: its owner's units heal while they
+    /// aren't fighting, haven't just been hit, and are supplied.
+    fn heal(&mut self) {
+        if self.ups.iter().all(|&b| b & Upgrade::Medicine as u8 == 0) {
+            return;
+        }
+        let ups = &self.ups;
+        for e in self.ents.iter_mut().filter(|e| e.alive && !e.is_building() && e.aboard == 0) {
+            if Self::up_in(ups, e.owner, Upgrade::Medicine) && e.anim != Anim::Fight && e.hit_flash <= 0.0 && !e.unsupplied {
+                let max = e.kind.stats().hp;
+                e.hp = (e.hp + max * MEDICINE_HEAL * DT).min(max);
+            }
+        }
+    }
+
+    /// A Blacksmith's better weapons, for soldiers, warships and aircraft.
+    fn weapons(&self, a: &Entity) -> f32 {
+        if a.kind.is_military() && self.has_up(a.owner, Upgrade::Weapons) { WEAPONS_DAMAGE } else { 1.0 }
+    }
+
     /// Shells, rockets and bombs hurt everything hostile around where they
     /// land, not just their target: half their damage, less further out.
     fn splash(&mut self, shooter: Kind, owner: u8, attacker: u32, target: u32, x: f32, y: f32) {
@@ -2424,7 +2459,8 @@ impl Game {
         if r <= 0.0 {
             return;
         }
-        let base = shooter.stats().attack * SPLASH_SHARE;
+        let smith = if self.has_up(owner, Upgrade::Weapons) { WEAPONS_DAMAGE } else { 1.0 };
+        let base = shooter.stats().attack * SPLASH_SHARE * smith;
         let mut hit: Vec<(u32, f32)> = Vec::new();
         self.units_near(x, y, r + 0.5, |id| {
             let e = &self.ents[id as usize];
@@ -2611,7 +2647,8 @@ impl Game {
             Some(&p) => p,
             None => goal.nearest_point(x, y),
         };
-        let speed = self.ents[i].kind.stats().speed * DT * if self.uphill(i, target) { 0.5 } else { 1.0 };
+        let rail = if self.has_up(self.ents[i].owner, Upgrade::Rail) && !self.ents[i].kind.is_naval() { RAIL_SPEED } else { 1.0 };
+        let speed = self.ents[i].kind.stats().speed * rail * DT * if self.uphill(i, target) { 0.5 } else { 1.0 };
         let moved = self.step_toward(i, target.0, target.1, speed);
         let e = &mut self.ents[i];
         if let Some(&(wx, wy)) = e.path.last() {
@@ -2782,10 +2819,10 @@ impl Game {
     /// Mark what every player's things can see as explored by them.
     pub(crate) fn explore(&mut self) {
         let (w, h) = (self.map.w, self.map.h);
-        let map = &self.map;
+        let (map, ups) = (&self.map, &self.ups);
         for e in self.ents.iter().filter(|e| e.alive && e.owner != GAIA && e.owner <= self.n_players && e.owner < 8 && Self::staked_on(map, e)) {
             let st = e.kind.stats();
-            let r = Self::sight_on(map, e) + st.size as f32 / 2.0;
+            let r = Self::sight_on(map, ups, e) + st.size as f32 / 2.0;
             let ri = r.ceil() as i32;
             let (cx, cy) = (e.x.floor() as i32, e.y.floor() as i32);
             let bit = 1u8 << e.owner;
@@ -2826,13 +2863,13 @@ impl Game {
         }
         let w = self.map.w;
         let me = self.local;
-        let map = &self.map;
+        let (map, ups) = (&self.map, &self.ups);
         // (Split borrows: the fog is written while the entities are read.)
         let (ents, owned) = (&self.ents, &self.owned);
         let mine = owned.get(me as usize).into_iter().flatten().map(|&i| &ents[i as usize]).filter(|e| e.alive);
         for e in mine.filter(|e| Self::staked_on(map, e)) {
             let st = e.kind.stats();
-            let r = Self::sight_on(map, e) + st.size as f32 / 2.0;
+            let r = Self::sight_on(map, ups, e) + st.size as f32 / 2.0;
             let ri = r.ceil() as i32;
             let (cx, cy) = (e.x.floor() as i32, e.y.floor() as i32);
             // (A building sees past trees and hills: it's tall.)
