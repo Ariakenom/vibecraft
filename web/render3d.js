@@ -1091,6 +1091,30 @@ function boatModel(kind, owner) {
       top = 0.68; mx = 0.16; mz = -0.21;
       break;
     }
+    case K.Battleship: {
+      // Long and broad, dark grey: two triple turrets forward, one aft, a
+      // tall tower of a bridge, a broad funnel, secondary guns along the sides.
+      const STEEL = "#77818a";
+      hull(-0.95, 1.05, 0.42, 0.24, STEEL, "#8d969d", team, { stern: 0.6, sheer: 0.03, taper: 0.45, point: 1.7, rake: 0.12, strake: 0.03, n: 16 });
+      const turret = (x, dir, lift = 0) => {
+        on(cyl(0.1, 0.11, 0.04 + lift, 10), DARKGREY, x, 0.02 + lift / 2);
+        const tb = box(0.2, 0.08, 0.17), p = tb.attributes.position;
+        for (let i = 0; i < p.count; i++) if (p.getY(i) > 0 && p.getX(i) * dir > 0) p.setX(i, p.getX(i) * 0.6);
+        tb.computeVertexNormals(); on(tb, STEEL, x, 0.08 + lift);
+        for (const z of [-0.05, 0, 0.05]) on(cyl(0.014, 0.017, 0.3, 6).rotateZ(Math.PI / 2), BLACK, x + dir * 0.24, 0.085 + lift, z);
+      };
+      turret(0.62, 1); turret(0.36, 1, 0.07); turret(-0.6, -1);
+      on(box(0.32, 0.14, 0.26), STEEL, 0.06, 0.07);                                         // the superstructure
+      on(box(0.16, 0.24, 0.16), STEEL, 0.12, 0.26); on(box(0.165, 0.03, 0.165), BLACK, 0.12, 0.34);   // the tower and its windows
+      on(box(0.1, 0.06, 0.1), "#8d969d", 0.12, 0.41);
+      on(cyl(0.008, 0.012, 0.38, 5), DARKGREY, 0.1, 0.62); on(box(0.012, 0.012, 0.22), DARKGREY, 0.1, 0.7); on(box(0.12, 0.045, 0.012), DARKGREY, 0.1, 0.78);   // mast and radar
+      { const f = cyl(0.075, 0.09, 0.26, 10); f.scale(1, 1, 0.8); on(f, STEEL, -0.18, 0.2); on(cyl(0.08, 0.08, 0.04, 10).scale(1, 1, 0.8), team, -0.18, 0.31); on(cyl(0.07, 0.07, 0.02, 10).scale(1, 1, 0.8), BLACK, -0.18, 0.34); }   // the funnel
+      on(box(0.18, 0.08, 0.2), STEEL, -0.34, 0.04);
+      for (const sd of [-1, 1]) for (const x of [-0.3, -0.05, 0.2]) { on(cyl(0.03, 0.03, 0.03, 8), DARKGREY, x, 0.035, sd * 0.16); on(cyl(0.008, 0.008, 0.1, 5).rotateX(Math.PI / 2), BLACK, x, 0.04, sd * 0.22); }   // secondary guns
+      m.flag(0.16, 0.1, team, -0.9, H.at(-0.85).y + 0.3, 0); on(cyl(0.006, 0.006, 0.3, 4), DARKGREY, -0.85, 0.15);
+      top = 0.86; mx = 0.1;
+      break;
+    }
   }
   t.flag(0.14, 0.07, team, 0.07, 0, 0);
   // (A carrier is drawn larger, to look big beside the aircraft it carries.)
@@ -3873,7 +3897,7 @@ function fxHit(x, y, building, metal) {
 // earth (or a tall splash on water), clods flying out. Rockets are biggest.
 function fxBlast(x, y, kind) {
   if (!fxSeen(x, y)) return;
-  const big = kind === K.RocketArtillery ? 1.4 : kind === K.Trebuchet ? 0.8 : kind === K.Ironclad ? 1.6 : kind === K.Galleon || kind === K.Destroyer ? 1.25 : 1;
+  const big = kind === K.RocketArtillery ? 1.4 : kind === K.Trebuchet ? 0.8 : kind === K.Battleship ? 2.0 : kind === K.Ironclad ? 1.6 : kind === K.Galleon || kind === K.Destroyer ? 1.25 : 1;
   const h = groundAt(x, y);
   if (fxOnWater(x, y)) {
     for (let k = 0; k < 16; k++) Fx.add(0, x + fxRnd(-0.25, 0.25) * big, WATER_Y + 0.05, y + fxRnd(-0.25, 0.25) * big, fxRnd(-0.8, 0.8), fxRnd(3, 5.5) * big, fxRnd(-0.8, 0.8), fxRnd(700, 1100), 0.1 * big, 0.06, FX_FOAM, 9.8, 0.3);
@@ -4072,7 +4096,7 @@ function updateArrows(alpha) {
       continue;
     }
     // The bow: ahead of the shooter, at the height it holds it.
-    const stone = shooter === K.Trebuchet || shooter === K.Cannon || shooter === K.FieldGun || shooter === K.Tank || shooter === K.Galleon || shooter === K.Ironclad || shooter === K.Destroyer;
+    const stone = shooter === K.Trebuchet || shooter === K.Cannon || shooter === K.FieldGun || shooter === K.Tank || shooter === K.Galleon || shooter === K.Ironclad || shooter === K.Destroyer || shooter === K.Battleship;
     // A torpedo runs along the water, drawn like a rocket without the smoke.
     const torpedo = shooter === K.Submarine;
     const rocket = shooter === K.RocketArtillery || torpedo;
@@ -4114,7 +4138,7 @@ function updateArrows(alpha) {
     // Pointing along its path: up as it leaves, down as it lands.
     const pitch = Math.atan2((h1 - h0) / total + arc * 4 * (1 - 2 * t) / total, 1);
     _q.setFromEuler(_e.set(0, -Math.atan2(dy, dx), pitch, "YZX"));
-    _s.setScalar(rocket ? 1.3 : shooter === K.Jet ? 0.85 : stone && isNaval(shooter) ? 1.35 : 1);
+    _s.setScalar(rocket ? 1.3 : shooter === K.Jet ? 0.85 : shooter === K.Battleship ? 1.8 : stone && isNaval(shooter) ? 1.35 : 1);
     _m4.compose(_p, _q, _s);
     if (missile) {
       if (nm < 64) ms.setMatrixAt(nm++, _m4);
