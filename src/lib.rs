@@ -31,7 +31,8 @@ use std::cell::{Cell, RefCell};
 /// Floats per entity in the render buffer. Keep in sync with `ENT_STRIDE` in the JS.
 const ENT_STRIDE: usize = 18;
 /// Floats per projectile: x, y, previous x, y, where it was loosed (x, y),
-/// the shooter's kind, 1 if it flies at a building, where the target is now
+/// the shooter's kind, what it flies at (0 a unit on the ground or water,
+/// 1 a building, 2 an aircraft), where the target is now
 /// (x, y). `PROJ_STRIDE` in the JS.
 const PROJ_STRIDE: usize = 10;
 
@@ -319,8 +320,9 @@ pub extern "C" fn render() -> u32 {
         w.proj.clear();
         for p in g.proj.iter() {
             if g.visible_to_player(p.x, p.y) {
-                let (tx, ty) = g.ents.get(p.target as usize).map_or((p.x, p.y), |t| (t.x, t.y));
-                w.proj.extend_from_slice(&[p.x, p.y, p.px, p.py, p.sx, p.sy, p.shooter as u32 as f32, p.at_building as u32 as f32, tx, ty]);
+                let (tx, ty, air) = g.ents.get(p.target as usize).map_or((p.x, p.y, false), |t| (t.x, t.y, t.kind.is_air()));
+                let at = if p.at_building { 1.0 } else if air { 2.0 } else { 0.0 };
+                w.proj.extend_from_slice(&[p.x, p.y, p.px, p.py, p.sx, p.sy, p.shooter as u32 as f32, at, tx, ty]);
             }
         }
         (w.ents.len() / ENT_STRIDE) as u32
