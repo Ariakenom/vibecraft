@@ -1805,8 +1805,25 @@ impl Game {
                 }
             }
             Intent::Attack(t) => {
+                // Bombers sent together at a building spread their bombs over
+                // it and the enemy buildings round it, one each in turn
+                // (nearest first), instead of all on the one.
+                let bombers: Vec<u32> = units.iter().copied().filter(|&u| self.ents[u as usize].kind == Kind::Bomber).collect();
+                let mut targets = vec![t];
+                if bombers.len() > 1 && self.ents[t as usize].is_building() {
+                    let (tx, ty, towner) = (self.ents[t as usize].x, self.ents[t as usize].y, self.ents[t as usize].owner);
+                    let mut near: Vec<(f32, u32)> = self.blds.iter().copied()
+                        .filter(|&b| b != t && self.alive(b) && self.ents[b as usize].owner == towner && self.ents[b as usize].built > 0.0)
+                        .map(|b| (pdist(tx, ty, self.ents[b as usize].x, self.ents[b as usize].y), b))
+                        .filter(|&(d, _)| d <= BOMB_SPREAD)
+                        .collect();
+                    near.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+                    targets.extend(near.into_iter().map(|(_, b)| b).take(bombers.len() - 1));
+                }
+                let mut k = 0;
                 for &u in &units {
-                    self.order_attack(u, t);
+                    let to = if self.ents[u as usize].kind == Kind::Bomber { k += 1; targets[(k - 1) % targets.len()] } else { t };
+                    self.order_attack(u, to);
                 }
             }
             Intent::Build(t) => {

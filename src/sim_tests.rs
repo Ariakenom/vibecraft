@@ -2655,3 +2655,22 @@ fn a_soldier_with_kills_becomes_a_veteran() {
     assert!(told, "the player is told");
     assert_eq!(Game::load(&g.save()).unwrap().ents[me as usize].kills, 3, "saved");
 }
+
+#[test]
+fn bombers_sent_together_spread_over_the_buildings_round_the_target() {
+    let mut g = town(5, 1, 2);
+    g.set_ai(1, false);
+    g.set_ai(2, false);
+    let cap = g.find_first(2, Kind::Capitol).unwrap() as u32;
+    let (cx, cy) = (g.ents[cap as usize].tx, g.ents[cap as usize].ty);
+    // Make sure there is another building of theirs near the Capitol.
+    let at = (3..12).flat_map(|r| [(cx + r, cy), (cx - r, cy), (cx, cy + r), (cx, cy - r)]).find(|&(x, y)| g.can_place(Kind::Barracks, x, y, 2, 1)).unwrap();
+    g.spawn_building(Kind::Barracks, 2, at.0, at.1, 1.0);
+    let bombers: Vec<u32> = (0..2).map(|k| g.spawn_unit(Kind::Bomber, 1, cx as f32 - 10.0, cy as f32 + k as f32)).collect();
+    let (x, y) = (g.ents[cap as usize].x, g.ents[cap as usize].y);
+    g.apply(1, Command::Smart { ids: bombers.clone(), x, y }).unwrap();
+    let aimed: Vec<u32> = bombers.iter().map(|&b| match g.ents[b as usize].order { Order::Attack { target, .. } => target, _ => u32::MAX }).collect();
+    assert_eq!(aimed[0], cap, "the first at the target itself");
+    let other = &g.ents[aimed[1] as usize];
+    assert!(aimed[1] != cap && other.is_building() && other.owner == 2 && crate::map::pdist(other.x, other.y, g.ents[cap as usize].x, g.ents[cap as usize].y) <= BOMB_SPREAD, "the second at another building of theirs near it");
+}

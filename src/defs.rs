@@ -635,6 +635,9 @@ pub fn splash_radius(k: Kind) -> f32 {
     }
 }
 pub const SPLASH_SHARE: f32 = 0.5;
+/// Bombers sent together at a building spread out over the enemy's
+/// buildings within this many tiles of it.
+pub const BOMB_SPREAD: f32 = 6.0;
 
 /// Veterans: a soldier, warship or aircraft that has killed this many
 /// enemies reaches rank 1, 2, 3, and deals `VET_DAMAGE` more per rank.
