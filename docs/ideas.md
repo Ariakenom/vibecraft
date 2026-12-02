@@ -6,15 +6,8 @@ wasn't sure it could finish in one go. Each says what it is, why it would be
 fun, and what is known about doing it. Move one to `docs/todo.md` (or just
 ask for it) to have it done.
 
-## From that night's work (PRs #82–#86)
+## From that night's work (PRs #82–#88)
 
-- **Blender models for the new kinds.** The four upgrade buildings
-  (Blacksmith, Field Hospital, Rail Depot, Radar Station) and the
-  Battleship are code-built (`buildingModel` and `boatModel` in
-  render3d.js); everything else comes from `assets/models.py`. They look
-  fine but plainer than their neighbours. Make each in models.py with
-  `@own_seed(n)` (see assets/README.md), keeping the radar's dish a
-  separate part that turns (`R3.dishes`).
 - **Upgrades the AI uses on purpose.** The computer builds them last in its
   plan, when nothing else is waiting. A Blacksmith before an attack wave, a
   Field Hospital once it has lost units, and a Rail Depot on big maps would

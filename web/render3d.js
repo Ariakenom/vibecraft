@@ -1494,7 +1494,8 @@ function glbName(kind) {
     [K.BauxiteMine]: "BauxiteMine", [K.PowerPlant]: "PowerPlant", [K.HaberBosch]: "HaberBosch", [K.RadioFactory]: "RadioFactory", [K.TankWorks]: "TankWorks", [K.Airfield]: "Airfield",
     [K.RocketArtillery]: "RocketArtillery", [K.Jet]: "Jet", [K.TowerBlock]: "TowerBlock", [K.UraniumMine]: "UraniumMine", [K.Reactor]: "Reactor",
     [K.CarPlant]: "CarPlant", [K.TvPlant]: "TvPlant", [K.MissileSilo]: "MissileSilo",
-    [K.Sawmill]: "Lumbermill", [K.Stoneworks]: "Stoneworks", [K.Kiln]: "Kiln", [K.AirDefense]: "AirDefense", [K.Pasture]: "Pasture" };
+    [K.Sawmill]: "Lumbermill", [K.Stoneworks]: "Stoneworks", [K.Kiln]: "Kiln", [K.AirDefense]: "AirDefense", [K.Pasture]: "Pasture",
+    [K.Blacksmith]: "Blacksmith", [K.FieldHospital]: "FieldHospital", [K.RailDepot]: "RailDepot", [K.RadarStation]: "RadarStation", [K.DrillGround]: "DrillGround", [K.SatelliteUplink]: "SatelliteUplink" };
   return GLB_NAMES[kind];
 }
 const AO_STRENGTH = 0.9;

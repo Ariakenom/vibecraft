@@ -2693,6 +2693,164 @@ def tv_plant():
     return m
 
 
+# --- Upgrade facilities (December 2026) -------------------------------------------
+# One per era. Each has one big thing nobody else has: the smithy's glowing
+# forge mouth and anvil, the hospital's white tents and red crosses, the
+# depot's locomotive, the radar's lattice mast (its dish turns, so the game
+# draws that itself: `R3.dishGeo`), the drill ground's straw dummies, the
+# uplink's white dome (its big dish too: `R3.bigDishGeo`).
+
+def blacksmith():
+    """A stone smithy (2x2) under a dark roof, a tall chimney, an open front
+    with the forge glowing in it, an anvil on a stump and a rack of blades."""
+    m = Model("Blacksmith")
+    foundation(m, 2)
+    m.box(1.45, 0.66, 1.05, STONE2, 0, 0.42, -0.15, bevel=0.02, vary=0.05)
+    for k in range(5):
+        m.box(1.47, 0.03, 1.07, STONE, 0, 0.18 + k * 0.13, -0.15, vary=0.03)
+    m.roof(1.45, 1.05, 0.42, "#4e4036", 0, 0.75, -0.15, rows=4, row_col="#3e322a")
+    m.box(0.34, 1.5, 0.34, "#6f6658", 0.48, 0.8, -0.42, bevel=0.02, vary=0.05)
+    m.box(0.4, 0.08, 0.4, "#4b443b", 0.48, 1.58, -0.42, vary=0)
+    m.box(0.72, 0.44, 0.04, "#1e1610", -0.15, 0.32, 0.385, vary=0)          # the open front
+    m.box(0.44, 0.16, 0.06, "#ff8a2a", -0.15, 0.2, 0.39, vary=0)            # the forge fire
+    m.box(0.3, 0.08, 0.06, "#ffd07a", -0.15, 0.24, 0.4, vary=0)
+    m.cyl(0.13, 0.15, 0.24, DARKWOOD, -0.45, 0.18, 0.72, seg=8)
+    m.box(0.34, 0.1, 0.13, "#3c4047", -0.45, 0.35, 0.72, bevel=0.01, vary=0)
+    m.cyl(0.05, 0.0, 0.14, "#3c4047", -0.66, 0.37, 0.72, seg=6, rz=math.pi / 2, vary=0)
+    m.box(0.5, 0.05, 0.05, DARKWOOD, 0.45, 0.56, 0.52, vary=0)
+    for sx in (-1, 1):
+        m.box(0.04, 0.5, 0.04, DARKWOOD, 0.45 + sx * 0.23, 0.31, 0.52, vary=0)
+    for k in range(3):
+        m.box(0.035, 0.38, 0.012, IRON, 0.3 + k * 0.15, 0.36, 0.55, vary=0)
+    m.pole_flag(-0.78, -0.72, 1.15)
+    return m
+
+
+def field_hospital():
+    """Two white canvas tents (2x2) with red crosses on their roofs and
+    ends, cots outside, and a white flag with a red cross."""
+    m = Model("FieldHospital")
+    foundation(m, 2, col="#a89c80")
+    RED, CANVAS = "#c8322a", "#ece8dc"
+    for (x, z, L) in ((-0.25, -0.42, 1.3), (0.25, 0.42, 1.2)):
+        m.box(L - 0.05, 0.14, 0.86, "#ddd6c4", x, 0.16, z, vary=0.02)
+        m.roof(L, 0.86, 0.5, CANVAS, x, 0.22, z, over=0.04, thick=0.03)
+        for sd in (-1, 1):
+            m.prism(0.03, 0.86, 0.5, CANVAS, x + sd * (L / 2 - 0.02), 0.22, z)
+            m.box(0.02, 0.08, 0.26, RED, x + sd * (L / 2 + 0.005), 0.42, z, vary=0)
+            m.box(0.02, 0.26, 0.08, RED, x + sd * (L / 2 + 0.005), 0.42, z, vary=0)
+            ang = math.atan2(0.5, 0.43)
+            m.box(0.3, 0.015, 0.09, RED, x, 0.49, z + sd * 0.22, rx=sd * ang, vary=0)
+            m.box(0.09, 0.015, 0.3, RED, x, 0.49, z + sd * 0.22, rx=sd * ang, vary=0)
+    for (x, z) in ((-0.72, 0.42), (-0.76, 0.72)):
+        m.box(0.42, 0.05, 0.16, "#f4f1e8", x, 0.2, z, vary=0)
+        m.box(0.42, 0.1, 0.02, DARKWOOD, x, 0.13, z + 0.08, vary=0)
+    m.pole_flag(0.75, -0.78, 1.35, color="#f4f1e8")
+    m.box(0.15, 0.045, 0.025, RED, 0.91, 1.26, -0.775, vary=0)
+    m.box(0.045, 0.15, 0.025, RED, 0.91, 1.26, -0.775, vary=0)
+    return m
+
+
+def rail_depot():
+    """An engine shed (3x3) in red brick under slate, a stretch of track with
+    a black locomotive and its team-coloured footplate, and a water tower."""
+    m = Model("RailDepot")
+    foundation(m, 3)
+    m.box(2.2, 0.9, 1.1, BRICK, 0, 0.51, -0.45, bevel=0.02, vary=0.04)
+    m.roof(2.2, 1.1, 0.55, "#4a4f55", 0, 0.96, -0.45, rows=4, row_col="#3c4046")
+    for sx in (-1, 1):
+        m.prism(0.04, 1.1, 0.55, BRICK, sx * 1.08, 0.96, -0.45)
+    m.box(0.7, 0.66, 0.03, "#1e1a17", -0.45, 0.39, 0.11, vary=0)              # the shed's doors, open
+    m.box(0.6, 0.5, 0.03, "#2a221a", 0.55, 0.31, 0.11, vary=0)
+    for z in (0.86, 1.14):
+        m.box(2.9, 0.04, 0.05, "#6b6e73", 0, 0.12, z, vary=0)
+    for i in range(10):
+        m.box(0.08, 0.04, 0.42, DARKWOOD, -1.35 + i * 0.3, 0.09, 1.0, vary=0.06)
+    # the locomotive
+    m.cyl(0.17, 0.17, 0.85, "#26282b", -0.25, 0.44, 1.0, seg=12, rz=math.pi / 2, vary=0)
+    m.box(0.36, 0.46, 0.4, "#2f3236", 0.32, 0.49, 1.0, vary=0)
+    m.box(0.42, 0.05, 0.46, "#1c1d20", 0.32, 0.74, 1.0, vary=0)
+    m.cyl(0.06, 0.08, 0.24, "#1c1d20", -0.55, 0.7, 1.0, seg=8, vary=0)
+    m.box(0.98, 0.06, 0.38, TEAM, 0, 0.24, 1.0, vary=0)
+    for x in (-0.5, -0.2, 0.15, 0.4):
+        for z in (0.82, 1.18):
+            m.cyl(0.09, 0.09, 0.03, "#a83228", x, 0.19, z, seg=10, rx=math.pi / 2, vary=0)
+    # the water tower
+    m.cyl(0.22, 0.22, 0.4, "#6b4a2e", 1.15, 1.04, -0.95, seg=10)
+    for (x, z) in ((1.0, -1.1), (1.3, -1.1), (1.0, -0.8), (1.3, -0.8)):
+        m.box(0.05, 0.8, 0.05, DARKWOOD, x, 0.44, z, vary=0)
+    m.pole_flag(-1.25, 0.6, 1.1)
+    return m
+
+
+def radar_station():
+    """A concrete pad (2x2), an operators' hut with aerials, and a tall
+    lattice mast. The dish on top is drawn by the game (it turns)."""
+    m = Model("RadarStation")
+    foundation(m, 2, col=CONCRETE)
+    m.box(0.75, 0.5, 0.55, "#c9c5b8", -0.4, 0.35, 0.45, bevel=0.02, vary=0.02)
+    m.box(0.8, 0.05, 0.6, "#55595f", -0.4, 0.62, 0.45, vary=0)
+    m.box(0.5, 0.18, 0.03, GLASS, -0.4, 0.42, 0.735, vary=0)
+    door(m, -0.4, 0.74, w=0.16, h=0.28, y=0.1)
+    m.cyl(0.012, 0.012, 0.6, IRON, -0.65, 0.95, 0.35, seg=4, vary=0)
+    m.cyl(0.012, 0.012, 0.4, IRON, -0.2, 0.85, 0.55, seg=4, vary=0)
+    STEEL_L = "#8f969e"
+    for (x, z) in ((0.18, -0.48), (0.62, -0.48), (0.18, -0.04), (0.62, -0.04)):
+        m.box(0.05, 1.62, 0.05, STEEL_L, x - (x - 0.4) * 0.2, 0.86, z - (z + 0.26) * 0.2, rx=(z + 0.26) * 0.25, rz=(x - 0.4) * 0.25, vary=0)
+    for y in (0.4, 0.8, 1.2):
+        w = 0.42 - y * 0.12
+        for sz in (-1, 1):
+            m.box(w, 0.04, 0.04, STEEL_L, 0.4, y + 0.06, -0.26 + sz * (0.21 - y * 0.06), vary=0)
+            m.box(0.04, 0.04, w, STEEL_L, 0.4 + sz * (0.21 - y * 0.06), y + 0.06, -0.26, vary=0)
+    m.box(0.3, 0.08, 0.3, "#6f757c", 0.4, 1.68, -0.26, vary=0)
+    m.pole_flag(-0.78, -0.75, 1.1)
+    return m
+
+
+def drill_ground():
+    """A fenced yard of beaten earth (3x3): straw dummies on posts, a target,
+    a log climbing wall, and the sergeant's flag."""
+    m = Model("DrillGround")
+    foundation(m, 3, col="#a08a66")
+    fence(m, -1.35, -1.35, 1.35, -1.35, 9)
+    fence(m, -1.35, -1.35, -1.35, 1.35, 9)
+    fence(m, 1.35, -1.35, 1.35, 1.35, 9)
+    fence(m, -1.35, 1.35, -0.35, 1.35, 4)
+    fence(m, 0.35, 1.35, 1.35, 1.35, 4)
+    for (x, z) in ((-0.8, -0.6), (-0.3, -0.6), (0.2, -0.6)):
+        m.cyl(0.025, 0.025, 0.6, DARKWOOD, x, 0.38, z, seg=5)
+        m.cyl(0.11, 0.12, 0.3, "#d9c27a", x, 0.58, z, seg=8, vary=0.06)
+        m.ball(0.08, "#d9c27a", x, 0.82, z, sub=1, vary=0.06)
+        m.box(0.34, 0.04, 0.04, DARKWOOD, x, 0.64, z, vary=0)
+    for (r, c) in ((0.22, CLOTH), (0.15, TEAM), (0.07, CLOTH)):
+        m.cyl(r, r, 0.03 + (0.22 - r) * 0.1, c, 0.85, 0.5, -1.15 + (0.22 - r) * 0.05, seg=14, rx=math.pi / 2, vary=0)
+    m.box(0.05, 0.42, 0.05, DARKWOOD, 0.85, 0.29, -1.17, vary=0)
+    for i in range(5):
+        logs_x(m, 0.3 - 0.45, 0.12 + i * 0.13, 0.55, 0.06, 0.95)
+    for sx in (-1, 1):
+        m.box(0.06, 0.75, 0.06, DARKWOOD, 0.3 - 0.45 + sx * 0.5, 0.42, 0.55, vary=0)
+    m.pole_flag(-1.0, 0.9, 1.3)
+    return m
+
+
+def satellite_uplink():
+    """A concrete pad (2x2), a control block, a white radome and a pedestal
+    for the big dish (drawn by the game: it tracks the satellite)."""
+    m = Model("SatelliteUplink")
+    foundation(m, 2, col=CONCRETE)
+    m.box(0.7, 0.42, 0.5, "#d9d6cc", -0.45, 0.33, 0.5, bevel=0.02, vary=0.02)
+    m.box(0.72, 0.04, 0.52, "#55595f", -0.45, 0.56, 0.5, vary=0)
+    m.box(0.45, 0.12, 0.03, GLASS, -0.45, 0.4, 0.765, vary=0)
+    m.ball(0.32, "#f2f0ea", -0.45, 0.12, -0.45, sub=2, sy=1.0, vary=0.01)
+    m.cyl(0.33, 0.33, 0.1, "#c9c5b8", -0.45, 0.14, -0.45, seg=16, vary=0)
+    m.cyl(0.12, 0.2, 0.72, "#c9c5b8", 0.35, 0.48, -0.05, seg=10, vary=0.02)
+    for (x, z) in ((0.6, 0.6), (0.2, 0.7)):
+        m.cyl(0.01, 0.01, 0.9, IRON, x, 0.55, z, seg=4, vary=0)
+        m.ball(0.03, "#c8322a", x, 1.0, z, sub=0, vary=0)
+    m.pole_flag(-0.78, -0.78, 1.0)
+    return m
+
+
 def clear_scene():
     for ob in list(bpy.data.objects):
         bpy.data.objects.remove(ob, do_unlink=True)
@@ -2836,7 +2994,8 @@ def main():
                       tenement, coal_mine, steel_mill, explosives_works, cannery, coal_yard, press, factory,
                       apartment, oil_well, bauxite_mine, power_plant, haber_bosch, radio_factory, tank_works, airfield,
                       tower_block, uranium_mine, reactor, car_plant, tv_plant, missile_silo,
-                      lumber_mill, stoneworks, kiln, air_defense, pasture],
+                      lumber_mill, stoneworks, kiln, air_defense, pasture,
+                      blacksmith, field_hospital, rail_depot, radar_station, drill_ground, satellite_uplink],
         "resources": [pine, oak, bush, stone, gold, iron_ore, clay_pit, sheep_herd, saltpeter, coal_seam, oil_field, bauxite, uranium_ore, wild_horse, deer_herd],
         "units": [citizen, spearman, archer, horseman, swordsman, crossbowman, knight, trebuchet, musketeer, dragoon, cannon,
                   rifleman, machine_gunner, field_gun, infantry, tank, fighter, bomber, rocket_artillery, jet],
