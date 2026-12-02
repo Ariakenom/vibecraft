@@ -17,7 +17,8 @@ const K = { Worker: 0, Spearman: 1, Archer: 2, Horseman: 3, Swordsman: 5, Crossb
   Tenement: 92, CoalMine: 93, SteelMill: 94, ExplosivesWorks: 95, Cannery: 96, CoalYard: 97, Press: 98, Factory: 99,
   Apartment: 100, OilWell: 101, BauxiteMine: 102, PowerPlant: 103, HaberBosch: 104, RadioFactory: 105, TankWorks: 106, Airfield: 107,
   TowerBlock: 108, UraniumMine: 109, Reactor: 110, CarPlant: 111, TvPlant: 112, MissileSilo: 113,
-  Sawmill: 114, Stoneworks: 115, AirDefense: 116, Kiln: 117, Dock: 118 };
+  Sawmill: 114, Stoneworks: 115, AirDefense: 116, Kiln: 117, Dock: 118,
+  Blacksmith: 119, FieldHospital: 120, RailDepot: 121, RadarStation: 122 };
 // Aircraft fly above everything (drawn high up; see defs.rs Kind::is_air).
 const isAir = k => k === K.Fighter || k === K.Bomber || k === K.Jet;
 // Boats sail on the water (see defs.rs Kind::is_naval).
@@ -48,6 +49,7 @@ const NAMES = { [K.Worker]: "Worker", [K.Hut]: "Hut", [K.Spearman]: "Spearman", 
   [K.RocketArtillery]: "Rocket Artillery", [K.Jet]: "Jet", [K.TowerBlock]: "Tower Block", [K.UraniumMine]: "Uranium Mine",
   [K.Reactor]: "Reactor", [K.CarPlant]: "Car Plant", [K.TvPlant]: "TV Plant", [K.MissileSilo]: "Missile Silo",
   [K.Sawmill]: "Sawmill", [K.Stoneworks]: "Stone Works", [K.Kiln]: "Kiln", [K.AirDefense]: "Air Defense",
+  [K.Blacksmith]: "Blacksmith", [K.FieldHospital]: "Field Hospital", [K.RailDepot]: "Rail Depot", [K.RadarStation]: "Radar Station",
   [K.Dock]: "Dock", [K.FishingBoat]: "Fishing Boat", [K.Transport]: "Transport", [K.Galley]: "Galley", [K.Cog]: "War Cog",
   [K.Galleon]: "Galleon", [K.Ironclad]: "Ironclad", [K.Destroyer]: "Destroyer", [K.Submarine]: "Submarine", [K.NuclearSub]: "Nuclear Submarine", [K.Carrier]: "Aircraft Carrier", [K.Whaler]: "Whaler" };
 const DESC = {
@@ -133,6 +135,10 @@ const DESC = {
   [K.Sawmill]: "Saws wood in bulk from a forest next to it: as much as two lumber camps, with two workers. Needs no wood to build.",
   [K.Stoneworks]: "Cuts stone in bulk from rock next to it: more than two quarries, with two workers. Costs only wood, so stone is never out of reach.",
   [K.Kiln]: "Fires bricks in bulk from the clay next to it: more than three brickworks, with two workers. Needs no wood.",
+  [K.Blacksmith]: "Upgrade: while it has its 2 smiths, all your soldiers, warships and aircraft hit 25% harder. One is enough. Costs iron.",
+  [K.FieldHospital]: "Upgrade: while it has its 2 nurses, all your units heal 2% of their health a second when they aren't fighting. One is enough.",
+  [K.RailDepot]: "Upgrade: while it has its 3 railwaymen, everyone of yours on land, workers too, moves 30% faster. One is enough.",
+  [K.RadarStation]: "Upgrade: while it has its 3 operators, everything of yours sees half as far again, and the station itself watches 22 tiles around. One is enough. Uses electricity.",
   [K.AirDefense]: "A surface-to-air missile battery. Every 5 seconds it fires a missile that brings down any aircraft in one hit, out to 10 tiles. It shoots down any nuke falling within 10 tiles of it, then needs 90 seconds to reload. It can't hit anything on the ground.",
   [K.MissileSilo]: "Arms a nuke (V) (2 uranium and 2 explosives, held until it's launched; 2 minutes), then launches it (C) anywhere on the map. Everyone sees it coming, and is told when a silo is built and when it starts arming: 20 seconds after launch everything within 15 tiles of where it lands is destroyed, and a crater stays. An enemy Air Defense near the target shoots it down.",
 };
@@ -214,10 +220,10 @@ function setNames(o) {
 // back. Each page hands out the same hotkeys in order (`PAGE_KEYS`, which
 // avoid W, A, S and D, the camera keys). Buildings in tech-tree order:
 const BUILD_ORDER = [K.Hut, K.Farm, K.LumberCamp, K.Quarry, K.Dock, K.HuntingLodge, K.Orchard, K.Pasture, K.Barracks, K.Range, K.Stable, K.Tower,
-  K.Sawmill, K.SheepFarm, K.Weaver, K.IronMine, K.Brickworks, K.Bakery, K.Brewery, K.SiegeWorkshop, K.Capitol,
-  K.Stoneworks, K.Kiln, K.SaltpeterWorks, K.PowderMill, K.Carpenter, K.Printer, K.Circus,
-  K.CoalMine, K.SteelMill, K.ExplosivesWorks, K.Cannery, K.CoalYard, K.Press, K.Factory,
-  K.OilWell, K.BauxiteMine, K.PowerPlant, K.HaberBosch, K.RadioFactory, K.TankWorks, K.Airfield, K.AirDefense,
+  K.Sawmill, K.SheepFarm, K.Weaver, K.IronMine, K.Brickworks, K.Bakery, K.Brewery, K.SiegeWorkshop, K.Capitol, K.Blacksmith,
+  K.Stoneworks, K.Kiln, K.SaltpeterWorks, K.PowderMill, K.Carpenter, K.Printer, K.Circus, K.FieldHospital,
+  K.CoalMine, K.SteelMill, K.ExplosivesWorks, K.Cannery, K.CoalYard, K.Press, K.Factory, K.RailDepot,
+  K.OilWell, K.BauxiteMine, K.PowerPlant, K.HaberBosch, K.RadioFactory, K.TankWorks, K.Airfield, K.AirDefense, K.RadarStation,
   K.UraniumMine, K.Reactor, K.CarPlant, K.TvPlant, K.MissileSilo]; // (the dock has the fishing hut's old place: F)
 const PAGE_KEYS = "QERTFGCVBYUIOJLN"; // the left hand's keys first (Y is a stretch)
 // Every building (for code that wants them all; keys are per page).
@@ -1207,6 +1213,19 @@ function renderSelection(force) {
   renderCommands(sel);
 }
 
+// The upgrade facilities: their bit in W.upgrades(p), and what they do.
+const UPGRADE_OF = { [K.Blacksmith]: [1, "all your soldiers, warships and aircraft hit 25% harder"], [K.FieldHospital]: [2, "your units heal when they aren't fighting"],
+  [K.RailDepot]: [4, "everyone of yours on land moves 30% faster"], [K.RadarStation]: [8, "everything of yours sees half as far again"] };
+// A unit's line of upgrades at work for it ("" if none).
+function upgradeNotes(k, ups) {
+  const n = [];
+  if (ups & 1 && stat(k, 1) > 0 && k !== K.Worker) n.push("+25% damage");
+  if (ups & 2) n.push("heals out of a fight");
+  if (ups & 4 && !isNaval(k) && !isAir(k)) n.push("+30% speed");
+  if (ups & 8) n.push("+50% sight");
+  return n.length ? "Upgrades: " + n.join(" · ") : "";
+}
+
 function singleInfo(panel, i) {
   const k = E(i, F.kind), owner = E(i, F.owner), id = E(i, F.id);
   const por = iconEl(k, owner, 72); por.className = "portrait";
@@ -1223,6 +1242,8 @@ function singleInfo(panel, i) {
       : k === K.Whaler ? (E(i, F.flags) & 1024 ? "Whaling: 3 oil and 3 meat while it lies here" : "No whales here: send it to a whale pod, far out at sea")
       : E(i, F.flags) & 1024 ? "Fishing: 3 fish while it lies here" : "No fish here: send it to a fish shoal (the pale ripples on the water)";
     if (owner === ME || observe) html += `<div class="statline">${doing}</div>`;
+    const ups = upgradeNotes(k, W.upgrades(owner));
+    if (ups && (owner === ME || observe)) html += `<div class="statline good">${ups}</div>`;
     if (isAir(k) && (owner === ME || observe)) html += E(i, F.residents) > 0
       ? `<div class="statline">Fuel <b>${E(i, F.residents)}</b> of ${E(i, F.beds)} s · refuels at an airfield or carrier</div>`
       : `<div class="statline bad">Out of fuel: slow until it's back at an airfield or carrier.</div>`;
@@ -1259,6 +1280,12 @@ function singleInfo(panel, i) {
     if (owner === ME && (E(i, F.flags) & 256)) html += `<div class="statline bad">Short of ${takes.map(([r]) => RES_NAMES[r]).join(" and ")}: it makes nothing until enough is free.</div>`;
     else if (owner === ME && (E(i, F.flags) & 64)) html += `<div class="statline bad">Paused: it makes nothing and hires nobody. Press Resume, or send workers here with a right-click.</div>`;
     else if (E(i, F.flags) & 32) html += `<div class="statline bad">Waiting for workers: when someone is free in the town square, they come.</div>`;
+  } else if (UPGRADE_OF[k]) {
+    const need = stat(k, 7), here = E(i, F.residents), [bit, what] = UPGRADE_OF[k];
+    html += `<div class="statline">Workers <b>${here}</b> of ${need}</div>`;
+    if (owner === ME || observe) html += (W.upgrades(owner) & bit)
+      ? `<div class="statline good">Working: ${what}.</div>`
+      : `<div class="statline bad">Not working until its crew of ${need} is here: free workers in the town square come by themselves.</div>`;
   } else if (k === K.MissileSilo) {
     const st = W.silo_state(id);
     html += st === 1 ? `<div class="statline">Arming a nuke · ${Math.floor(E(i, F.prog) * 100)}%</div><div class="bar prog"><i style="width:${E(i, F.prog) * 100}%"></i></div>`

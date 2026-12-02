@@ -926,6 +926,12 @@ pub extern "C" fn era() -> u32 {
     player_era(game(|g| g.local as u32))
 }
 
+/// The upgrades player `p` has working (`defs::Upgrade` bits).
+#[unsafe(no_mangle)]
+pub extern "C" fn upgrades(p: u32) -> u32 {
+    game(|g| g.ups.get(p as usize).copied().unwrap_or(0) as u32)
+}
+
 /// The n-th building `kind` requires, or -1 when there are no more.
 #[unsafe(no_mangle)]
 pub extern "C" fn requires(kind: u32, n: u32) -> i32 {
