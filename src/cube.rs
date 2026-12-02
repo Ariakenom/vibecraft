@@ -39,9 +39,9 @@
 
 use std::sync::OnceLock;
 
-/// Tiles along a face's side: four faces make the equator 640 tiles round,
-/// as the Mercator Globe had.
-pub const N: i32 = 160;
+/// Tiles along a face's side: four faces make the equator 832 tiles round
+/// (it was 160 a face, 640 round, until December 2026: bigger worlds).
+pub const N: i32 = 208;
 /// Rows between the strips. Half of it is how far past a seam a point may
 /// be and still resolve (`resolve`); more than any sight, footprint or
 /// search round a unit reaches.
@@ -516,7 +516,9 @@ mod tests {
     fn headings_turn_with_the_ground() {
         // A walk in eight directions from near seams: after crossing, the
         // turned heading still points (nearly) the way it was going.
-        for (sx, sy) in [(5.0, 80.0), (475.0, 40.0), (80.0, 3.0), (200.0, 158.0), (250.0, B0 as f32 + 2.0), (400.0, (B0 + N) as f32 - 1.0)] {
+        // (Spots placed for faces of 160 tiles, at the same places on any.)
+        let n = N as f32 / 160.0;
+        for (sx, sy) in [(5.0, 80.0 * n), (W as f32 - 5.0, 40.0 * n), (80.0 * n, 3.0), (200.0 * n, N as f32 - 2.0), (250.0 * n, B0 as f32 + 2.0), (400.0 * n, (B0 + N) as f32 - 1.0)] {
             for a in 0..8 {
                 let ang = a as f32 * std::f32::consts::FRAC_PI_4;
                 let (hx, hy) = (ang.cos() * 0.25, ang.sin() * 0.25);

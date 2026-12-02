@@ -70,6 +70,89 @@ pub enum Shape {
     Disc,
     /// A cube's faces the page bends round a ball.
     Globe,
+    /// A ball like the Globe, but a world of its own: continents, seas and
+    /// ranges made up from the seed (`Planet`).
+    Random,
+}
+
+/// A made-up world for `Shape::Random`: land where low-frequency noise
+/// over the ball is high, with ranges along ridges of another noise. It
+/// answers the questions the Earth's atlas does (how much land at a
+/// latitude and longitude, how high the ranges stand), so the rest of
+/// `generate_world` makes it like the Globe.
+struct Planet {
+    seed: u32,
+    /// The noise's level for the coast: a set share of the ball is land.
+    coast: f32,
+}
+
+/// The share of a made-up world that is land (the Earth's is 29%; more
+/// land is more room to play).
+const PLANET_LAND: f32 = 0.38;
+
+impl Planet {
+    fn new(seed: u32) -> Planet {
+        let mut p = Planet { seed, coast: 0.5 };
+        // The level that leaves `PLANET_LAND` of the ball above it, from
+        // points spread evenly over it (a Fibonacci spiral).
+        let n = 4000;
+        let mut v: Vec<f32> = (0..n).map(|i| {
+            let y = 1.0 - (i as f32 + 0.5) / n as f32 * 2.0;
+            let a = i as f32 * 2.399_963;
+            let r = (1.0 - y * y).sqrt();
+            p.raw([r * a.cos(), y, r * a.sin()])
+        }).collect();
+        v.sort_by(f32::total_cmp);
+        p.coast = v[((1.0 - PLANET_LAND) * n as f32) as usize];
+        p
+    }
+    /// The direction of a latitude and longitude, in the Earth's frame
+    /// (`earth_dir`'s).
+    fn dir(lat: f32, lon: f32) -> [f32; 3] {
+        let (la, lo) = (lat.to_radians(), lon.to_radians());
+        [la.cos() * lo.sin(), la.sin(), la.cos() * lo.cos()]
+    }
+    /// Continents: big blobs, with smaller ones and bays in their coasts.
+    fn raw(&self, d: [f32; 3]) -> f32 {
+        let big = fbm3(d.map(|v| v * 1.7 + 31.0), self.seed ^ 0xC0A5);
+        let small = fbm3(d.map(|v| v * 4.5 + 7.0), self.seed ^ 0x5EA);
+        big * 0.72 + small * 0.28
+    }
+    /// How much of the ground is land, 0 to 1, soft at the coast like the
+    /// atlas's (`land`).
+    fn land(&self, lat: f32, lon: f32) -> f32 {
+        ((self.raw(Self::dir(lat, lon)) - self.coast) / 0.035 + 0.5).clamp(0.0, 1.0)
+    }
+    /// Ranges along the ridges of a noise, only well inland: up to 2 at a
+    /// spine, as `range_height`.
+    fn range(&self, lat: f32, lon: f32) -> f32 {
+        let d = Self::dir(lat, lon);
+        let inland = ((self.raw(d) - self.coast) / 0.06).clamp(0.0, 1.0);
+        let n = fbm3(d.map(|v| v * 3.2 + 57.0), self.seed ^ 0x2A1D);
+        let ridge = (1.0 - (n - 0.5).abs() * 2.0).powi(10);
+        ridge * 2.3 * inland
+    }
+    /// Where towns may stand: spots well inside the land, spread over the
+    /// ball, in an order the seed picks (as latitude and longitude).
+    fn homes(&self) -> Vec<(f32, f32)> {
+        let n = 600;
+        let mut out: Vec<(f32, (f32, f32))> = Vec::new();
+        for i in 0..n {
+            let y = 1.0 - (i as f32 + 0.5) / n as f32 * 2.0;
+            let lat = y.asin().to_degrees();
+            // (Not in the polar ice.)
+            if lat.abs() > 58.0 {
+                continue;
+            }
+            let lon = ((i as f32 * 137.507_76) % 360.0) - 180.0;
+            let solid = [(0.0, 0.0), (3.0, 0.0), (-3.0, 0.0), (0.0, 3.0), (0.0, -3.0)].iter().all(|&(a, b)| self.land(lat + a, lon + b / lat.to_radians().cos().max(0.3)) >= 1.0);
+            if solid {
+                out.push((hash(i as i32, 927, self.seed), (lat, lon)));
+            }
+        }
+        out.sort_by(|a, b| a.0.total_cmp(&b.0));
+        out.into_iter().map(|(_, p)| p).collect()
+    }
 }
 
 /// The Earth's land (not its lakes): Natural Earth's 1:50m on a grid of
@@ -248,7 +331,13 @@ const GAP: f32 = 4.0;
 /// deposits, one base centre per player, and the barbarian sites.
 pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Deposit>, Vec<(i32, i32)>, Vec<Site>) {
     let players = players.clamp(2, 4);
-    let globe = shape == Shape::Globe;
+    let globe = shape != Shape::Disc;
+    // A made-up world in place of the Earth's atlas.
+    let planet = (shape == Shape::Random).then(|| Planet::new(seed));
+    let earth_land = |grid: &[bool], lat: f32, lon: f32| match &planet {
+        Some(p) => p.land(lat, lon),
+        None => land(grid, lat, lon),
+    };
     let (w, h) = if globe { (cube::W, cube::H) } else { (RADIUS * 2 + 2, RADIUS * 2 + 2) };
     // A tile's index, on the Globe over seams onto the face beyond.
     let ix = |x: i32, y: i32| -> usize {
@@ -312,7 +401,11 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
     };
 
     // The towns: homelands in an order the seed picks, far enough apart.
-    let mut order: Vec<usize> = (0..HOMES.len()).collect();
+    let homes: Vec<(f32, f32)> = match &planet {
+        Some(p) => p.homes(),
+        None => HOMES.to_vec(),
+    };
+    let mut order: Vec<usize> = (0..homes.len()).collect();
     for i in (1..order.len()).rev() {
         let j = (hash(i as i32, 921, seed) * (i + 1) as f32) as usize;
         order.swap(i, j.min(i));
@@ -322,7 +415,7 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
     // fish, and a town far inland ran out of wood feeding itself without.
     let land_at = |x: f32, y: f32| {
         let (lat, lon) = globe_of((x, y));
-        if no_land(lat, lon) { 0.0 } else { land(&grid, lat, lon) }
+        if no_land(lat, lon) { 0.0 } else { earth_land(&grid, lat, lon) }
     };
     let by_the_sea = |home: (i32, i32)| -> (i32, i32) {
         let dirs: Vec<(f32, f32)> = (0..16).map(|k| (k as f32 / 16.0 * std::f32::consts::TAU).sin_cos()).collect();
@@ -345,7 +438,7 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
     let mut bases: Vec<(i32, i32)> = Vec::new();
     for gap in [HOME_GAP, HOME_GAP * 0.75, 0.0] {
         for &k in &order {
-            let b = by_the_sea(tile_of(HOMES[k].0, HOMES[k].1));
+            let b = by_the_sea(tile_of(homes[k].0, homes[k].1));
             if bases.len() < players && bases.iter().all(|&o| o != b && gdist((o.0 as f32, o.1 as f32), (b.0 as f32, b.1 as f32)) >= gap) {
                 bases.push(b);
             }
@@ -375,7 +468,7 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
             let (lat, lon) = globe_of(p);
             let noise = fbm_round(x as f32, y as f32, coast_scale, 0.0, seed);
             // The atlas says where the land is; noise makes the coast.
-            let mut ht = if no_land(lat, lon) { 0.1 } else { 0.08 + land(&grid, lat, lon) * 0.5 + noise * 0.24 };
+            let mut ht = if no_land(lat, lon) { 0.1 } else { 0.08 + earth_land(&grid, lat, lon) * 0.5 + noise * 0.24 };
             let near = near_base(p);
             if near < 9.0 {
                 ht = ht.max(0.53 + (9.0 - near) / 9.0 * 0.1);
@@ -387,7 +480,10 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
             // (A tile's size in degrees: on the Globe Mercator's, smaller
             // toward the poles; on the disc about the same everywhere.)
             let tile = if globe { (1.0 / cube::RADIUS).to_degrees() } else { (90.0 - SOUTH) / LAT_RADIUS };
-            let range = range_height(lat, lon, tile) * (0.3 + hills);
+            let range = match &planet {
+                Some(p) => p.range(lat, lon),
+                None => range_height(lat, lon, tile),
+            } * (0.3 + hills);
             terrain[i] = if ht < water_at {
                 WATER
             } else if ht < water_at + 0.03 {
@@ -404,13 +500,13 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
             // Antarctica and its ice shelves.
             if globe && terrain[i] != SHALLOW {
                 let wet = terrain[i] == WATER;
-                let greenland = lat > 60.0 && (-58.0..-18.0).contains(&lon) && land(&grid, lat, lon) > 0.97 && land(&grid, lat + 0.8, lon) > 0.97 && land(&grid, lat - 0.8, lon) > 0.97;
+                let greenland = planet.is_none() && lat > 60.0 && (-58.0..-18.0).contains(&lon) && land(&grid, lat, lon) > 0.97 && land(&grid, lat + 0.8, lon) > 0.97 && land(&grid, lat - 0.8, lon) > 0.97;
                 // (Where the pack ice ends: further north where the Gulf
                 // Stream warms the Barents Sea, further south off Alaska
                 // and Labrador, and ragged with noise, not a circle.)
                 let ragged = (fbm_round(x as f32, y as f32, 14.0, 130.0, seed ^ 0x1CE) - 0.5) * 9.0;
                 let bump = |at: f32, wide: f32| (-(((lon - at + 540.0).rem_euclid(360.0) - 180.0) / wide).powi(2)).exp();
-                let pack_n = 72.5 + 6.0 * bump(30.0, 35.0) - 3.5 * bump(-165.0, 25.0) - 3.0 * bump(-60.0, 20.0) + ragged;
+                let pack_n = if planet.is_some() { 73.0 + ragged } else { 72.5 + 6.0 * bump(30.0, 35.0) - 3.5 * bump(-165.0, 25.0) - 3.0 * bump(-60.0, 20.0) + ragged };
                 let pack_s = -73.0 + ragged * 0.7;
                 let icy = lat > pack_n || greenland || (lat < -62.0 && !wet) || lat < pack_s;
                 if icy {
@@ -531,7 +627,9 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
     let dry = |terrain: &[u8], cx: i32, cy: i32, r: i32| (-r..=r).all(|dy| (-r..=r).all(|dx| matches!(terrain[ix(cx + dx, cy + dy)], GRASS | HILL)));
     let mut sites: Vec<Site> = Vec::new();
     let mut tries = 0;
-    while sites.len() < 14 && tries < 20000 {
+    // (More on the ball, which is bigger than the disc.)
+    let site_count = if globe { 22 } else { 14 };
+    while sites.len() < site_count && tries < 20000 {
         tries += 1;
         let (x, y) = ((hash(tries, 61, seed) * w as f32) as i32, (hash(tries, 63, seed) * h as f32) as i32);
         let p = (x as f32 + 0.5, y as f32 + 0.5);
@@ -589,9 +687,12 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
         (Feat::Clay, 1.6, 8), (Feat::Nitrate, 1.4, 7), (Feat::Coal, 1.5, 9), (Feat::Oil, 1.3, 9), (Feat::Bauxite, 1.4, 8), (Feat::Uranium, 1.3, 6),
     ];
     let mut t = 0;
+    // (The ball has 1.7 times the disc's land to fill.)
+    let more = if globe { 1.7 } else { 1.0 };
     for &(f, r, count) in &world {
+        let count = (count as f32 * more) as usize;
         let mut put = 0;
-        for _ in 0..300 {
+        for _ in 0..500 {
             if put >= count {
                 break;
             }
@@ -655,7 +756,7 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
         &[(27.0, 55.8), (26.5, 56.4), (25.8, 57.0)],
         &[(63.0, -79.0), (62.4, -73.0), (61.3, -66.0)],
     ];
-    for line in STRAITS {
+    for line in if planet.is_some() { &[] } else { STRAITS } {
         for k in 0..line.len() - 1 {
             let (a, b) = (tile_of(line[k].0, line[k].1), tile_of(line[k + 1].0, line[k + 1].1));
             // (On the Globe the short way, over a seam if one lies between.)
@@ -697,7 +798,11 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
                 continue;
             }
             let (lat, lon) = globe_of((x as f32 + 0.5, y as f32 + 0.5));
-            if no_land(lat, lon) || (land(&grid, lat, lon) < 0.25 && land(&lakes, lat, lon) < 0.25) {
+            let open = match &planet {
+                Some(p) => p.land(lat, lon) < 0.25,
+                None => land(&grid, lat, lon) < 0.25 && land(&lakes, lat, lon) < 0.25,
+            };
+            if no_land(lat, lon) || open {
                 sea[i] = true;
                 stack.push((x, y));
             }
@@ -747,7 +852,7 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
     }
     let mut shoals = 0;
     for t in 0..4000 {
-        if shoals >= 60 {
+        if shoals >= if globe { 100 } else { 60 } {
             break;
         }
         let (x, y) = ((hash(t, 71, seed) * w as f32) as i32, (hash(t, 73, seed) * h as f32) as i32);
@@ -767,7 +872,7 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
     // towns' clearings and the shores, can leave a mountain by the lowland.)
     settle_mountains(&mut terrain, &mut shade, &mut feat, w, h);
     thin_forests(&mut feat, w, h, &[Sym::Id], seed);
-    place_whales(&terrain, &mut feat, w, h, &[Sym::Id], &bases, 30, 40.0, seed);
+    place_whales(&terrain, &mut feat, w, h, &[Sym::Id], &bases, if globe { 50 } else { 30 }, 40.0, seed);
 
     let mut deps = Vec::new();
     let mut blocked = vec![false; n];
@@ -966,7 +1071,7 @@ mod tests {
         let out = std::env::var("VC_OUT").unwrap_or("/tmp".into());
         for seed in 1..=4u32 {
             let players = 2 + (seed as usize % 3);
-            let shape = if std::env::var("VC_GLOBE").is_ok() { Shape::Globe } else { Shape::Disc };
+            let shape = if std::env::var("VC_PLANET").is_ok() { Shape::Random } else if std::env::var("VC_GLOBE").is_ok() { Shape::Globe } else { Shape::Disc };
             let (m, deps, bases, sites) = generate_world(seed, players, shape);
             let mut px = vec![0u8; (m.w * m.h * 3) as usize];
             let mut put = |x: i32, y: i32, c: [u8; 3]| {
