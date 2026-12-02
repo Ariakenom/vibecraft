@@ -26,7 +26,7 @@ pub const SMALL_4: i32 = 320;
 /// the lobby's preview (lib.rs) and the page's list (`mode_count`) all go
 /// through `Size::of_mode`, so a new kind of game can't be dropped by one of
 /// them (friends once got a Skirmish when the host chose the World).
-pub const MODE_COUNT: u8 = 5;
+pub const MODE_COUNT: u8 = 6;
 
 /// How big a Frontier map is.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -37,6 +37,8 @@ pub enum Size {
     World,
     /// The same world for a globe: the page wraps it round a ball.
     Globe,
+    /// A globe of a made-up world, new for every seed.
+    Planet,
 }
 
 impl Size {
@@ -48,6 +50,7 @@ impl Size {
             2 => Some(Size::Large),
             3 => Some(Size::World),
             4 => Some(Size::Globe),
+            5 => Some(Size::Planet),
             _ => None,
         }
     }
@@ -58,6 +61,7 @@ impl Size {
             Size::Large => 2,
             Size::World => 3,
             Size::Globe => 4,
+            Size::Planet => 5,
         }
     }
 }
@@ -100,8 +104,9 @@ pub fn site_era(d: f32, far: f32) -> u8 {
 /// Build a Frontier map for `players` (2 to 4). Returns the map, its
 /// deposits, one base centre per player, and the barbarian sites.
 pub fn generate_frontier(seed: u32, players: usize, size: Size) -> (Map, Vec<Deposit>, Vec<(i32, i32)>, Vec<Site>) {
-    if matches!(size, Size::World | Size::Globe) {
-        let shape = if size == Size::Globe { crate::map_world::Shape::Globe } else { crate::map_world::Shape::Disc };
+    if matches!(size, Size::World | Size::Globe | Size::Planet) {
+        use crate::map_world::Shape;
+        let shape = match size { Size::Globe => Shape::Globe, Size::Planet => Shape::Random, _ => Shape::Disc };
         return crate::map_world::generate_world(seed, players, shape);
     }
     let players = players.clamp(2, 4);
@@ -111,7 +116,7 @@ pub fn generate_frontier(seed: u32, players: usize, size: Size) -> (Map, Vec<Dep
         (Size::Large, true) => LAND_4,
         (Size::Small, false) => SMALL_2,
         (Size::Small, true) => SMALL_4,
-        (Size::World | Size::Globe, _) => unreachable!(),
+        (Size::World | Size::Globe | Size::Planet, _) => unreachable!(),
     };
     // Distances on the home continent and between sites shrink with the
     // map (1 on a Large map).
