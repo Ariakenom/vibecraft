@@ -19,6 +19,9 @@ pub const LAND_4: i32 = 455;
 /// And for a Small one: five times.
 pub const SMALL_2: i32 = 270;
 pub const SMALL_4: i32 = 320;
+/// And a Huge one: twice a Large one's area (1.4 times its side).
+pub const HUGE_2: i32 = 540;
+pub const HUGE_4: i32 = 640;
 
 /// The kinds of game, by the number the lobby, the start message and the
 /// save use for them: 0 Skirmish, then each `Size` of Frontier game. This is
@@ -26,7 +29,7 @@ pub const SMALL_4: i32 = 320;
 /// the lobby's preview (lib.rs) and the page's list (`mode_count`) all go
 /// through `Size::of_mode`, so a new kind of game can't be dropped by one of
 /// them (friends once got a Skirmish when the host chose the World).
-pub const MODE_COUNT: u8 = 6;
+pub const MODE_COUNT: u8 = 7;
 
 /// How big a Frontier map is.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -39,6 +42,8 @@ pub enum Size {
     Globe,
     /// A globe of a made-up world, new for every seed.
     Planet,
+    /// Twice a Large map's area, for long games.
+    Huge,
 }
 
 impl Size {
@@ -51,6 +56,7 @@ impl Size {
             3 => Some(Size::World),
             4 => Some(Size::Globe),
             5 => Some(Size::Planet),
+            6 => Some(Size::Huge),
             _ => None,
         }
     }
@@ -62,6 +68,7 @@ impl Size {
             Size::World => 3,
             Size::Globe => 4,
             Size::Planet => 5,
+            Size::Huge => 6,
         }
     }
 }
@@ -116,6 +123,8 @@ pub fn generate_frontier(seed: u32, players: usize, size: Size) -> (Map, Vec<Dep
         (Size::Large, true) => LAND_4,
         (Size::Small, false) => SMALL_2,
         (Size::Small, true) => SMALL_4,
+        (Size::Huge, false) => HUGE_2,
+        (Size::Huge, true) => HUGE_4,
         (Size::World | Size::Globe | Size::Planet, _) => unreachable!(),
     };
     // Distances on the home continent and between sites shrink with the
