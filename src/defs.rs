@@ -360,15 +360,17 @@ static RIFLEMAN: Stats = unit(240.0, 30.0, 6.0, 2.0, 2.1, 8.0, &[(Steel, 1), (Gu
 static MACHINE_GUNNER: Stats = unit(150.0, 9.0, 7.0, 0.5, 1.8, 9.0, &[(Steel, 1), (Gunpowder, 2)], 26.0);
 static FIELD_GUN: Stats = unit(320.0, 110.0, 12.0, 5.0, 1.6, 11.0, &[(Steel, 2), (Explosives, 1), (Horses, 1)], 34.0);
 // Modern: infantry with automatic weapons (they can shoot at aircraft),
-// tanks, and aircraft. Fighters fight in the air and strafe; bombers fly
-// over buildings and drop their bombs (range 1: right over the target).
+// tanks, and aircraft. Fighters fight in the air and strafe; a bomber
+// carries one heavy bomb, let go just short of the target so it falls the
+// rest of the way (`proj_speed`).
 static INFANTRY: Stats = unit(320.0, 20.0, 6.5, 1.0, 2.2, 9.0, &[(Steel, 1), (Explosives, 1)], 22.0);
 static TANK: Stats = unit(800.0, 60.0, 7.0, 2.0, 2.6, 9.0, &[(Steel, 2), (Oil, 1), (Explosives, 1)], 36.0);
 static FIGHTER: Stats = unit(240.0, 26.0, 4.0, 0.8, 6.0, 11.0, &[(Aluminum, 1), (Oil, 1)], 28.0);
-static BOMBER: Stats = unit(380.0, 200.0, 1.0, 4.0, 4.0, 10.0, &[(Aluminum, 2), (Oil, 1), (Explosives, 2)], 40.0);
-// Atomic: rocket artillery outranges everything; jets are faster, tougher fighters.
+static BOMBER: Stats = unit(380.0, 500.0, 2.0, 4.0, 4.0, 10.0, &[(Aluminum, 2), (Oil, 1), (Explosives, 2)], 40.0);
+// Atomic: rocket artillery outranges everything; jets are faster, tougher
+// fighters that fire a few heavy missiles (`air_ammo`) instead of guns.
 static ROCKET_ARTILLERY: Stats = unit(420.0, 100.0, 13.0, 3.5, 2.2, 12.0, &[(Steel, 2), (Oil, 1), (Explosives, 2)], 36.0);
-static JET: Stats = unit(340.0, 36.0, 4.5, 0.6, 9.0, 13.0, &[(Aluminum, 2), (Oil, 2)], 32.0);
+static JET: Stats = unit(340.0, 115.0, 7.0, 1.2, 9.0, 13.0, &[(Aluminum, 2), (Oil, 2)], 32.0);
 // Boats. A fishing boat makes fish while it lies still on a fish shoal
 // (it's crewed then, see `Game::resolve`); a transport carries `TRANSPORT_CAPACITY` land
 // units. Warships shoot from the water, so they hold the coasts: galleys
@@ -380,13 +382,13 @@ static WHALER: Stats = Stats { produces: &[(Oil, 3), (Meat, 3)], ..unit(160.0, 0
 static TRANSPORT: Stats = unit(220.0, 0.0, 0.0, 1.0, 2.8, 10.0, &[(Wood, 2)], 18.0);
 static GALLEY: Stats = unit(220.0, 7.0, 5.0, 1.8, 2.6, 11.0, &[(Wood, 2)], 20.0);
 static COG: Stats = unit(320.0, 11.0, 6.0, 1.9, 2.5, 11.0, &[(Wood, 2), (Iron, 1)], 24.0);
-static GALLEON: Stats = unit(480.0, 44.0, 8.0, 4.0, 2.4, 12.0, &[(Wood, 3), (Iron, 1), (Gunpowder, 1)], 32.0);
-static IRONCLAD: Stats = unit(760.0, 66.0, 10.0, 4.0, 2.6, 13.0, &[(Steel, 2), (Coal, 1), (Explosives, 1)], 36.0);
+static GALLEON: Stats = unit(480.0, 75.0, 8.0, 4.0, 2.4, 12.0, &[(Wood, 3), (Iron, 1), (Gunpowder, 1)], 32.0);
+static IRONCLAD: Stats = unit(760.0, 130.0, 10.0, 4.0, 2.6, 13.0, &[(Steel, 2), (Coal, 1), (Explosives, 1)], 36.0);
 static SUBMARINE: Stats = unit(500.0, 130.0, 5.0, 5.0, 2.8, 8.0, &[(Steel, 2), (Explosives, 1)], 34.0);
 static NUCLEAR_SUB: Stats = unit(750.0, 100.0, 5.0, 5.0, 3.0, 9.0, &[(Steel, 3), (Uranium, 1)], 45.0);
 // No guns of its own: it fights only through its aircraft.
 static CARRIER: Stats = unit(2000.0, 0.0, 0.0, 0.0, 2.2, 15.0, &[(Steel, 4), (Oil, 2), (Aluminum, 1)], 50.0);
-static DESTROYER: Stats = unit(1000.0, 34.0, 9.0, 1.4, 3.6, 14.0, &[(Steel, 2), (Oil, 1), (Explosives, 1)], 36.0);
+static DESTROYER: Stats = unit(1000.0, 70.0, 9.0, 1.8, 3.6, 14.0, &[(Steel, 2), (Oil, 1), (Explosives, 1)], 36.0);
 
 // The Capitol makes a little of the basics by itself, with no workers, and
 // has `CAPITOL_BEDS` beds, so a game can start with nobody and no houses:
@@ -507,13 +509,14 @@ pub fn air_fuel(k: Kind) -> f32 {
     }
 }
 pub const OUT_OF_FUEL_SPEED: f32 = 0.35;
-/// Shots an aircraft carries out (a bomber's are bomb runs). Empty, it
-/// can't attack until it rearms where it refuels, in `REFUEL_TIME`.
+/// Shots an aircraft carries out: a fighter's bursts of fire, a jet's
+/// missiles, a bomber's one bomb. Empty, it can't attack until it rearms
+/// where it refuels, in `REFUEL_TIME`.
 pub fn air_ammo(k: Kind) -> u8 {
     match k {
         Kind::Fighter => 12,
-        Kind::Jet => 14,
-        Kind::Bomber => 3,
+        Kind::Jet => 4,
+        Kind::Bomber => 1,
         _ => 0,
     }
 }
@@ -563,13 +566,25 @@ pub fn splash_radius(k: Kind) -> f32 {
         Kind::Cannon => 1.2,
         Kind::FieldGun => 1.6,
         Kind::RocketArtillery => 2.2,
-        Kind::Bomber => 2.0,
-        Kind::Galleon => 1.0,
-        Kind::Ironclad => 1.4,
+        Kind::Bomber => 2.6,
+        Kind::Galleon => 1.2,
+        Kind::Ironclad => 1.8,
+        Kind::Destroyer => 1.0,
+        Kind::Jet => 0.8,
         _ => 0.0,
     }
 }
 pub const SPLASH_SHARE: f32 = 0.5;
+
+/// Tiles a second a shot flies (it homes on its target). A bomb falls
+/// slowly from where the bomber let it go; a jet's missile is quick.
+pub fn proj_speed(k: Kind) -> f32 {
+    match k {
+        Kind::Bomber => 3.2,
+        Kind::Jet => 15.0,
+        _ => 12.0,
+    }
+}
 
 /// Unsupplied units (more held than supplied, newest first) lose this
 /// fraction of their maximum health every second. 0 turns it off.

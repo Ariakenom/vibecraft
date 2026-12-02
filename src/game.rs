@@ -2498,7 +2498,7 @@ impl Game {
             let t = &self.ents[p.target as usize];
             let (dx, dy) = delta(p.x, p.y, t.x, t.y);
             let d = (dx * dx + dy * dy).sqrt();
-            let step = 12.0 * DT;
+            let step = proj_speed(p.shooter) * DT;
             let p = &mut self.proj[k];
             p.px = p.x;
             p.py = p.y;

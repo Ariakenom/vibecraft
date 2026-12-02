@@ -139,6 +139,17 @@ const Sfx = (() => {
       tone(sfxBus, "sine", 75, 32, v * 0.9, p, t, 0.002, 0.6);
       noise(sfxBus, "lowpass", 500, 60, 0.7, v * 0.9, p, t, 0.004, 1.2);
       noise(sfxBus, "bandpass", jit(1200), 400, 1, v * 0.4, p, t, 0.001, 0.12); },
+    // A bomb's falling whistle, and its blast: deeper and longer than a shell.
+    whistle(v, p) { const t = ac.currentTime;
+      tone(sfxBus, "sine", jit(1500, 0.05), 420, v * 0.12, p, t, 0.05, 0.6); },
+    bomb(v, p) { const t = ac.currentTime;
+      tone(sfxBus, "sine", 62, 24, v * 1.1, p, t, 0.002, 1.1);
+      noise(sfxBus, "lowpass", 800, 45, 0.7, v * 1.1, p, t, 0.004, 1.8);
+      noise(sfxBus, "bandpass", jit(900), 300, 1, v * 0.5, p, t, 0.001, 0.2); },
+    // A missile leaving its rail: a hiss that fades.
+    missile(v, p) { const t = ac.currentTime;
+      noise(sfxBus, "bandpass", jit(2400), 1100, 1.2, v * 0.45, p, t, 0.01, 0.45);
+      tone(sfxBus, "sawtooth", 220, 140, v * 0.05, p, t, 0.005, 0.3); },
     arrowHit(v, p, bld) { const t = ac.currentTime;
       if (bld) noise(sfxBus, "lowpass", 500, 300, 1, v * 0.35, p, t, 0.001, 0.06);
       else noise(sfxBus, "bandpass", 1800, 1200, 2, v * 0.25, p, t, 0.001, 0.04); },
