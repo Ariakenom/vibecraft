@@ -283,6 +283,8 @@ pub enum Kind {
     FieldHospital = 120,
     RailDepot = 121,
     RadarStation = 122,
+    DrillGround = 123,
+    SatelliteUplink = 124,
 }
 
 /// What the upgrade facilities do, while one stands with its full crew.
@@ -295,8 +297,14 @@ pub enum Upgrade {
     Medicine = 2,
     /// Rail depot (Industrial): everyone on land moves faster.
     Rail = 4,
-    /// Radar station (Modern): everything sees further.
+    /// Radar station (Modern): everything sees further, and enemy aircraft
+    /// and ships near it show on the minimap (`RADAR_REACH`).
     Radar = 8,
+    /// Satellite uplink (Atomic): the whole map in sight for a while,
+    /// every so often (`SATELLITE_EVERY`).
+    Satellite = 16,
+    /// Drill ground (Ancient): units train faster.
+    Drill = 32,
 }
 /// Weapons: damage (and splash) times this.
 pub const WEAPONS_DAMAGE: f32 = 1.25;
@@ -307,6 +315,15 @@ pub const MEDICINE_HEAL: f32 = 0.02;
 pub const RAIL_SPEED: f32 = 1.3;
 /// Radar: sight times this.
 pub const RADAR_SIGHT: f32 = 1.5;
+/// Radar: enemy aircraft and ships this close to a radar station show as
+/// blips, wherever the fog is.
+pub const RADAR_REACH: f32 = 40.0;
+/// Satellite: every `SATELLITE_EVERY` seconds of game time, its owner sees
+/// the whole map for `SATELLITE_SHOWS` seconds.
+pub const SATELLITE_EVERY: f32 = 120.0;
+pub const SATELLITE_SHOWS: f32 = 12.0;
+/// Drill: training takes this share of its time.
+pub const DRILL_TIME: f32 = 0.6;
 
 /// Kinds numbered from here on are buildings.
 pub const BUILDINGS_FROM: u32 = 64;
@@ -527,6 +544,8 @@ static MISSILE_SILO: Stats = Stats { builders: 2, ..building(1500.0, 6.0, &[(Ste
 static BLACKSMITH: Stats = Stats { workers: 2, ..building(700.0, 6.0, &[(Wood, 2), (Stone, 2), (Iron, 2)], 30.0, 2) };
 static FIELD_HOSPITAL: Stats = Stats { workers: 2, ..building(600.0, 6.0, &[(Wood, 2), (Brick, 2), (Wool, 1)], 30.0, 2) };
 static RAIL_DEPOT: Stats = Stats { workers: 3, ..building(1000.0, 6.0, &[(Brick, 2), (Steel, 2), (Coal, 1)], 35.0, 3) };
+static DRILL_GROUND: Stats = Stats { workers: 1, ..building(500.0, 6.0, &[(Wood, 3), (Stone, 1)], 25.0, 3) };
+static SATELLITE_UPLINK: Stats = Stats { workers: 4, builders: 2, ..building(1100.0, 10.0, &[(Steel, 3), (Aluminum, 2), (Electricity, 3)], 45.0, 2) };
 static RADAR_STATION: Stats = Stats { workers: 3, ..building(900.0, 22.0, &[(Steel, 2), (Aluminum, 1), (Electricity, 2)], 35.0, 2) };
 // Next to water. Its boats come out on that water.
 static DOCK: Stats = Stats { needs_deposit: Some(Dep::Water), ..building(700.0, 10.0, &[(Wood, 2)], 25.0, 2) };
@@ -674,14 +693,14 @@ pub const LAST_ERA: u8 = 5;
 impl Kind {
     /// Every kind, for loops over all of them: units, then buildings in
     /// tech-tree order (the tech tree panel shows them in this order).
-    pub const ALL: [Kind; 89] = {
+    pub const ALL: [Kind; 91] = {
         use Kind::*;
         [
             Worker, Spearman, Archer, Horseman, Swordsman, Crossbowman, Knight, Trebuchet, Musketeer, Dragoon, Cannon, Rifleman, MachineGunner, FieldGun, FishingBoat, Transport, Galley, Cog, Galleon, Ironclad, Submarine, Destroyer, Carrier, NuclearSub, Whaler, Battleship, Capitol, Hut, Farm, LumberCamp, Quarry, Dock, HuntingLodge, Orchard, Pasture,
             Barracks, Range, Stable, Tower, Cottage, SheepFarm, IronMine, Brickworks, Bakery, Weaver, Brewery, SiegeWorkshop, Townhouse, SaltpeterWorks, PowderMill, Carpenter, Printer, Circus, Tenement, CoalMine, SteelMill,
             ExplosivesWorks, Cannery, CoalYard, Press, Factory, Infantry, Tank, Fighter, Bomber, Apartment, OilWell, BauxiteMine, PowerPlant, HaberBosch, RadioFactory, TankWorks, Airfield,
             RocketArtillery, Jet, TowerBlock, UraniumMine, Reactor, CarPlant, TvPlant, MissileSilo, Sawmill, Stoneworks, Kiln, AirDefense,
-            Blacksmith, FieldHospital, RailDepot, RadarStation,
+            Blacksmith, FieldHospital, RailDepot, RadarStation, DrillGround, SatelliteUplink,
         ]
     };
 
@@ -783,6 +802,8 @@ impl Kind {
             FieldHospital => &FIELD_HOSPITAL,
             RailDepot => &RAIL_DEPOT,
             RadarStation => &RADAR_STATION,
+            DrillGround => &DRILL_GROUND,
+            SatelliteUplink => &SATELLITE_UPLINK,
         }
     }
 
@@ -811,6 +832,8 @@ impl Kind {
             Blacksmith => &[IronMine],
             RailDepot => &[SteelMill],
             RadarStation => &[PowerPlant],
+            DrillGround => &[Barracks],
+            SatelliteUplink => &[RadarStation],
             _ => &[],
         }
     }
@@ -818,13 +841,13 @@ impl Kind {
     /// Every buildable building, in tech-tree order (used by the UI and AI).
     /// Cottages aren't built: huts become cottages.
     #[allow(dead_code)]
-    pub const BUILDABLE: [Kind; 52] = {
+    pub const BUILDABLE: [Kind; 54] = {
         use Kind::*;
         [
             Capitol, Hut, Farm, LumberCamp, Quarry, Dock, HuntingLodge, Orchard, Pasture, Barracks, Range, Stable, Tower, SheepFarm, IronMine, Brickworks, Bakery, Weaver, Brewery, SiegeWorkshop, SaltpeterWorks, PowderMill,
             Carpenter, Printer, Circus, CoalMine, SteelMill, ExplosivesWorks, Cannery, CoalYard, Press, Factory, OilWell, BauxiteMine, PowerPlant, HaberBosch, RadioFactory, TankWorks, Airfield,
             UraniumMine, Reactor, CarPlant, TvPlant, MissileSilo, Sawmill, Stoneworks, Kiln, AirDefense,
-            Blacksmith, FieldHospital, RailDepot, RadarStation,
+            Blacksmith, FieldHospital, RailDepot, RadarStation, DrillGround, SatelliteUplink,
         ]
     };
 
@@ -835,6 +858,8 @@ impl Kind {
             Kind::FieldHospital => Some(Upgrade::Medicine),
             Kind::RailDepot => Some(Upgrade::Rail),
             Kind::RadarStation => Some(Upgrade::Radar),
+            Kind::SatelliteUplink => Some(Upgrade::Satellite),
+            Kind::DrillGround => Some(Upgrade::Drill),
             _ => None,
         }
     }
@@ -885,7 +910,7 @@ impl Kind {
             Galleon | Stoneworks | Kiln | Musketeer | Dragoon | Cannon | Townhouse | SaltpeterWorks | PowderMill | Carpenter | Printer | Circus | FieldHospital => 2,
             Ironclad | Submarine | Whaler | Rifleman | MachineGunner | FieldGun | Tenement | CoalMine | SteelMill | ExplosivesWorks | Cannery | CoalYard | Press | Factory | RailDepot => 3,
             Carrier | Destroyer | Infantry | Tank | Fighter | Bomber | Apartment | OilWell | BauxiteMine | PowerPlant | HaberBosch | RadioFactory | TankWorks | Airfield | AirDefense | RadarStation => 4,
-            NuclearSub | Battleship | RocketArtillery | Jet | TowerBlock | UraniumMine | Reactor | CarPlant | TvPlant | MissileSilo => 5,
+            NuclearSub | Battleship | RocketArtillery | Jet | TowerBlock | UraniumMine | Reactor | CarPlant | TvPlant | MissileSilo | SatelliteUplink => 5,
             _ => 0,
         }
     }
