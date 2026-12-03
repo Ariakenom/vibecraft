@@ -698,7 +698,11 @@ impl Game {
             // Air defenses: the first by home, then (the Atomic era's step)
             // one by every Capitol and by the silo that has none near.
             let have_all = if kind == Kind::AirDefense && n >= 2 { self.ai_unguarded(me).is_none() } else { c.have[kind as usize] >= n };
-            if have_all || !self.unlocked(me, kind) || (kind == Kind::Capitol && n >= 3 && !self.is_barb(me)) {
+            // (An upgrade only an era after it's unlocked, or in the last
+            // era: a Drill Ground in the Ancient era's short plan held back
+            // the first houses, and three towns of 24 never left it.)
+            let early = kind.upgrade_of().is_some() && self.players[me as usize].era <= kind.era() && kind.era() < LAST_ERA;
+            if have_all || early || !self.unlocked(me, kind) || (kind == Kind::Capitol && n >= 3 && !self.is_barb(me)) {
                 continue;
             }
             // Soldiers' buildings only from a surplus: what `ai_free_up`
