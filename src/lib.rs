@@ -24,7 +24,7 @@ mod sim_tests;
 #[cfg(test)]
 mod boat_tests;
 
-use defs::{Kind, Res, TRANSPORT_CAPACITY};
+use defs::{rank, Kind, Res, TRANSPORT_CAPACITY};
 use game::{Command, Game, Intent, Order};
 use std::cell::{Cell, RefCell};
 
@@ -234,6 +234,8 @@ pub extern "C" fn render() -> u32 {
             if e.is_building() && e.built <= 0.0 && e.builders_in == 0 {
                 flags |= 512;
             }
+            // A veteran's rank (0 to 3), in two bits (2048, 4096).
+            flags |= (rank(e.kills) as u32) << 11;
             // A fishing boat on a shoal, fishing (1024).
             if e.kind.hunts().is_some() && e.crewed {
                 flags |= 1024;

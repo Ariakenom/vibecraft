@@ -43,7 +43,8 @@ const MAGIC: &[u8; 4] = b"VCSV";
 /// 21: computer players remember where there was no room (`Ai::no_room`).
 /// 22: the kind of game (`Game::mode`), after the local player. Older saves
 ///     still load: their kind is told from the map (`mode_of_old_save`).
-const VERSION: u32 = 22;
+/// 23: each unit's kills (`Entity::kills`, veterans).
+const VERSION: u32 = 23;
 /// The widest or tallest map a save may hold (a guard against damaged
 /// saves asking for gigabytes; every map today is well inside it).
 const MAX_SIDE: i32 = 1024;
@@ -59,6 +60,9 @@ impl W {
     }
     fn bool(&mut self, v: bool) {
         self.u8(v as u8);
+    }
+    fn u16(&mut self, v: u16) {
+        self.0.extend_from_slice(&v.to_le_bytes());
     }
     fn u32(&mut self, v: u32) {
         self.0.extend_from_slice(&v.to_le_bytes());
@@ -150,6 +154,9 @@ impl R<'_> {
     }
     fn u8(&mut self) -> Option<u8> {
         Some(self.take(1)?[0])
+    }
+    fn u16(&mut self) -> Option<u16> {
+        Some(u16::from_le_bytes(self.take(2)?.try_into().ok()?))
     }
     fn bool(&mut self) -> Option<bool> {
         match self.u8()? {
@@ -297,6 +304,7 @@ impl Game {
             w.u32(e.aboard);
             w.f32(e.fuel);
             w.u8(e.ammo);
+            w.u16(e.kills);
         }
 
         w.len(self.players.len());
@@ -493,6 +501,7 @@ impl Game {
             e.aboard = r.u32()?;
             e.fuel = r.f32()?;
             e.ammo = r.u8()?;
+            e.kills = if version >= 23 { r.u16()? } else { 0 };
             if !e.fuel.is_finite() {
                 return None;
             }

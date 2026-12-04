@@ -684,6 +684,7 @@ const E = (i, f) => ents[i * ENT_STRIDE + f];
 // field offsets
 // flags: 1 selected, 2 under construction, 4 visible, 8 just hit, 16 unsupplied,
 // 32 a producer without its crew (the last two for your own things only).
+// 2048 and 4096: a veteran's rank (0 to 3; `(flags >> 11) & 3`).
 // residents and beds are a house's.
 const F = { id: 0, kind: 1, owner: 2, x: 3, y: 4, px: 5, py: 6, hp: 7, maxhp: 8, flags: 9, prog: 10, anim: 11, residents: 12, beds: 13, face: 14, order: 15, rx: 16, ry: 17 };
 
@@ -711,9 +712,21 @@ function drawOverlay() {
     // A health bar on anything hurt: units, and finished buildings (one going
     // up is short of health only because it isn't finished).
     const hurt = f < 1 && !(bld && (flags & 2));
-    if (!sel && !short && !idleP && !paused && !unfed && want === undefined && !ready && !hurt) continue;
+    // A veteran's rank: gold chevrons over it.
+    const rank = (flags >> 11) & 3;
+    if (!sel && !short && !idleP && !paused && !unfed && want === undefined && !ready && !hurt && !rank) continue;
     const p = entScreen(i, true);
     if (!p || p.behind) continue;
+    if (rank) {
+      octx.strokeStyle = "rgba(0,0,0,.65)"; octx.lineWidth = 3.5; octx.lineJoin = "round";
+      for (const pass of [0, 1]) {
+        if (pass) { octx.strokeStyle = "#f0c24a"; octx.lineWidth = 1.8; }
+        // (Left of the health bar, out of the way of the warning signs above it.)
+        const cx = p.x - (bld ? 30 : 18);
+        for (let r = 0; r < rank; r++) { const y = p.y - 1 - r * 4; octx.beginPath(); octx.moveTo(cx - 4, y); octx.lineTo(cx, y - 3); octx.lineTo(cx + 4, y); octx.stroke(); }
+      }
+      if (!sel && !short && !hurt) continue;
+    }
     if (ready) {
       const x = p.x + (want !== undefined ? 15 : 0), y = p.y - 18;
       octx.fillStyle = "rgba(20,16,10,.78)"; rr(octx, x - 12, y - 12, 24, 24, 6); octx.fill();
@@ -1261,6 +1274,8 @@ function singleInfo(panel, i) {
       : k === K.Whaler ? (E(i, F.flags) & 1024 ? "Whaling: 3 oil and 3 meat while it lies here" : "No whales here: send it to a whale pod, far out at sea")
       : E(i, F.flags) & 1024 ? "Fishing: 3 fish while it lies here" : "No fish here: send it to a fish shoal (the pale ripples on the water)";
     if (owner === ME || observe) html += `<div class="statline">${doing}</div>`;
+    const rank = (E(i, F.flags) >> 11) & 3;
+    if (rank) html += `<div class="statline good">${["", "Veteran", "Elite", "Hero"][rank]} <span style="color:#f0c24a">${"▲".repeat(rank)}</span> · +${rank * 15}% damage</div>`;
     const ups = upgradeNotes(k, W.upgrades(owner));
     if (ups && (owner === ME || observe)) html += `<div class="statline good">${ups}</div>`;
     if (isAir(k) && (owner === ME || observe)) html += E(i, F.residents) > 0
@@ -2128,7 +2143,7 @@ function panCam(east, south) {
 // Events from the simulation. Numbers match `enum Ev` in game.rs.
 const EV = { Alert: 1, Trained: 2, Built: 3, Lost: 4, Death: 5, Melee: 6, Shoot: 7, Hammer: 9, ArrowHit: 11, Short: 12, Eliminated: 14,
   Upgraded: 15, Downgraded: 16, EraReached: 17, NukeArmed: 18, NukeLaunched: 19, NukeDetonated: 20,
-  NukeIntercepted: 22, SiloBuilt: 23, NukeArming: 24, Cheats: 25, SpotTaken: 26, Starving: 27 };
+  NukeIntercepted: 22, SiloBuilt: 23, NukeArming: 24, Cheats: 25, SpotTaken: 26, Starving: 27, Promoted: 28 };
 let satWas = 0;
 function handleEvents() {
   // A satellite pass: the whole map, for a few seconds.
@@ -2248,6 +2263,10 @@ function handleEvents() {
         toast(`You hold more ${RES_NAMES[d]} than you make. Your newest units that need it are losing health` + (p != null ? `: build ${aN(NAMES[p])}.` : "."), "bad");
         Sfx.ui("starving");
         break; }
+      case EV.Promoted:
+        toast(`A unit of yours is now ${["", "a veteran", "an elite", "a hero"][d]}: ${d * 15}% more damage.`, "good");
+        Sfx.ui("trained");
+        break;
       case EV.Starving:
         toast("More people than beds: one at a time is starving, dying in 5 seconds. Bring back the house goods (crew the producers) or build houses.", "bad");
         Sfx.ui("starving");

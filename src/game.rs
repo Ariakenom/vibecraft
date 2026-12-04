@@ -90,6 +90,7 @@ pub enum Ev {
     Cheats = 25,     // the host turned cheat mode on or off (data = 1 on); everyone hears
     SpotTaken = 26,  // the player's planned building was dropped: its spot was taken (data = kind)
     Starving = 27,   // the player has more people than beds: one starts starving at (x, y)
+    Promoted = 28,   // one of the player's units reached a rank (data = the rank)
 }
 
 /// Why a command was refused. `code()` is the number JavaScript receives.
@@ -213,6 +214,8 @@ pub struct Entity {
     pub fuel: f32,
     /// Aircraft: shots left (see `air_ammo`). Saved.
     pub ammo: u8,
+    /// Enemies it has killed (a veteran's `rank`). Saved.
+    pub kills: u16,
 }
 
 /// A heading after `k` quarter turns (over a seam of the Globe: `wrap_pos`).
@@ -289,6 +292,7 @@ impl Entity {
             spotted: 0,
             fuel: air_fuel(kind),
             ammo: air_ammo(kind),
+            kills: 0,
         }
     }
 
@@ -2019,6 +2023,7 @@ impl Game {
             mix(e.aboard);
             mix(e.fuel.to_bits());
             mix(e.ammo as u32);
+            mix(e.kills as u32);
         }
         for p in &self.players[1..] {
             mix(p.cheat as u32);
@@ -2450,7 +2455,8 @@ impl Game {
 
     /// A Blacksmith's better weapons, for soldiers, warships and aircraft.
     fn weapons(&self, a: &Entity) -> f32 {
-        if a.kind.is_military() && self.has_up(a.owner, Upgrade::Weapons) { WEAPONS_DAMAGE } else { 1.0 }
+        let smith = if a.kind.is_military() && self.has_up(a.owner, Upgrade::Weapons) { WEAPONS_DAMAGE } else { 1.0 };
+        smith * (1.0 + VET_DAMAGE * rank(a.kills) as f32)
     }
 
     /// Shells, rockets and bombs hurt everything hostile around where they
@@ -2460,8 +2466,7 @@ impl Game {
         if r <= 0.0 {
             return;
         }
-        let smith = if self.has_up(owner, Upgrade::Weapons) { WEAPONS_DAMAGE } else { 1.0 };
-        let base = shooter.stats().attack * SPLASH_SHARE * smith;
+        let base = shooter.stats().attack * SPLASH_SHARE * self.weapons(&self.ents[attacker as usize]);
         let mut hit: Vec<(u32, f32)> = Vec::new();
         self.units_near(x, y, r + 0.5, |id| {
             let e = &self.ents[id as usize];
@@ -2505,7 +2510,22 @@ impl Game {
         let (ax, ay) = (self.ents[attacker as usize].x, self.ents[attacker as usize].y);
         let ready = self.ready(target as usize);
         let t = &mut self.ents[target as usize];
+        let was = t.hp;
         t.hp -= amount;
+        // A kill: the killer may go up a rank (soldiers, warships and aircraft).
+        if was > 0.0 && t.hp <= 0.0 {
+            let (towner, tkind) = (t.owner, t.kind);
+            let a = &mut self.ents[attacker as usize];
+            if a.alive && a.kind.is_military() && a.owner != towner && towner != GAIA && !tkind.is_building() {
+                let before = rank(a.kills);
+                a.kills = a.kills.saturating_add(1);
+                let (ax, ay, aowner, now) = (a.x, a.y, a.owner, rank(a.kills));
+                if now > before && aowner == self.local {
+                    self.push_event(Ev::Promoted, ax, ay, now as f32);
+                }
+            }
+        }
+        let t = &mut self.ents[target as usize];
         t.hit_flash = 0.15;
         let (owner, x, y, kind) = (t.owner, t.x, t.y, t.kind);
         // Soldiers standing around fight back.

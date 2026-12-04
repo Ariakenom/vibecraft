@@ -2627,3 +2627,31 @@ fn a_satellite_shows_its_owner_the_whole_map_now_and_then() {
     assert_eq!(unseen(&g), 0);
     assert!(g.explored.iter().any(|&v| v & 4 == 0), "player 2 saw nothing new");
 }
+
+#[test]
+fn a_soldier_with_kills_becomes_a_veteran() {
+    let mut g = town(5, 1, 2);
+    g.set_ai(1, false);
+    g.set_ai(2, false);
+    g.players[2].supply_pct = 1000;
+    // Out of reach of the Capitol's archers, which would take kills too.
+    let cap = &g.ents[g.find_first(1, Kind::Capitol).unwrap()];
+    let (cx, cy) = (cap.tx, cap.ty);
+    let (x, y) = (10..40).flat_map(|r| [(cx + r, cy), (cx - r, cy), (cx, cy + r), (cx, cy - r)]).find(|&(x, y)| g.can_place(Kind::Barracks, x, y, 1, 1)).unwrap();
+    let (x, y) = (x as f32 + 0.5, y as f32 + 0.5);
+    let me = g.spawn_unit(Kind::Musketeer, 1, x, y);
+    let foes: Vec<u32> = (0..3).map(|k| g.spawn_unit(Kind::Spearman, 2, x + 3.0, y + k as f32 * 0.6)).collect();
+    for &f in &foes {
+        g.ents[f as usize].hp = 1.0;
+    }
+    let mut told = false;
+    for _ in 0..400 {
+        g.tick();
+        told |= g.events.chunks(4).any(|e| e[0] == Ev::Promoted as u32 as f32 && e[3] == 1.0);
+        g.events.clear();
+    }
+    assert!(foes.iter().all(|&f| !g.alive(f)), "the musketeer shot them all");
+    assert_eq!((g.ents[me as usize].kills, rank(g.ents[me as usize].kills)), (3, 1));
+    assert!(told, "the player is told");
+    assert_eq!(Game::load(&g.save()).unwrap().ents[me as usize].kills, 3, "saved");
+}

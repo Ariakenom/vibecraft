@@ -636,6 +636,15 @@ pub fn splash_radius(k: Kind) -> f32 {
 }
 pub const SPLASH_SHARE: f32 = 0.5;
 
+/// Veterans: a soldier, warship or aircraft that has killed this many
+/// enemies reaches rank 1, 2, 3, and deals `VET_DAMAGE` more per rank.
+pub const VET_KILLS: [u16; 3] = [3, 8, 15];
+pub const VET_DAMAGE: f32 = 0.15;
+/// The rank of a unit with `kills` kills (0 to 3).
+pub fn rank(kills: u16) -> u8 {
+    VET_KILLS.iter().filter(|&&k| kills >= k).count() as u8
+}
+
 /// Tiles a second a shot flies (it homes on its target). A bomb falls
 /// slowly from where the bomber let it go; a jet's missile is quick.
 pub fn proj_speed(k: Kind) -> f32 {
