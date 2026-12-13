@@ -2543,7 +2543,7 @@ fn forests_are_explored_from_outside() {
     // A spot among trees with open lowland 5 tiles east.
     let (ix, iy) = (0..m.h).flat_map(|y| (0..m.w).map(move |x| (x, y))).find(|&(x, y)| m.covered(x, y) && flat(x, y) && !m.covered(x + 5, y) && m.passable(x + 5, y) && flat(x + 5, y)).expect("a forest's edge");
     let scout = g.spawn_unit(Kind::Archer, 1, ix as f32 + 5.5, iy as f32 + 0.5);
-    assert!(Game::sight_on(&g.map, &g.ents[scout as usize]) > 5.5, "the archer can see that far");
+    assert!(Game::sight_on(&g.map, &g.ups, &g.ents[scout as usize]) > 5.5, "the archer can see that far");
     g.update_fog();
     let f = g.fog[g.map.idx(ix, iy)];
     assert_eq!(f, 1, "the trees 5 tiles in are explored (drawn) but not in sight");
@@ -2573,4 +2573,30 @@ fn a_bomber_drops_its_one_bomb_and_heads_home() {
     assert_eq!(g.ents[b as usize].ammo, 0);
     run(&mut g, 4.0);
     assert!(g.ents[cap].hp > 0.0 && !g.proj.iter().any(|p| p.shooter == Kind::Bomber), "no second bomb");
+}
+
+#[test]
+fn an_upgrade_works_only_with_its_crew() {
+    let mut g = town(5, 1, 2);
+    g.set_ai(1, false);
+    let (x, y) = spot(&g, Kind::RailDepot);
+    let b = g.spawn_building(Kind::RailDepot, 1, x, y, 1.0);
+    g.tick();
+    assert!(!g.has_up(1, Upgrade::Rail), "no crew, no upgrade");
+    let (bx, by) = (g.ents[b as usize].x, g.ents[b as usize].y + 1.8);
+    let crew: Vec<u32> = (0..3).map(|_| g.spawn_unit(Kind::Worker, 1, bx, by)).collect();
+    for &w in &crew {
+        g.ents[w as usize].order = Order::Work(b);
+    }
+    g.tick();
+    assert!(g.has_up(1, Upgrade::Rail) && !g.has_up(2, Upgrade::Rail), "crewed: its owner's, nobody else's");
+    // A loaded game works it out again from the crews: the next tick is the same.
+    let mut h = Game::load(&g.save()).unwrap();
+    h.tick();
+    g.tick();
+    assert_eq!(h.ups, g.ups);
+    assert_eq!(h.checksum(), g.checksum());
+    g.ents[crew[0] as usize].hp = 0.0;
+    run(&mut g, 0.2);
+    assert!(!g.has_up(1, Upgrade::Rail), "short of crew: off");
 }

@@ -1259,6 +1259,66 @@ function buildingModel(kind, owner) {
       m.add(cyl(0.025, 0.025, 1.0, 5), DARKWOOD, 1.25, 0.5, -1.25); m.flag(0.3, 0.18, team, 1.4, 0.88, -1.25);
       break;
     }
+    // The upgrade facilities.
+    case K.Blacksmith: {
+      // A stone smithy with a tall chimney, an open front with the forge's
+      // glow, an anvil on a stump, and a rack of blades.
+      m.add(box(1.45, 0.72, 1.1), "#857a6a", 0, 0.36, -0.15);
+      m.add(roof(1.6, 1.25, 0.45), "#4e4036", 0, 0.72, -0.15);
+      m.add(box(0.34, 1.45, 0.34), "#6f6658", 0.48, 0.73, -0.38).add(box(0.4, 0.08, 0.4), "#4b443b", 0.48, 1.48, -0.38);
+      m.add(box(0.7, 0.45, 0.04), "#2a1d14", -0.15, 0.28, 0.41); // the opening
+      m.add(box(0.42, 0.16, 0.06), "#ff8a2a", -0.15, 0.17, 0.42); // forge fire
+      m.add(cyl(0.13, 0.15, 0.24, 8), DARKWOOD, -0.45, 0.12, 0.72);
+      m.add(box(0.34, 0.1, 0.13), "#3c4047", -0.45, 0.29, 0.72).add(cone(0.05, 0.14, 6).rotateZ(Math.PI / 2), "#3c4047", -0.66, 0.31, 0.72);
+      m.add(box(0.5, 0.05, 0.05), DARKWOOD, 0.45, 0.5, 0.5).add(box(0.04, 0.5, 0.04), DARKWOOD, 0.22, 0.25, 0.5).add(box(0.04, 0.5, 0.04), DARKWOOD, 0.68, 0.25, 0.5);
+      for (let i = 0; i < 3; i++) m.add(box(0.04, 0.36, 0.015), IRON, 0.3 + i * 0.15, 0.32, 0.53);
+      banner(-0.75, -0.7, 1.2);
+      break;
+    }
+    case K.FieldHospital: {
+      // White canvas tents with red crosses, cots and a red-cross flag.
+      const tent = (x, z, len) => {
+        m.add(roof(len, 0.9, 0.6), "#ece8dc", x, 0.12, z);
+        m.add(box(len - 0.05, 0.12, 0.88), "#ddd6c4", x, 0.06, z);
+        // Red crosses lying on both slopes of the roof, and on both gable ends.
+        for (const sd of [-1, 1]) m.add(box(0.3, 0.015, 0.09).rotateX(sd * 0.927), "#c8322a", x, 0.43, z + sd * 0.23).add(box(0.09, 0.015, 0.3).rotateX(sd * 0.927), "#c8322a", x, 0.43, z + sd * 0.23);
+        // Red crosses on both gable ends.
+        for (const sd of [-1, 1]) m.add(box(0.02, 0.08, 0.26), "#c8322a", x + sd * (len / 2 + 0.012), 0.36, z).add(box(0.02, 0.26, 0.08), "#c8322a", x + sd * (len / 2 + 0.012), 0.36, z);
+      };
+      tent(-0.25, -0.45, 1.3); tent(0.25, 0.45, 1.2);
+      for (const [x, z] of [[-0.7, 0.45], [-0.75, 0.75]]) m.add(box(0.42, 0.06, 0.16), "#f4f1e8", x, 0.14, z).add(box(0.42, 0.1, 0.02), DARKWOOD, x, 0.07, z + 0.08);
+      m.add(cyl(0.02, 0.02, 1.4, 5), DARKWOOD, 0.75, 0.7, -0.75).flag(0.36, 0.24, "#f4f1e8", 0.93, 1.28, -0.75);
+      m.add(box(0.16, 0.05, 0.025), "#c8322a", 0.93, 1.28, -0.735).add(box(0.05, 0.16, 0.025), "#c8322a", 0.93, 1.28, -0.735);
+      break;
+    }
+    case K.RailDepot: {
+      // An engine shed, a stretch of track with a locomotive on it, and a
+      // water tower.
+      hall(2.2, 0.95, 1.1, "#8e4a34", "#4a4f55", 0);
+      for (const z of [0.88, 1.12]) m.add(box(2.9, 0.04, 0.05), "#6b6e73", 0, 0.08, z);
+      for (let i = 0; i < 10; i++) m.add(box(0.08, 0.04, 0.42), DARKWOOD, -1.35 + i * 0.3, 0.05, 1.0);
+      // The locomotive: a black boiler, a cab, a funnel and red wheels.
+      m.add(cyl(0.17, 0.17, 0.85, 12).rotateZ(Math.PI / 2), "#26282b", -0.25, 0.4, 1.0);
+      m.add(box(0.36, 0.46, 0.4), "#2f3236", 0.32, 0.45, 1.0).add(box(0.42, 0.05, 0.46), "#1c1d20", 0.32, 0.7, 1.0);
+      m.add(cyl(0.06, 0.08, 0.24, 8), "#1c1d20", -0.55, 0.66, 1.0).add(box(0.98, 0.06, 0.38), team, 0, 0.2, 1.0);
+      for (const x of [-0.5, -0.2, 0.15, 0.4]) for (const z of [0.82, 1.18]) m.add(cyl(0.09, 0.09, 0.03, 10).rotateX(Math.PI / 2), "#a83228", x, 0.15, z);
+      m.add(cyl(0.22, 0.22, 0.4, 10), "#6b4a2e", 1.15, 1.0, -0.95);
+      for (const [x, z] of [[1.0, -1.1], [1.3, -1.1], [1.0, -0.8], [1.3, -0.8]]) m.add(box(0.05, 0.8, 0.05), DARKWOOD, x, 0.4, z);
+      break;
+    }
+    case K.RadarStation: {
+      // A concrete pad, an operators' hut with aerials, and a lattice mast;
+      // the dish on top turns (`updateCampfires`).
+      m.add(box(1.7, 0.12, 1.7), "#9a978f", 0, 0.06, 0);
+      m.add(box(0.75, 0.5, 0.55), "#c9c5b8", -0.4, 0.37, 0.45).add(box(0.8, 0.05, 0.6), "#55595f", -0.4, 0.64, 0.45);
+      m.add(box(0.5, 0.18, 0.03), "#3b6f8f", -0.4, 0.42, 0.73);
+      m.add(cyl(0.012, 0.012, 0.6, 4), IRON, -0.65, 0.95, 0.35).add(cyl(0.012, 0.012, 0.4, 4), IRON, -0.2, 0.85, 0.55);
+      for (const [x, z] of [[0.18, -0.48], [0.62, -0.48], [0.18, -0.04], [0.62, -0.04]]) m.add(box(0.05, 1.6, 0.05).rotateX((z + 0.26) * -0.25).rotateZ((x - 0.4) * -0.25), "#8f969e", x - (x - 0.4) * 0.2, 0.8, z - (z + 0.26) * 0.2);
+      for (const y of [0.4, 0.8, 1.2]) m.add(box(0.42 - y * 0.12, 0.04, 0.04), "#8f969e", 0.4, y, -0.26 + (0.21 - y * 0.06)).add(box(0.42 - y * 0.12, 0.04, 0.04), "#8f969e", 0.4, y, -0.26 - (0.21 - y * 0.06));
+      m.add(box(0.3, 0.08, 0.3), "#6f757c", 0.4, 1.62, -0.26);
+      banner(-0.75, -0.75, 1.1);
+      break;
+    }
     case K.Farm:
       m.add(box(2.9, 0.08, 2.9), "#6e5232", 0, 0.03, 0);
       for (let i = 0; i < 7; i++) m.add(box(2.6, 0.14, 0.16), i % 2 ? "#a7b44a" : "#93a541", 0, 0.12, -1.2 + i * 0.4);
@@ -2826,6 +2886,8 @@ function campfire() {
   return g;
 }
 function updateCampfires(now) {
+  // Radar dishes turn, one sweep every 4 seconds.
+  if (R3.dishes) { R3.dishes = R3.dishes.filter(d => d.parent && d.parent.parent); for (const d of R3.dishes) d.rotation.y = now * 0.00157 + d.id; }
   if (!R3.flames) return;
   R3.flames = R3.flames.filter(f => f.parent && f.parent.parent && f.parent.parent.parent);
   for (const f of R3.flames) { const s = 0.85 + 0.2 * Math.sin(now * 0.017 + f.id) + 0.1 * Math.sin(now * 0.041); f.scale.set(1, s, 1); f.rotation.y = now * 0.002; }
@@ -2849,6 +2911,21 @@ function makeObj(i) {
     // A dock turns its pier (+z) to the water beside it.
     if (kind === K.Dock) root.rotation.y = waterSide(o.x, o.y, s);
     if (kind === K.Capitol) { o.campfire = campfire(); root.add(o.campfire); }
+    if (kind === K.RadarStation) {
+      if (!R3.dishGeo) {
+        const d = new Model();
+        // (A closed shallow funnel, not a cap of a sphere: seen from inside,
+        // a single-sided cap's faces are culled and the dish vanished.)
+        d.add(cyl(0.5, 0.12, 0.14, 18).rotateX(-Math.PI / 2 + 0.35), "#e6e8ea", 0, 0.05, 0.1);
+        d.add(cyl(0.015, 0.015, 0.5, 4).rotateX(Math.PI / 2), "#6f757c", 0, 0, -0.1).add(ball(0.04, 0), "#c8322a", 0, 0, -0.36);
+        d.add(cyl(0.05, 0.06, 0.18, 6), "#6f757c", 0, -0.12, 0.05);
+        R3.dishGeo = d.build();
+      }
+      o.dish = new THREE.Mesh(R3.dishGeo, entMat); o.dish.castShadow = true;
+      o.dish.position.set(0.4, 1.86, -0.26); o.dish.userData.obj = o;
+      root.add(o.dish);
+      (R3.dishes ??= []).push(o.dish);
+    }
   } else if (mdl.rig) {
     root.remove(body);
     makeRigged(o, mdl);
