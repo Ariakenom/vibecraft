@@ -89,3 +89,5 @@
 1795803069	2026-11-27	b6eb8700cf4410444192b082e4027153d3ed6b01	Merge pull request #79 from Ariakenom/phone-zoom
 1796114053	2026-12-01	d13d75c16951bfb93498a5d2c97f13c670697177	UI polish: fix the frame round the game, a/an, and an unslop pass
 1796114086	2026-12-01	622424903677729301498a6c5546e7634b664ddf	Merge pull request #80 from Ariakenom/ui-unslop
+1796252389	2026-12-02	5a486308727463d11b73527eb1a7ec52835a9ade	NET.PROTOCOL 54: the air and sea weapons change the rules
+1797190143	2026-12-13	33964607a0ba15f3c082f3f9c9c8824a587a367f	Merge pull request #82 from Ariakenom/air-and-sea-weapons
