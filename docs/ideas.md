@@ -6,7 +6,7 @@ wasn't sure it could finish in one go. Each says what it is, why it would be
 fun, and what is known about doing it. Move one to `docs/todo.md` (or just
 ask for it) to have it done.
 
-## From that night's work (PRs #82–#88)
+## From that night's work (PRs #82–#90)
 
 - **Upgrades the AI uses on purpose.** The computer builds them last in its
   plan, when nothing else is waiting. A Blacksmith before an attack wave, a
@@ -30,10 +30,6 @@ ask for it) to have it done.
   exists), and a uniform instead of `#define CUBE_N`. Measure a tick at
   256 (`VC_MODE=4 cargo test --release diag_tick_time -- --ignored`):
   1.35 ms at 5 minutes on 208.
-- **A Huge flat Frontier map**, 1.5× the Large one's side, for long
-  games with many friends. `Size` gets a variant; `LAND_2`/`LAND_4` the
-  sizes. Watch the path search limit (`SEARCH_LIMIT_FRONTIER`) and the
-  save's `MAX_SIDE` (1024).
 - **Random planet options.** Land share (archipelago at 25%, pangaea at
   55%: `PLANET_LAND`), and more or fewer ranges. Pass as part of the
   mode's setup, or as a few more mode numbers.
