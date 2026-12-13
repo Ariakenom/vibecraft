@@ -1871,11 +1871,13 @@ fn diag_turns() {
     }
 }
 
-/// Milliseconds a tick takes in a big late game (both computers at it).
+/// Milliseconds a tick takes in a big late game (both computers at it);
+/// VC_MODE picks the kind of game (4: the Globe).
 #[test]
 #[ignore]
 fn diag_tick_time() {
-    let mut g = Game::new(7, 1, 2);
+    let mode = std::env::var("VC_MODE").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+    let mut g = Game::of_mode(7, 1, 2, mode);
     g.set_ai(1, true);
     for a in g.ais.iter_mut() {
         a.next_attack = 1.0e9;

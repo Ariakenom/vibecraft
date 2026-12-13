@@ -51,7 +51,7 @@ const R3 = {
 // The faces (cube.rs `FACES`): each one's middle, its x ("east") and y
 // ("south") directions, and its corner in the atlas. Checked against the
 // game's own at load (`cubeCheck`).
-const CUBE_N = 160, CUBE_GAP = 96, CUBE_B0 = CUBE_N + CUBE_GAP;
+const CUBE_N = 208, CUBE_GAP = 96, CUBE_B0 = CUBE_N + CUBE_GAP;
 const CUBE_FACES = [
   { c: [1, 0, 0], u: [0, 0, 1], v: [0, 1, 0], at: [0, 0] },
   { c: [0, 0, 1], u: [-1, 0, 0], v: [0, 1, 0], at: [CUBE_N, 0] },
