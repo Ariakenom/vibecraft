@@ -3782,7 +3782,7 @@ function addBlob(x, h, y, w, d = w, turn = 0) {
 // round puffs, hard little blocks (chips, debris) and glowing sparks. Only
 // drawing: nothing here touches the game, so it can use Math.random.
 // Each spawns only where the player can see (the "Small effects" setting).
-const FX_MAX = 700;
+const FX_MAX = 1000;
 const Fx = {
   list: [], meshes: null,
   build(scene) {
@@ -3936,6 +3936,21 @@ function fxBomb(x, y) {
   for (let k = 0; k < 12; k++) Fx.add(0, x + fxRnd(-0.35, 0.35), h + fxRnd(0.2, 0.6), y + fxRnd(-0.35, 0.35), fxRnd(-0.15, 0.15), fxRnd(0.6, 1.4), fxRnd(-0.15, 0.15), fxRnd(2200, 3200), fxRnd(0.25, 0.35), fxRnd(0.7, 1.0), [0.13, 0.12, 0.12], -0.1, 0.4);
 }
 
+// Contrails: white trails from an aircraft's wingtips (a jet's and a
+// bomber's engines), drifting and spreading as they fade. A fighter leaves
+// a fainter single one.
+function fxContrail(o, kind) {
+  if (o.fxGone < 0.12) return;
+  o.fxGone = 0;
+  if (!fxSeen(o.x, o.y)) return;
+  const bx = -Math.cos(-o.face), by = -Math.sin(-o.face), h = o.root.position.y + 0.06;
+  const span = kind === K.Bomber ? 0.42 : kind === K.Jet ? 0.3 : 0;
+  for (const sd of span ? [-1, 1] : [0]) {
+    const px = o.x + bx * 0.35 - by * sd * span, pz = o.y + by * 0.35 + bx * sd * span;
+    Fx.add(0, px, h, pz, bx * 0.15, 0.03, by * 0.15, span ? 1000 : 600, 0.05, span ? 0.12 : 0.08, [0.93, 0.95, 0.97], -0.02, 0.8);
+  }
+}
+
 // Kinds that throw up dust as they go, and how much (0..1).
 function fxDustOf(kind) {
   if (isMounted(kind)) return 1;
@@ -3945,7 +3960,7 @@ function fxDustOf(kind) {
 // Called for each moving unit with how far it went this frame.
 function fxTrail(o, kind, dist) {
   o.fxGone = (o.fxGone || 0) + dist;
-  if (isAir(kind)) return;
+  if (isAir(kind)) { fxContrail(o, kind); return; }
   const naval = isNaval(kind), step = naval ? 0.35 : 0.5;
   if (o.fxGone < step) return;
   o.fxGone = 0;
