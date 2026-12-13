@@ -223,7 +223,10 @@ impl Game {
                 soldiers[o] += e.recruits as u32;
                 continue;
             }
-            people[o] += 1;
+            // (In cheat mode soldiers take no beds: they came from nowhere.)
+            if e.kind == Kind::Worker || !self.players[o].cheat {
+                people[o] += 1;
+            }
             if e.kind != Kind::Worker {
                 soldiers[o] += 1;
             } else if let Order::Work(b) = e.order {
@@ -794,7 +797,8 @@ impl Game {
                     let need = st.builders.max(st.workers).saturating_sub(wants[i].builders_coming);
                     jobs.extend((0..need).map(|_| (i, Order::Build(i as u32))));
                 }
-                let need = (b.queue.len() as u8).saturating_sub(b.recruits + wants[i].recruits_coming);
+                // (In cheat mode training needs no recruits.)
+                let need = if self.players[b.owner as usize].cheat { 0 } else { (b.queue.len() as u8).saturating_sub(b.recruits + wants[i].recruits_coming) };
                 jobs.extend((0..need).map(|_| (i, Order::Enlist(i as u32))));
             }
             for goods_first in [true, false] {
@@ -966,7 +970,7 @@ impl Game {
     pub fn unclaimed_workers(&self, owner: u8) -> u32 {
         let free = self.ents.iter().filter(|e| e.owner == owner && self.is_free_worker(e)).count() as u32;
         let coming = self.own(owner).filter(|e| matches!(e.order, Order::Enlist(_))).count() as u32;
-        let waiting: u32 = self.own(owner).map(|b| (b.queue.len() as u32).saturating_sub(b.recruits as u32)).sum();
+        let waiting: u32 = if self.cheat(owner) { 0 } else { self.own(owner).map(|b| (b.queue.len() as u32).saturating_sub(b.recruits as u32)).sum() };
         free.saturating_sub(waiting.saturating_sub(coming))
     }
 
@@ -984,7 +988,7 @@ impl Game {
         if kind.era() > self.players[owner as usize].era && !self.cheat(owner) {
             return Err(CmdError::Era(kind.era()));
         }
-        if self.unclaimed_workers(owner) == 0 {
+        if self.unclaimed_workers(owner) == 0 && !self.cheat(owner) {
             return Err(CmdError::NoPeople);
         }
         self.pay(owner, kind.stats().cost)?; // `?` returns the error early if paying failed

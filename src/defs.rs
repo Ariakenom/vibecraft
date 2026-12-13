@@ -635,6 +635,9 @@ pub fn splash_radius(k: Kind) -> f32 {
     }
 }
 pub const SPLASH_SHARE: f32 = 0.5;
+/// Bombers sent together at a building spread out over the enemy's
+/// buildings within this many tiles of it.
+pub const BOMB_SPREAD: f32 = 6.0;
 
 /// Tiles a second a shot flies (it homes on its target). A bomb falls
 /// slowly from where the bomber let it go; a jet's missile is quick.

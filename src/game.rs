@@ -1438,15 +1438,16 @@ impl Game {
                 self.push_event(Ev::NukeArmed, x, y, owner as f32);
             }
         }
-        // Training goes on while its recruit is inside.
+        // Training goes on while its recruit is inside (in cheat mode it
+        // needs no one: soldiers come from nowhere).
         if let Some(&unit) = self.ents[i].queue.first() {
-            if self.ents[i].recruits > 0 {
+            if self.ents[i].recruits > 0 || self.cheat(owner as u8) {
                 let drill = if self.has_up(owner as u8, Upgrade::Drill) { DRILL_TIME } else { 1.0 };
                 self.ents[i].progress += DT / (unit.stats().time * drill);
                 if self.ents[i].progress >= 1.0 {
                     self.ents[i].progress = 0.0;
                     self.ents[i].queue.remove(0);
-                    self.ents[i].recruits -= 1;
+                    self.ents[i].recruits = self.ents[i].recruits.saturating_sub(1);
                     let id = self.spawn_from(i, unit);
                     self.players[owner].trained += 1;
                     if owner == self.local as usize {
@@ -1801,8 +1802,25 @@ impl Game {
                 }
             }
             Intent::Attack(t) => {
+                // Bombers sent together at a building spread their bombs over
+                // it and the enemy buildings round it, one each in turn
+                // (nearest first), instead of all on the one.
+                let bombers: Vec<u32> = units.iter().copied().filter(|&u| self.ents[u as usize].kind == Kind::Bomber).collect();
+                let mut targets = vec![t];
+                if bombers.len() > 1 && self.ents[t as usize].is_building() {
+                    let (tx, ty, towner) = (self.ents[t as usize].x, self.ents[t as usize].y, self.ents[t as usize].owner);
+                    let mut near: Vec<(f32, u32)> = self.blds.iter().copied()
+                        .filter(|&b| b != t && self.alive(b) && self.ents[b as usize].owner == towner && self.ents[b as usize].built > 0.0)
+                        .map(|b| (pdist(tx, ty, self.ents[b as usize].x, self.ents[b as usize].y), b))
+                        .filter(|&(d, _)| d <= BOMB_SPREAD)
+                        .collect();
+                    near.sort_by(|a, b| a.0.total_cmp(&b.0).then(a.1.cmp(&b.1)));
+                    targets.extend(near.into_iter().map(|(_, b)| b).take(bombers.len() - 1));
+                }
+                let mut k = 0;
                 for &u in &units {
-                    self.order_attack(u, t);
+                    let to = if self.ents[u as usize].kind == Kind::Bomber { k += 1; targets[(k - 1) % targets.len()] } else { t };
+                    self.order_attack(u, to);
                 }
             }
             Intent::Build(t) => {
