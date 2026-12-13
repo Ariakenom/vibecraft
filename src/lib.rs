@@ -43,6 +43,9 @@ struct World {
     ents: Vec<f32>,
     res: Vec<f32>,
     proj: Vec<f32>,
+    /// Radar blips: [x, y, kind] of enemy aircraft and ships near one of
+    /// the local player's working radar stations, out of sight.
+    blips: Vec<f32>,
     events: Vec<f32>,
     scratch: Vec<u32>,
     /// Bytes going out of (`save_game`) or into (`load_game`) a saved game.
@@ -76,7 +79,7 @@ fn game<R: Default>(f: impl FnOnce(&mut Game) -> R) -> R {
 /// `setup_multiplayer` says otherwise. The only way the page starts a game:
 /// single player, host, friends and Restart all come here.
 pub extern "C" fn init_game(seed: u32, difficulty: u32, players: u32, mode: u32) {
-    let world = World { game: Game::of_mode(seed, difficulty, players.clamp(2, 4) as u8, mode), other: None, ents: Vec::new(), res: Vec::new(), proj: Vec::new(), events: Vec::new(), scratch: vec![0; 512], save: Vec::new() };
+    let world = World { game: Game::of_mode(seed, difficulty, players.clamp(2, 4) as u8, mode), other: None, ents: Vec::new(), res: Vec::new(), proj: Vec::new(), blips: Vec::new(), events: Vec::new(), scratch: vec![0; 512], save: Vec::new() };
     WORLD.with(|w| *w.borrow_mut() = Some(world));
 }
 
@@ -325,8 +328,34 @@ pub extern "C" fn render() -> u32 {
                 w.proj.extend_from_slice(&[p.x, p.y, p.px, p.py, p.sx, p.sy, p.shooter as u32 as f32, at, tx, ty]);
             }
         }
+        // Radar: enemy aircraft and ships near a working radar station of
+        // ours, wherever the fog is (not submarines: under the water).
+        w.blips.clear();
+        if g.has_up(g.local, defs::Upgrade::Radar) && !g.reveal {
+            let radars: Vec<&game::Entity> = g.ents.iter().filter(|e| e.alive && e.owner == g.local && e.kind == Kind::RadarStation && e.crewed).collect();
+            for e in g.ents.iter().filter(|e| e.alive && e.aboard == 0 && e.owner != g.local && e.owner != game::GAIA && (e.kind.is_air() || e.kind.is_naval()) && !e.kind.is_sub()) {
+                if !g.visible_to_player(e.x, e.y) && radars.iter().any(|r| r.edge_dist(e.x, e.y) <= defs::RADAR_REACH) {
+                    w.blips.extend_from_slice(&[e.x, e.y, e.kind as u32 as f32]);
+                }
+            }
+        }
         (w.ents.len() / ENT_STRIDE) as u32
     })
+}
+
+/// The radar blips `render` found: three floats each (x, y, kind).
+#[unsafe(no_mangle)]
+pub extern "C" fn blips_ptr() -> *const f32 {
+    with(|w| w.blips.as_ptr() as usize) as *const f32
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn blips_count() -> u32 {
+    with(|w| w.blips.len() / 3) as u32
+}
+/// 1 while the local player's satellite shows them the whole map.
+#[unsafe(no_mangle)]
+pub extern "C" fn satellite_on() -> u32 {
+    game(|g| g.satellite_on(g.local) as u32)
 }
 
 #[unsafe(no_mangle)]
@@ -1131,7 +1160,7 @@ pub extern "C" fn load_buffer(n: u32) -> *mut u8 {
 pub extern "C" fn load_game(n: u32) -> u32 {
     let bytes = LOAD.with(|b| std::mem::take(&mut *b.borrow_mut()));
     let Some(game) = Game::load(&bytes[..(n as usize).min(bytes.len())]) else { return 0 };
-    let world = World { game, other: None, ents: Vec::new(), res: Vec::new(), proj: Vec::new(), events: Vec::new(), scratch: vec![0; 512], save: Vec::new() };
+    let world = World { game, other: None, ents: Vec::new(), res: Vec::new(), proj: Vec::new(), blips: Vec::new(), events: Vec::new(), scratch: vec![0; 512], save: Vec::new() };
     WORLD.with(|w| *w.borrow_mut() = Some(world));
     1
 }

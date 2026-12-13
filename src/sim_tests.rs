@@ -2602,3 +2602,28 @@ fn an_upgrade_works_only_with_its_crew() {
     run(&mut g, 0.2);
     assert!(!g.has_up(1, Upgrade::Rail), "short of crew: off");
 }
+
+#[test]
+fn a_satellite_shows_its_owner_the_whole_map_now_and_then() {
+    let mut g = town(5, 1, 2);
+    g.set_ai(1, false);
+    let (x, y) = spot(&g, Kind::SatelliteUplink);
+    let b = g.spawn_building(Kind::SatelliteUplink, 1, x, y, 1.0);
+    let (bx, by) = (g.ents[b as usize].x, g.ents[b as usize].y + 1.4);
+    for _ in 0..4 {
+        let w = g.spawn_unit(Kind::Worker, 1, bx, by);
+        g.ents[w as usize].order = Order::Work(b);
+    }
+    let unseen = |g: &Game| g.explored.iter().filter(|&&v| v & 2 == 0).count();
+    // Between passes: nothing new.
+    g.time = SATELLITE_SHOWS + 1.0;
+    run(&mut g, 1.0);
+    assert!(g.has_up(1, Upgrade::Satellite) && !g.satellite_on(1));
+    assert!(unseen(&g) > 0);
+    // A pass: everything, for player 1 only.
+    g.time = SATELLITE_EVERY - 0.1;
+    run(&mut g, 1.0);
+    assert!(g.satellite_on(1) && !g.satellite_on(2));
+    assert_eq!(unseen(&g), 0);
+    assert!(g.explored.iter().any(|&v| v & 4 == 0), "player 2 saw nothing new");
+}

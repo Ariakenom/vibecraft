@@ -142,7 +142,7 @@ const NAVY: [Kind; 7] = [Kind::Galley, Kind::Cog, Kind::Galleon, Kind::Ironclad,
 /// The build plan: (building, how many we want), in order. It follows the
 /// tech tree, so each step is unlocked in time. Producers for whatever runs
 /// short are added along the way (`ai_project`), and beds come first.
-const PLAN: [(Kind, u32); 66] = [
+const PLAN: [(Kind, u32); 68] = [
     (Kind::LumberCamp, 1),
     (Kind::Farm, 1),
     (Kind::Barracks, 1),
@@ -220,6 +220,8 @@ const PLAN: [(Kind, u32); 66] = [
     (Kind::FieldHospital, 1),
     (Kind::RailDepot, 1),
     (Kind::RadarStation, 1),
+    (Kind::DrillGround, 1),
+    (Kind::SatelliteUplink, 1),
 ];
 
 /// A snapshot of what the AI owns, gathered once per think.
@@ -696,7 +698,11 @@ impl Game {
             // Air defenses: the first by home, then (the Atomic era's step)
             // one by every Capitol and by the silo that has none near.
             let have_all = if kind == Kind::AirDefense && n >= 2 { self.ai_unguarded(me).is_none() } else { c.have[kind as usize] >= n };
-            if have_all || !self.unlocked(me, kind) || (kind == Kind::Capitol && n >= 3 && !self.is_barb(me)) {
+            // (An upgrade only an era after it's unlocked, or in the last
+            // era: a Drill Ground in the Ancient era's short plan held back
+            // the first houses, and three towns of 24 never left it.)
+            let early = kind.upgrade_of().is_some() && self.players[me as usize].era <= kind.era() && kind.era() < LAST_ERA;
+            if have_all || early || !self.unlocked(me, kind) || (kind == Kind::Capitol && n >= 3 && !self.is_barb(me)) {
                 continue;
             }
             // Soldiers' buildings only from a surplus: what `ai_free_up`
