@@ -1482,8 +1482,10 @@ fn ai_peace() {
 fn ai_pace() {
     let env = |k: &str, d: u32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
     let (minutes, diff, seeds, first) = (env("VC_MINUTES", 50), env("VC_DIFF", 1), env("VC_SEEDS", 12), env("VC_SEED0", 1));
+    // VC_MODE: the kind of game (0 Skirmish; 3 the World, 4 the Globe ...).
+    let mode = env("VC_MODE", 0);
     let one = |seed: u32| {
-        let mut g = Game::new(seed, diff, 2);
+        let mut g = Game::of_mode(seed, diff, 2, mode);
         g.set_ai(1, true);
         g.set_difficulty(1, diff);
         for a in g.ais.iter_mut() {
@@ -2645,4 +2647,25 @@ fn bombers_sent_together_spread_over_the_buildings_round_the_target() {
     assert_eq!(aimed[0], cap, "the first at the target itself");
     let other = &g.ents[aimed[1] as usize];
     assert!(aimed[1] != cap && other.is_building() && other.owner == 2 && crate::map::pdist(other.x, other.y, g.ents[cap as usize].x, g.ents[cap as usize].y) <= BOMB_SPREAD, "the second at another building of theirs near it");
+}
+
+#[test]
+fn in_cheat_mode_soldiers_need_no_people() {
+    let mut g = town(5, 1, 2);
+    g.set_ai(1, false);
+    g.set_cheats(true);
+    // Nobody free: every worker gone.
+    for e in g.ents.iter_mut().filter(|e| e.owner == 1 && e.kind == Kind::Worker) {
+        e.alive = false;
+    }
+    g.tick();
+    let (x, y) = spot(&g, Kind::Barracks);
+    let b = g.spawn_building(Kind::Barracks, 1, x, y, 1.0);
+    for _ in 0..3 {
+        g.queue_unit(b, Kind::Spearman).unwrap();
+    }
+    run(&mut g, 60.0);
+    let soldiers = g.ents.iter().filter(|e| e.alive && e.owner == 1 && e.kind == Kind::Spearman).count();
+    assert_eq!(soldiers, 3, "trained from nobody");
+    assert!(!g.players[1].starving, "and they take no beds");
 }
