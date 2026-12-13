@@ -2549,3 +2549,28 @@ fn forests_are_explored_from_outside() {
     assert_eq!(f, 1, "the trees 5 tiles in are explored (drawn) but not in sight");
     assert_eq!(g.fog[g.map.idx(ix + 4, iy)], 2, "next to the archer, in sight");
 }
+
+#[test]
+fn a_bomber_drops_its_one_bomb_and_heads_home() {
+    let mut g = town(5, 1, 2);
+    g.set_ai(1, false);
+    g.set_ai(2, false);
+    let cap = g.find_first(2, Kind::Capitol).unwrap();
+    let (cx, cy) = (g.ents[cap].x, g.ents[cap].y);
+    let b = g.spawn_unit(Kind::Bomber, 1, cx - 8.0, cy);
+    g.apply(1, Command::Smart { ids: vec![b], x: cx, y: cy }).unwrap();
+    let hp = g.ents[cap].hp;
+    let mut fell = false;
+    for _ in 0..200 {
+        g.tick();
+        fell |= g.proj.iter().any(|p| p.shooter == Kind::Bomber);
+        if g.ents[cap].hp < hp {
+            break;
+        }
+    }
+    assert!(fell, "the bomb is seen falling, not dealt at once");
+    assert!(hp - g.ents[cap].hp >= 1000.0, "one heavy hit: {}", hp - g.ents[cap].hp);
+    assert_eq!(g.ents[b as usize].ammo, 0);
+    run(&mut g, 4.0);
+    assert!(g.ents[cap].hp > 0.0 && !g.proj.iter().any(|p| p.shooter == Kind::Bomber), "no second bomb");
+}

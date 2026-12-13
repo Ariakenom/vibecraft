@@ -1778,7 +1778,7 @@ function initRenderer() {
   scene.add(R3.stones);
   // Missiles from air defenses: a white body with a dark nose.
   const mg = new THREE.CylinderGeometry(0.05, 0.05, 0.55, 8).rotateZ(Math.PI / 2);
-  R3.missiles = new THREE.InstancedMesh(mg, withFow(new THREE.MeshLambertMaterial({ color: "#f2f1ea", emissive: "#3a3020" })), 32);
+  R3.missiles = new THREE.InstancedMesh(mg, withFow(new THREE.MeshLambertMaterial({ color: "#f2f1ea", emissive: "#3a3020" })), 64);
   R3.missiles.frustumCulled = false;
   scene.add(R3.missiles);
   // Rockets from rocket artillery: an olive body, a red nose, fins and a
@@ -1797,8 +1797,20 @@ function initRenderer() {
   R3.puffs = [];
   Fx.build(scene);
   buildBlobs(scene);
-  // Bullets: thin bright tracers, too fast to be anything else.
-  R3.tracers = new THREE.InstancedMesh(new THREE.BoxGeometry(0.34, 0.016, 0.016), new THREE.MeshBasicMaterial({ color: "#ffe9a6", transparent: true, opacity: 0.85, depthWrite: false }), 128);
+  // A bomber's bomb: a dark olive body, a blunt nose, a box of fins at the
+  // tail, nose first along +x like the arrows.
+  const bm = new Model();
+  bm.add(cyl(0.075, 0.06, 0.34, 10), "#4a5040", 0, 0, 0).add(ball(0.075, 1), "#3c4134", 0, 0.17, 0).add(cone(0.06, 0.12, 10).rotateX(Math.PI), "#3c4134", 0, -0.22, 0);
+  for (let k = 0; k < 4; k++) bm.add(box(0.012, 0.13, 0.15).rotateY(k * Math.PI / 2), "#2e3229", Math.cos(k * Math.PI / 2) * 0.05, -0.27, Math.sin(k * Math.PI / 2) * 0.05);
+  bm.add(cyl(0.077, 0.077, 0.025, 10), "#c9a23a", 0, 0.08, 0); // a yellow band
+  R3.bombs = new THREE.InstancedMesh(bm.build().rotateZ(-Math.PI / 2), withFow(new THREE.MeshLambertMaterial({ vertexColors: true })), 32);
+  R3.bombs.frustumCulled = false; R3.bombs.count = 0;
+  scene.add(R3.bombs);
+  // Bullets: bright tracer streaks, longer the further they have flown, so
+  // a burst of fire reads as lines drawn from the guns to their targets.
+  // The box runs from x -1 to 0: scaled along x to the streak's length,
+  // with its head where the bullet is.
+  R3.tracers = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.022, 0.022).translate(-0.5, 0, 0), new THREE.MeshBasicMaterial({ color: "#ffd98a", transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }), 320);
   R3.tracers.frustumCulled = false; R3.tracers.count = 0;
   scene.add(R3.tracers);
   // Muzzle flashes: a glowing burst at the end of the gun for a few frames.
@@ -3784,7 +3796,7 @@ function fxHit(x, y, building, metal) {
 // earth (or a tall splash on water), clods flying out. Rockets are biggest.
 function fxBlast(x, y, kind) {
   if (!fxSeen(x, y)) return;
-  const big = kind === K.RocketArtillery ? 1.4 : kind === K.Trebuchet ? 0.8 : 1;
+  const big = kind === K.RocketArtillery ? 1.4 : kind === K.Trebuchet ? 0.8 : kind === K.Ironclad ? 1.6 : kind === K.Galleon || kind === K.Destroyer ? 1.25 : 1;
   const h = groundAt(x, y);
   if (fxOnWater(x, y)) {
     for (let k = 0; k < 16; k++) Fx.add(0, x + fxRnd(-0.25, 0.25) * big, WATER_Y + 0.05, y + fxRnd(-0.25, 0.25) * big, fxRnd(-0.8, 0.8), fxRnd(3, 5.5) * big, fxRnd(-0.8, 0.8), fxRnd(700, 1100), 0.1 * big, 0.06, FX_FOAM, 9.8, 0.3);
@@ -3801,6 +3813,26 @@ function fxBlast(x, y, kind) {
     Fx.add(1, x, h + 0.15, y, Math.cos(a) * sp, fxRnd(2.5, 5) * big, Math.sin(a) * sp, fxRnd(900, 1400), fxRnd(0.06, 0.12), fxRnd(0.06, 0.12), k % 2 ? FX_DUST2 : [0.35, 0.3, 0.22], 9.8, 0.3);
   }
   fxDustRing(x, y, 0.35 * big, 10);
+}
+
+// A bomber's bomb goes off: a fireball, a ring of dust rolling out over the
+// splash, debris thrown high, and a column of black smoke.
+function fxBomb(x, y) {
+  if (!fxSeen(x, y)) return;
+  const h = groundAt(x, y);
+  if (fxOnWater(x, y)) {
+    for (let k = 0; k < 40; k++) Fx.add(0, x + fxRnd(-0.5, 0.5), WATER_Y + 0.05, y + fxRnd(-0.5, 0.5), fxRnd(-1.2, 1.2), fxRnd(4, 8), fxRnd(-1.2, 1.2), fxRnd(900, 1500), 0.14, 0.1, FX_FOAM, 9.8, 0.3);
+    fxDustRing(x, y, 1.2, 20, FX_FOAM);
+    return;
+  }
+  for (let k = 0; k < 8; k++) Fx.add(2, x + fxRnd(-0.4, 0.4), h + fxRnd(0.1, 0.7), y + fxRnd(-0.4, 0.4), fxRnd(-1.2, 1.2), fxRnd(0.8, 2), fxRnd(-1.2, 1.2), fxRnd(220, 400), fxRnd(0.25, 0.4), fxRnd(0.55, 0.8), [1.6, 0.7, 0.2], 0, 3);
+  for (let k = 0; k < 16; k++) {
+    const a = fxRnd(0, 6.283), sp = fxRnd(1.5, 5);
+    Fx.add(1, x, h + 0.2, y, Math.cos(a) * sp, fxRnd(3, 7), Math.sin(a) * sp, fxRnd(1200, 1800), fxRnd(0.08, 0.16), fxRnd(0.08, 0.16), k % 2 ? FX_DUST2 : [0.25, 0.22, 0.2], 9.8, 0.2);
+  }
+  fxBlast(x, y, K.RocketArtillery);
+  fxDustRing(x, y, 1.3, 14, FX_DUST2);
+  for (let k = 0; k < 12; k++) Fx.add(0, x + fxRnd(-0.35, 0.35), h + fxRnd(0.2, 0.6), y + fxRnd(-0.35, 0.35), fxRnd(-0.15, 0.15), fxRnd(0.6, 1.4), fxRnd(-0.15, 0.15), fxRnd(2200, 3200), fxRnd(0.25, 0.35), fxRnd(0.7, 1.0), [0.13, 0.12, 0.12], -0.1, 0.4);
 }
 
 // Kinds that throw up dust as they go, and how much (0..1).
@@ -3932,73 +3964,104 @@ function updateResources() {
 // simulation moves them in a straight line on the ground; height and tilt
 // are worked out here from how far along the way they are.
 const _e = new THREE.Euler();
+// Fired in bursts: draw a few streaks one behind the other for each shot.
+const burstOf = k => k === K.MachineGunner || k === K.Infantry || k === K.Fighter ? 3 : 1;
 function updateArrows(alpha) {
-  const a = R3.arrows, st = R3.stones, ms = R3.missiles, rk = R3.rockets, tr = R3.tracers, S = PROJ_STRIDE;
-  let na = 0, ns = 0, nm = 0, nr = 0, nt = 0;
+  const a = R3.arrows, st = R3.stones, ms = R3.missiles, rk = R3.rockets, tr = R3.tracers, bm = R3.bombs, S = PROJ_STRIDE;
+  let na = 0, ns = 0, nm = 0, nr = 0, nt = 0, nb = 0;
   for (let i = 0; i < Math.min(projCount, 256); i++) {
     const b = i * S, x = projBuf[b], y = projBuf[b + 1], px = projBuf[b + 2], py = projBuf[b + 3];
-    const sx = projBuf[b + 4], sy = projBuf[b + 5], shooter = projBuf[b + 6], atBuilding = projBuf[b + 7];
+    const sx = projBuf[b + 4], sy = projBuf[b + 5], shooter = projBuf[b + 6], at = projBuf[b + 7];
+    const atBuilding = at === 1, atAir = at === 2;
     const tx = projBuf[b + 8], ty = projBuf[b + 9];
     const [ix, iy] = lerpXY(px, py, x, y, alpha);
     // Which way it flies: towards the target (over a seam the short way).
     let [dx, dy] = GLOBE.on ? cubeDelta(ix, iy, tx, ty) : [tx - ix, ty - iy], d = Math.hypot(dx, dy);
     if (d < 1e-3) { dx = x - px; dy = y - py; d = Math.hypot(dx, dy) || 1; }
     dx /= d; dy /= d;
+    // What it hits: a plane up in the air, a building's walls, or a unit's chest.
+    const toAt = (h) => atAir ? groundAt(tx, ty) + AIR_ALT : h;
+    // A bomb: let go just short of its target, it falls faster and faster,
+    // tipping nose down as it goes.
+    if (shooter === K.Bomber) {
+      const flown = Math.hypot(ix - sx, iy - sy), total = Math.max(0.3, flown + Math.hypot(tx - ix, ty - iy));
+      const t = Math.min(1, flown / total);
+      const h0 = groundAt(sx, sy) + AIR_ALT - 0.25, h1 = groundAt(ix, iy) + (atBuilding ? 0.6 : 0.2);
+      _p.set(ix, h0 + (h1 - h0) * t * t, iy);
+      _q.setFromEuler(_e.set(0, -Math.atan2(dy, dx), Math.atan2(2 * t * (h1 - h0), total), "YZX"));
+      _s.setScalar(1.8);
+      _m4.compose(_p, _q, _s);
+      if (nb < 32) bm.setMatrixAt(nb++, _m4);
+      continue;
+    }
     // The bow: ahead of the shooter, at the height it holds it.
     const stone = shooter === K.Trebuchet || shooter === K.Cannon || shooter === K.FieldGun || shooter === K.Tank || shooter === K.Galleon || shooter === K.Ironclad || shooter === K.Destroyer;
     // A torpedo runs along the water, drawn like a rocket without the smoke.
     const torpedo = shooter === K.Submarine;
     const rocket = shooter === K.RocketArtillery || torpedo;
-    const bullet = shooter === K.Musketeer || shooter === K.Dragoon || shooter === K.Rifleman || shooter === K.MachineGunner || shooter === K.Infantry || shooter === K.Fighter || shooter === K.Jet;
+    const bullet = shooter === K.Musketeer || shooter === K.Dragoon || shooter === K.Rifleman || shooter === K.MachineGunner || shooter === K.Infantry || shooter === K.Fighter;
     if (bullet) {
-      // A tracer: a short bright streak, straight from the gun to the target.
-      if (nt >= 128) continue;
+      // Tracers: bright streaks from the gun towards the target, growing as
+      // they fly, a few at a time from automatic weapons.
       const air = isAir(shooter);
       const ox = sx + dx * 0.3, oy = sy + dy * 0.3;
       const flown = Math.hypot(ix - ox, iy - oy), total = Math.max(0.3, flown + Math.hypot(tx - ix, ty - iy));
-      const t = Math.min(1, flown / total);
-      const h0 = groundAt(ox, oy) + (air ? AIR_ALT : shooter === K.Dragoon ? 0.72 : 0.5), h1 = groundAt(tx, ty) + (atBuilding ? 0.8 : 0.45);
-      _p.set(ix, h0 + (h1 - h0) * t, iy);
-      _q.setFromEuler(_e.set(0, -Math.atan2(dy, dx), Math.atan2(h1 - h0, total), "YZX"));
-      _s.set(1, 1, 1);
-      _m4.compose(_p, _q, _s);
-      tr.setMatrixAt(nt++, _m4);
+      const h0 = groundAt(ox, oy) + (air ? AIR_ALT : shooter === K.Dragoon ? 0.72 : 0.5), h1 = toAt(groundAt(tx, ty) + (atBuilding ? 0.8 : 0.45));
+      const pitch = Math.atan2(h1 - h0, total);
+      const burst = burstOf(shooter);
+      for (let k = 0; k < burst && nt < 320; k++) {
+        const back = k * 0.55, along = flown - back;
+        if (along < 0.05) break;
+        const t = Math.min(1, along / total);
+        _p.set(ix - dx * back, h0 + (h1 - h0) * t, iy - dy * back);
+        _q.setFromEuler(_e.set(0, -Math.atan2(dy, dx), pitch, "YZX"));
+        _s.set(Math.min(along, air ? 2.2 : 1.5) * (k ? 0.6 : 1), k ? 0.8 : 1.15, k ? 0.8 : 1.15);
+        _m4.compose(_p, _q, _s);
+        tr.setMatrixAt(nt++, _m4);
+      }
       continue;
     }
-    const missile = shooter === K.AirDefense;
-    const fromH = torpedo ? 0.02 : missile ? 1.1 : rocket ? 0.85 : shooter === K.Tower ? 2.5 : shooter === K.Capitol ? 1.9 : shooter === K.Trebuchet ? 1.2 : shooter === K.Cannon || shooter === K.FieldGun ? 0.45 : shooter === K.Tank ? 0.6 : 0.62;
+    const missile = shooter === K.AirDefense || shooter === K.Jet;
+    const fromH = torpedo ? 0.02 : shooter === K.Jet ? AIR_ALT - 0.15 : missile ? 1.1 : rocket ? 0.85 : shooter === K.Tower ? 2.5 : shooter === K.Capitol ? 1.9 : shooter === K.Trebuchet ? 1.2 : shooter === K.Cannon || shooter === K.FieldGun ? 0.45 : shooter === K.Tank ? 0.6 : 0.62;
     const ahead = isBld(shooter) ? 0 : 0.3;
     const ox = sx + dx * ahead, oy = sy + dy * ahead;
-    const toH = torpedo ? 0.03 : missile ? AIR_ALT + 0.3 : atBuilding ? 0.9 : 0.55;
+    const toH = torpedo ? 0.03 : shooter === K.AirDefense ? AIR_ALT + 0.3 : atAir ? AIR_ALT : atBuilding ? 0.9 : 0.55;
     // How far along: distance flown over that plus the distance still to go.
     const flown = Math.hypot(ix - ox, iy - oy);
     const total = Math.max(0.3, flown + Math.hypot(tx - ix, ty - iy));
     const t = Math.min(1, flown / total);
-    const arc = torpedo ? 0 : missile ? total * 0.25 : rocket ? total * 0.22 : shooter === K.Trebuchet ? total * 0.3 : shooter === K.Cannon || shooter === K.Tank ? total * 0.05 : shooter === K.FieldGun ? total * 0.15 : Math.min(1.2, total * 0.12);
+    // (A jet's missile drops off its rail before the motor lights: a dip.)
+    const arc = torpedo ? 0 : shooter === K.Jet ? -Math.min(0.35, total * 0.05) : missile ? total * 0.25 : rocket ? total * 0.22 : shooter === K.Trebuchet ? total * 0.3 : shooter === K.Cannon || shooter === K.Tank ? total * 0.05 : shooter === K.FieldGun ? total * 0.15 : Math.min(1.2, total * 0.12);
     const h0 = groundAt(ox, oy) + fromH, h1 = groundAt(ix, iy) + toH;
     _p.set(ix, h0 + (h1 - h0) * t + arc * 4 * t * (1 - t), iy);
     // Pointing along its path: up as it leaves, down as it lands.
     const pitch = Math.atan2((h1 - h0) / total + arc * 4 * (1 - 2 * t) / total, 1);
     _q.setFromEuler(_e.set(0, -Math.atan2(dy, dx), pitch, "YZX"));
-    _s.setScalar(rocket ? 1.3 : 1);
+    _s.setScalar(rocket ? 1.3 : shooter === K.Jet ? 0.85 : stone && isNaval(shooter) ? 1.35 : 1);
     _m4.compose(_p, _q, _s);
     if (missile) {
-      if (nm < 32) ms.setMatrixAt(nm++, _m4);
-      // A trail of smoke behind it.
-      if (GFX.smoke && Math.random() < 0.5 && R3.puffs.length < 150) R3.puffs.push({ x: _p.x - dx * 0.3, y: _p.z - dy * 0.3, h: _p.y, t0: performance.now(), big: false, seed: Math.random() * 6.28 });
+      if (nm < 64) ms.setMatrixAt(nm++, _m4);
+      // A trail of smoke behind it, and a jet's missile a glowing motor.
+      if (GFX.smoke && Math.random() < (shooter === K.Jet ? 0.8 : 0.5) && R3.puffs.length < 150) R3.puffs.push({ x: _p.x - dx * 0.3, y: _p.z - dy * 0.3, h: _p.y, t0: performance.now(), big: false, seed: Math.random() * 6.28 });
+      if (shooter === K.Jet && GFX.effects) Fx.add(2, _p.x - dx * 0.3, _p.y, _p.z - dy * 0.3, 0, 0, 0, 90, 0.09, 0.03, FX_SPARK);
     } else if (rocket) {
       if (nr < 64) rk.setMatrixAt(nr++, _m4);
       // Smoke behind it: a rocket's trail is thicker than a missile's.
       if (!torpedo && GFX.smoke && Math.random() < 0.7 && R3.puffs.length < 150) R3.puffs.push({ x: _p.x - dx * 0.35, y: _p.z - dy * 0.35, h: _p.y, t0: performance.now(), big: false, seed: Math.random() * 6.28 });
-    } else if (stone) { if (ns < 64) st.setMatrixAt(ns++, _m4); }
+    } else if (stone) {
+      if (ns < 64) st.setMatrixAt(ns++, _m4);
+      // Shells from guns (not stones) glow hot and leave a thin trail.
+      if (shooter !== K.Trebuchet && GFX.effects && Math.random() < 0.6) Fx.add(2, _p.x - dx * 0.15, _p.y, _p.z - dy * 0.15, 0, 0, 0, 160, isNaval(shooter) ? 0.07 : 0.05, 0.015, FX_SPARK);
+    }
     else a.setMatrixAt(na++, _m4);
   }
-  a.count = na; st.count = ns; ms.count = nm; rk.count = nr; tr.count = nt;
+  a.count = na; st.count = ns; ms.count = nm; rk.count = nr; tr.count = nt; bm.count = nb;
   tr.instanceMatrix.needsUpdate = true;
   ms.instanceMatrix.needsUpdate = true;
   rk.instanceMatrix.needsUpdate = true;
   a.instanceMatrix.needsUpdate = true;
   st.instanceMatrix.needsUpdate = true;
+  bm.instanceMatrix.needsUpdate = true;
 }
 
 function updateRally() {

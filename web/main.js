@@ -72,9 +72,9 @@ const DESC = {
   [K.Infantry]: "Modern foot soldiers with automatic rifles. They can shoot at aircraft too. Costs steel and explosives.",
   [K.Tank]: "Armour: tough, fast and hard-hitting, it runs down guns and gunners. Infantry beat it. Costs steel, oil and explosives.",
   [K.Fighter]: "Flies over everything. Shoots down aircraft, and strafes the ground a little. Fuel for 45 seconds away from an airfield or carrier, then it's slow until it gets back, and 12 bursts of fire. Costs aluminum and oil.",
-  [K.Bomber]: "Flies over everything and bombs buildings to rubble. Can't hit aircraft: escort it with fighters. Fuel for 60 seconds away from an airfield or carrier, then it's slow until it gets back, and 3 bomb runs. Costs aluminum, oil and explosives.",
+  [K.Bomber]: "Flies over everything and carries one heavy bomb that wrecks a building and everything round it. Can't hit aircraft: escort it with fighters. Flies home to rearm after its bomb, and has fuel for 60 seconds away from an airfield or carrier. Costs aluminum, oil and explosives.",
   [K.RocketArtillery]: "Fires salvoes of rockets from further than anything else can shoot. Flattens buildings and whole groups of soldiers.",
-  [K.Jet]: "A faster, tougher fighter. Owns the air. Fuel for 50 seconds away from an airfield or carrier, then it's slow until it gets back, and 14 bursts of fire. Costs aluminum and oil.",
+  [K.Jet]: "A faster, tougher fighter that fires 4 heavy missiles from further off: two bring down any plane. Owns the air. Fuel for 50 seconds away from an airfield or carrier, then it's slow until it gets back. Costs aluminum and oil.",
   [K.Archer]: "Fires from range. Strong against foot soldiers, weak against riders.",
   [K.Horseman]: "Fast cavalry. Runs down archers.",
   [K.Capitol]: "The heart of your town, a square round a statue: free workers wait on it, newcomers turn up there, everyone can walk across it, and nothing else can be built on it. It makes a little wood, stone, grain and fruit by itself, and shoots at enemies. It has 4 beds of its own. From the Medieval era you can found more (8 wood, 8 stone, 6 brick, 4 builders); you're out only when the last one falls.",
@@ -92,8 +92,8 @@ const DESC = {
   [K.Galley]: "An oared warship with archers on deck. Sinks boats, and shoots at anything near the shore.",
   [K.Cog]: "A sturdier Medieval warship with crossbows. Costs iron.",
   [K.Galleon]: "A gun ship: broadsides that smash boats and bombard the coast, hurting everything around where they land. Costs iron and gunpowder.",
-  [K.Ironclad]: "A steam-driven armoured ship with heavy guns. Long reach; flattens the waterfront.",
-  [K.Destroyer]: "Fast and tough, with quick-firing guns that also shoot at aircraft. The submarine hunter: it sees them from its full sight, and does double and a half damage to them. Costs steel, oil and explosives.",
+  [K.Ironclad]: "A steam-driven armoured ship with huge guns: each shell hits hard and wrecks a wide area. Long reach; flattens the waterfront.",
+  [K.Destroyer]: "Fast and tough, with heavy rapid guns whose shells burst among their targets, and that also shoot at aircraft. The submarine hunter: it sees them from its full sight, and does double and a half damage to them. Costs steel, oil and explosives.",
   [K.Carrier]: "A floating airfield: your aircraft refuel and rearm next to it, so they can strike far from home. No guns of its own: it fights only through its aircraft, so escort it. Costs steel, oil and aluminum.",
   [K.NuclearSub]: "A submarine that carries a nuke. Arm it (V) while it lies at one of your docks (2 uranium and 2 explosives, 2 minutes; it waits while the submarine is away), then launch it (C) from anywhere at sea. Hidden like any submarine, but everyone sees where a nuke comes from. Torpedoes for boats too.",
   [K.Submarine]: "Sails under the water: enemies see it only when something of theirs is within 3 tiles of it, or a destroyer has it in sight. Its torpedoes hit boats hard, and nothing else; only warships can hit it. Costs steel and explosives.",
@@ -1227,8 +1227,8 @@ function singleInfo(panel, i) {
       ? `<div class="statline">Fuel <b>${E(i, F.residents)}</b> of ${E(i, F.beds)} s · refuels at an airfield or carrier</div>`
       : `<div class="statline bad">Out of fuel: slow until it's back at an airfield or carrier.</div>`;
     if (isAir(k) && (owner === ME || observe)) html += W.ammo(id, 0) > 0
-      ? `<div class="statline">${k === K.Bomber ? "Bombs" : "Ammunition"} <b>${W.ammo(id, 0)}</b> of ${W.ammo(id, 1)} · rearms where it refuels, and flies back by itself when empty</div>`
-      : `<div class="statline bad">Out of ${k === K.Bomber ? "bombs" : "ammunition"}: it can't attack until it's back at an airfield or carrier.</div>`;
+      ? `<div class="statline">${k === K.Bomber ? "Bombs" : k === K.Jet ? "Missiles" : "Ammunition"} <b>${W.ammo(id, 0)}</b> of ${W.ammo(id, 1)} · rearms where it refuels, and flies back by itself when empty</div>`
+      : `<div class="statline bad">${k === K.Bomber ? "Bomb dropped" : k === K.Jet ? "Out of missiles" : "Out of ammunition"}: it can't attack until it's back at an airfield or carrier.</div>`;
     if (k === K.Transport) html += `<div class="statline"><b>${E(i, F.residents)}</b> of ${E(i, F.beds)} aboard${owner === ME && E(i, F.residents) > 0 ? " · right-click the shore to put them ashore" : ""}</div>`;
     if (E(i, F.flags) & 16) html += `<div class="statline bad">Unsupplied: losing health. Make more ${slotsOf(k).map(([r]) => RES_NAMES[r]).join(" and ")}.</div>`;
     if (k === K.NuclearSub && (owner === ME || observe)) {
@@ -2131,14 +2131,18 @@ function handleEvents() {
         break;
       case EV.Shoot:
         shotFired(x, y, d); // recoil, the trebuchet's throw, muzzle flash (render3d.js)
-        if (isGun(d)) { Sfx.at(isBigGun(d) ? "cannon" : d === K.MachineGunner || d === K.Infantry || d === K.Fighter ? "mg" : "musket", x, y, 40); if (!isAir(d)) gunSmoke(x, y, d); }
+        if (d === K.Bomber) Sfx.at("whistle", x, y, 60);
+        else if (d === K.Jet) Sfx.at("missile", x, y, 60);
+        else if (isGun(d)) { Sfx.at(isBigGun(d) ? "cannon" : d === K.MachineGunner || d === K.Infantry || d === K.Fighter ? "mg" : "musket", x, y, 40); if (!isAir(d)) gunSmoke(x, y, d); }
         else if (d === K.Submarine) Sfx.at("cannon", x, y, 25); // a muffled thump under the water
         else Sfx.at("bow", x, y, 60, isBld(d));
         break;
       case EV.ArrowHit: { // (data: 1 if it hit a building, + 2 x the kind that fired)
         const bld = (d & 1) === 1, by = d >> 1;
         Sfx.at("arrowHit", x, y, 50, bld);
-        if (by !== K.AirDefense && (isBigGun(by) || by === K.Trebuchet)) fxBlast(x, y, by); else fxHit(x, y, bld, false);
+        if (by === K.Bomber) { Sfx.at("bomb", x, y, 40); fxBomb(x, y); }
+        else if (by === K.Jet) { Sfx.at("cannon", x, y, 40); fxBlast(x, y, by); }
+        else if (by !== K.AirDefense && (isBigGun(by) || by === K.Trebuchet)) fxBlast(x, y, by); else fxHit(x, y, bld, false);
         break; }
       case EV.Hammer: Sfx.at("hammer", x, y, 90); fxHammer(x, y); break;
       case EV.Eliminated:
