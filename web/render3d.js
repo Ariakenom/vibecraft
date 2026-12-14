@@ -2858,17 +2858,7 @@ function worldToScreen(x, y, h) {
 // (closest to the cursor within a few pixels), which is far more forgiving
 // than a ray. Buildings and resources use a ray against their meshes.
 function pickAt(sx, sy) {
-  // (Distances relative to each unit's reach: 20 px, more for the big boats.)
-  let best = null, bd = 1;
-  for (let i = 0; i < entCount; i++) {
-    const k = E(i, F.kind); if (isBld(k)) continue;
-    const o = R3.objs.get(E(i, F.id)); if (!o) continue;
-    const p = worldToScreen(o.root.position.x, o.root.position.z, o.root.position.y + o.height * 0.5);
-    const r = isNaval(k) ? 20 * BOAT_SCALE : 20;
-    const d = ((p.x - sx) ** 2 + (p.y - sy) ** 2) / (r * r);
-    if (d < bd) { bd = d; best = { x: E(i, F.x), y: E(i, F.y), id: E(i, F.id), what: "unit" }; }
-  }
-  if (best) return best;
+  // Buildings and resources first, by a ray against their meshes.
   pickRay(sx, sy);
   const targets = _pickTargets;
   targets.length = 0;
@@ -2877,8 +2867,25 @@ function pickAt(sx, sy) {
   // The ground: walked over the height grid (`groundHit`), not tested
   // against the terrain mesh; a building or resource in front of it wins.
   const ray = R3.raycaster.ray, tg = R3.terrain ? groundHit(ray) : -1;
-  const hit = R3.raycaster.intersectObjects(targets, false)[0];
-  if (!hit || (tg >= 0 && tg < hit.distance)) {
+  let hit = R3.raycaster.intersectObjects(targets, false)[0];
+  if (hit && tg >= 0 && tg < hit.distance) hit = null;
+  // Units: the nearest on screen within 20 px (more for the big boats) of
+  // the cursor. Over a building only one right under the cursor (8 px), so
+  // workers standing by a building don't take clicks meant for it.
+  // (Skipping units round the back of the camera: projected, they land
+  // mirrored on the screen, and a click once picked a far-off boat.)
+  let best = null, bd = hit ? 0.16 : 1;
+  for (let i = 0; i < entCount; i++) {
+    const k = E(i, F.kind); if (isBld(k)) continue;
+    const o = R3.objs.get(E(i, F.id)); if (!o || !o.root.visible) continue;
+    const p = worldToScreen(o.root.position.x, o.root.position.z, o.root.position.y + o.height * 0.5);
+    if (p.behind) continue;
+    const r = isNaval(k) ? 20 * BOAT_SCALE : 20;
+    const d = ((p.x - sx) ** 2 + (p.y - sy) ** 2) / (r * r);
+    if (d < bd) { bd = d; best = { x: E(i, F.x), y: E(i, F.y), id: E(i, F.id), what: "unit" }; }
+  }
+  if (best) return best;
+  if (!hit) {
     if (tg >= 0) return { x: ray.origin.x + ray.direction.x * tg, y: ray.origin.z + ray.direction.z * tg, what: "ground" };
     return screenToGround(sx, sy);
   }
