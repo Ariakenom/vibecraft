@@ -12,8 +12,7 @@ workspace, getting a change live, pitfalls) and `docs/design/principles.md`
 - **Talking with Patrik:** he writes short messages. Answer directly,
   verdict first, in plain language; say what was tested and what wasn't.
   He likes to work designs out together and to check assumptions with
-  measurements: offer the trade-offs, build when he says go. The project
-  is also a way to learn Rust, so point out Rust idioms when they come up.
+  measurements: offer the trade-offs, build when he says go.
 - A message that starts with "todo:" is something to write down, not to do
   now: add it to `docs/todo.md` under "Waiting" (in a sentence or two, with
   anything you know that will help later), commit, and carry on with what
