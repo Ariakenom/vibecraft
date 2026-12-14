@@ -2484,6 +2484,21 @@ function tuftGeometry() {
   }
   return m.build();
 }
+// Eight cupped petals share the old octahedron's triangle budget.
+function flowerGeometry() {
+  const vertices = [];
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4;
+    vertices.push(0, 0.25, 0);
+    for (const edge of [a + 0.32, a - 0.32]) {
+      vertices.push(0.064 * Math.cos(edge), 0.272 + (i % 2) * 0.009, 0.064 * Math.sin(edge));
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(vertices), 3));
+  g.computeVertexNormals();
+  return g;
+}
 function swayPatch(sh) {
   sh.uniforms.uTime = timeUniform;
   sh.uniforms.uSway = swayUniform;
@@ -2511,13 +2526,15 @@ function buildTufts() {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   withFow(mat, swayPatch);
   R3.tufts = inBlocks(spots, tuftGeometry(), mat);
-  const fmat = new THREE.MeshLambertMaterial({ color: "#ffffff" });
+  const fmat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
   withFow(fmat, swayPatch);
-  // (8 triangles each, as small as they are: a 20-sided ball drew 0.2
-  // million triangles of flowers.)
-  R3.flowers = inBlocks(spots.filter(s => s[2] < 0.12), new THREE.OctahedronGeometry(0.05, 0).scale(1, 0.6, 1).translate(0.02, 0.26, 0), fmat);
+  R3.flowers = inBlocks(spots.filter(s => s[2] < 0.12), flowerGeometry(), fmat);
   const palette = ["#f2efe4", "#f3d55b", "#c58ad8", "#e98a5e"].map(c => new THREE.Color(c));
-  for (const m of R3.flowers.children) m.userData.spots.forEach((s, i) => m.setColorAt(i, palette[Math.floor(s[2] * 33) % 4]));
+  // Neighbours tend to bloom together, with scattered accents between patches.
+  for (const m of R3.flowers.children) m.userData.spots.forEach(([x, y, roll], i) => {
+    const shade = vnoise(x / 4, y / 4, 73) + (roll - 0.06) * 1.5;
+    m.setColorAt(i, palette[shade < 0.36 ? 0 : shade < 0.55 ? 1 : shade < 0.7 ? 2 : 3]);
+  });
   // A few pebbles in the grass, with the stone surface (8 triangles: a
   // 12-sided one drew 0.4 million triangles of pebbles).
   const pg = new THREE.OctahedronGeometry(0.06, 0).scale(1, 0.55, 0.8).translate(0, 0.015, 0);
