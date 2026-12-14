@@ -212,6 +212,19 @@ class Model:
 
     def roof(self, length, width, height, color, x=0, y=0, z=0, ry=0, over=0.12, thick=0.06, rows=0, row_col=None):
         """A gable roof made of two sloping slabs with an overhang, plus a ridge beam."""
+        # Roof colours identify the trade. A continuous dark under-roof
+        # shows through staggered rows of clay, shakes, or slate.
+        cladding = {
+            "Barracks": "#b75035", "Stable": "#b67c39", "Range": "#58805a",
+            "Cottage": "#d4a84e", "SheepFarm": "#9f5435", "SiegeWorkshop": "#705449",
+            "Bakery": "#d26a39", "Weaver": "#497968", "Printer": "#465f78",
+            "Sawmill": "#80563a", "Carpenter": "#b38345", "Brewery": "#458375",
+            "SaltpeterWorks": "#76796f", "Townhouse": "#43566b", "CoalMine": "#405161",
+            "SteelMill": "#4c5a60", "CoalYard": "#48505a", "Lumbermill": "#97613d",
+            "Blacksmith": "#554951", "RailDepot": "#426064",
+        }
+        finish = cladding.get(self.name, row_col or color)
+        rows = max(rows, 3 if width > 0.6 else 2)
         hw = width / 2 + over
         ang = math.atan2(height, width / 2)
         slant = math.hypot(hw, height * hw / (width / 2))
@@ -222,22 +235,33 @@ class Model:
             t = bmesh.new()
             bmesh.ops.create_cube(t, size=1.0)
             self._take(t, color, m @ Matrix.Translation(P(0, cy, cz)) @ rot(s * ang, 0, 0) @ scale3(L, thick, slant), 0.05)
-            # Rows of tiles or thatch: thin strips along the slope give the roof texture.
             for k in range(rows):
                 f = (k + 0.5) / rows
-                rz = s * hw * f
-                ry_ = height - hw * f * height / (width / 2)
-                t = bmesh.new()
-                bmesh.ops.create_cube(t, size=1.0)
-                self._take(t, row_col or color, m @ Matrix.Translation(P(0, ry_ + thick * 0.55, rz)) @ rot(s * ang, 0, 0) @ scale3(L * 0.995, thick * 0.6, slant / rows * 0.55), 0.08)
-        self.box(L + 0.02, 0.07, 0.07, DARKWOOD, x, y + height + 0.01, z, ry=ry, vary=0)
+                cy = height - hw * f * height / (width / 2)
+                n = max(2, round(L / 0.39))
+                # Alternate half tiles at the gables, with a narrow shadow gap.
+                edges = [0] + [(j + 0.5) / n for j in range(n)] + [1] if k % 2 else [j / n for j in range(n + 1)]
+                for left, right in zip(edges, edges[1:]):
+                    t = bmesh.new()
+                    # Only the outer face is visible. The continuous roof below
+                    # supplies the eaves and closes the gaps between tiles.
+                    bmesh.ops.create_grid(t, x_segments=1, y_segments=1, size=0.5)
+                    offset = P(L * ((left + right) / 2 - 0.5), cy + thick * 0.56 / math.cos(ang), s * hw * f)
+                    size = scale3(L * (right - left) - 0.009, 1, slant / rows * 0.93)
+                    self._take(t, finish, m @ Matrix.Translation(offset) @ rot(s * ang, 0, 0) @ size, 0.105)
+        self.box(L + 0.025, 0.085, 0.105, DARKWOOD, x, y + height + 0.038, z, ry=ry, vary=0)
+        self.box(L + 0.04, 0.036, 0.083, "#c3965d", x, y + height + 0.092, z, ry=ry)
         return self
 
     def flag(self, w, h, color, x, y, z, ry=0):
         """Flag cloth hanging from a pole at its left edge (x - w/2)."""
         t = bmesh.new()
-        bmesh.ops.create_grid(t, x_segments=4, y_segments=1, size=0.5)  # 1 x 1, in Blender's xy
+        bmesh.ops.create_grid(t, x_segments=3, y_segments=2, size=0.5)  # 1 x 1, in Blender's xy
         bmesh.ops.transform(t, matrix=Matrix.Rotation(math.pi / 2, 4, "X"), verts=t.verts)  # stand it up
+        # Split fly end. The middle row carries the notch.
+        for v in t.verts:
+            if v.co.x > 0.49 and abs(v.co.z) < 0.1:
+                v.co.x -= 0.23
         bmesh.ops.solidify(t, geom=list(t.faces), thickness=0.02)
         m = Matrix.Translation(P(x, y, z)) @ rot(0, ry, 0) @ scale3(w, h, 1)
         x0 = P(x, y, z).x - w / 2
@@ -266,22 +290,53 @@ class Model:
 FLOOR = 0.09  # top of the foundation slab
 
 def foundation(m, s, col=STONE2):
-    """A stone plinth reaching into the ground, so slopes don't show under the building."""
-    m.box(s * 0.94, 0.5, s * 0.94, "#6f6553", 0, -0.2, 0, vary=0.02)
+    """Stone footing with an inset entrance, extending below sloped ground."""
+    # Cut stone course, faced with pale quoins. Paved entrances distinguish
+    # homes from workshops and heavy industrial sites at the normal zoom.
+    m.box(s * 0.94, 0.5, s * 0.94, "#595856", 0, -0.2, 0, vary=0.02)
+    homes = {"Cottage", "Townhouse", "Tenement", "Apartment", "TowerBlock"}
+    yards = {"IronMine", "CoalMine", "BauxiteMine", "UraniumMine", "CoalYard",
+             "OilWell", "Kiln", "Stoneworks", "Lumbermill", "Brickworks"}
+    civic = m.name in homes
+    trim = "#d6b780" if civic else "#ab7950" if m.name in yards else "#a5a399"
+    for side in (-1, 1):
+        m.box(s * 0.87, 0.047, 0.045, trim, 0, 0.055, side * s * 0.454)
+        m.box(0.045, 0.047, s * 0.87, trim, side * s * 0.454, 0.055, 0)
+        for end in (-1, 1):
+            m.box(0.13, 0.11, 0.13, STONE3, side * (s * 0.47 - 0.06), 0.045,
+                  end * (s * 0.47 - 0.06), taper=0.87)
+    for i in range(-2, 3):
+        t = bmesh.new()
+        bmesh.ops.create_grid(t, x_segments=1, y_segments=1, size=0.5)
+        offset = P(i * 0.113, FLOOR + 0.006, s * 0.45 - 0.057)
+        m._take(t, trim if i % 2 else col, Matrix.Translation(offset) @ scale3(0.105, 1, 0.17), 0.09)
     m.box(s * 0.9, 0.08, s * 0.9, col, 0, FLOOR - 0.04, 0, bevel=0.02)
+
+def cornice(m, x, top, front, span, color, bays, drop):
+    """Projecting rain canopy with repeating contrasting pilasters."""
+    m.box(span + 0.04, 0.056, 0.15, color, x, top, front + 0.045)
+    m.box(span + 0.05, 0.019, 0.036, "#e3c991", x, top + 0.021, front + 0.119)
+    for i in range(bays + 1):
+        m.box(0.052, drop, 0.059, color, x + span * (i / bays - 0.5), top - drop/2, front + 0.021)
 
 def window(m, x, y, z, face="z", w=0.14, h=0.16):
     """A dark window with a wooden frame and sill, set into a wall facing +z (or +x)."""
+    # Reflected sky in the upper panes and a projecting stone lintel.
     if face == "z":
-        m.box(w, h, 0.03, "#2a221a", x, y, z, vary=0)
+        m.box(w + 0.035, 0.027, 0.046, STONE3, x, y + h / 2 + 0.01, z)
+        m.box(w * 0.88, h * 0.38, 0.005, "#8faca9", x, y + h * 0.24, z + 0.018)
+        m.box(w, h, 0.03, "#29424a", x, y, z, vary=0)
         m.box(w + 0.05, 0.03, 0.05, DARKWOOD, x, y - h / 2 - 0.01, z + 0.01, vary=0)
         m.box(0.025, h, 0.035, DARKWOOD, x, y, z + 0.005, vary=0)
     else:
-        m.box(0.03, h, w, "#2a221a", x, y, z, vary=0)
+        m.box(0.03, h, w, "#345564", x, y, z, vary=0)
         m.box(0.05, 0.03, w + 0.05, DARKWOOD, x + 0.01, y - h / 2 - 0.01, z, vary=0)
 
 def door(m, x, z, w=0.26, h=0.42, y=0.0, face="z"):
     if face == "z":
+        for side in (-1, 1):
+            m.box(w * 0.435, h * 0.94, 0.013, "#906141", x + side * w * 0.231, y + h / 2, z + 0.019)
+        m.ball(0.023, GOLD, x + w * 0.27, y + h * 0.5, z + 0.042)
         m.box(w, h, 0.03, DARKWOOD, x, y + h / 2, z, vary=0.02)
         m.box(w + 0.08, 0.05, 0.05, WOOD, x, y + h + 0.02, z + 0.01, vary=0)
         for s in (-1, 1):
@@ -466,6 +521,10 @@ def stable():
     n = count(m); horse(m, "#9a5f33", "#5a3a22", "#2a1e14", sock="#e9e2d2", blaze="#e9e2d2"); placed(m, n, -0.1, 1.0, 0.0, 1.35)
     no_bones(m)
     m.pole_flag(1.25, -0.9, 1.4)
+    for i in range(5):
+        x = (i - 2) * 0.48
+        m.box(0.39, 0.15, 0.055, TEAM if i % 2 == 0 else CLOTH, x, 0.69, 0.54, vary=0)
+        m.box(0.39, 0.028, 0.06, GOLD, x, 0.614, 0.54)
     return m
 
 def tower():
@@ -483,7 +542,15 @@ def tower():
     for sx in (-1, 1):
         m.box(0.035, 0.42, 0.035, DARKWOOD, sx * 0.35, 2.55, 0.35, vary=0)
         m.box(0.035, 0.42, 0.035, DARKWOOD, sx * 0.35, 2.55, -0.35, vary=0)
-    m.cyl(0.62, 0.0, 0.62, TEAM, 0, 3.05, 0, seg=10, vary=0.02)
+    # Stepped tiled canopy, brass finial and flared stone corbels.
+    for i in range(3):
+        m.cyl(0.74 - 0.22 * i, 0.47 - 0.22 * i, 0.238, TEAM if i == 1 else TEAM_DARK,
+              0, 2.82 + i * 0.2, 0, seg=10, vary=0)
+    m.cyl(0.75, 0.75, 0.047, GOLD, 0, 2.70, 0, seg=10)
+    m.ball(0.072, GOLD, 0, 3.34, 0)
+    for i in range(8):
+        a = i * math.pi / 4
+        m.box(0.114, 0.34, 0.135, STONE3, math.sin(a)*0.566, 2.03, math.cos(a)*0.566, ry=a)
     for yy, ry in ((0.9, 0.0), (1.55, 1.2)):
         a = ry
         r = 0.66 - (yy - 0.1) / 2.1 * 0.12
@@ -502,7 +569,8 @@ def farm():
         for j in range(12):
             x = -1.15 + j * 0.21 + (random.random() - 0.5) * 0.05
             hh = 0.16 + random.random() * 0.08
-            m.cyl(0.05, 0.0, hh, "#c9b14a" if (i + j) % 3 else "#a7b44a", x, 0.11 + hh / 2, z, seg=4, ry=random.random(), vary=0.08)
+            m.cyl(0.075, 0.034, hh, "#879149", x, 0.11 + hh / 2, z, seg=3, caps=False)
+            m.cyl(0.063, 0, 0.139, "#f5c858" if i % 3 else "#d7ac43", x, 0.172 + hh, z, seg=4)
     for sx in (-1, 1):
         for sz in (-1, 1):
             m.box(0.08, 0.35, 0.08, TEAM, sx * 1.42, 0.17, sz * 1.42, vary=0)
@@ -709,13 +777,18 @@ def bush():
 def stone():
     """One big grey boulder. The game's shader paints a stony surface on the facets."""
     m = Model("Stone")
-    m.boulder(0.46, "#99928a", 0, 0, 0, flat=0.7, sx=1.05, sz=0.95)
+    m.boulder(0.41, "#939497", 0, 0, 0, flat=0.55, sx=1.08, sz=0.91, flecks=("#c4bcad", 0.1))
+    m.boulder(0.238, "#aaa9a1", -0.15, 0.13, -0.09, flat=0.89, sx=1.17, sz=0.91)
     return m
 
 def gold():
     """The same boulder; the game's shader runs gold veins through it."""
     m = Model("Gold")
-    m.boulder(0.45, "#948c80", 0, 0, 0, flat=0.68, flecks=("#d9b24a", 0.05))
+    m.boulder(0.41, "#7b6251", 0, 0, 0, flat=0.55, sx=1.08, sz=0.91, flecks=("#ffbc39", 0.1))
+    for i, (x, z) in enumerate([(-0.159, 0.066), (0.023, -0.078), (0.173, 0.064)]):
+        h = 0.31 * (1 if i == 1 else 0.69)
+        m.cyl(0.108, 0.067, h, "#ffbc39", x, 0.127 + h/2, z, seg=5, rz=-x*1.3, vary=0.14)
+        m.cyl(0.069, 0.009, 0.068, "#ffbc39", x*(1+h*0.65), 0.15+h, z, seg=5, vary=0.08)
     return m
 
 # --- Units -----------------------------------------------------------------------------------
@@ -747,6 +820,29 @@ HUMAN_PIVOTS = {"hips": (0, 0.2, 0), "body": (0, 0.22, 0), "head": (0, 0.47, 0),
 
 def tabs_person(m, tunic, belt=None, legs_col="#4a3a2a", skin=SKIN, sleeves=None):
     """The shared body: egg torso, round head with eyes and brows, arms, legs."""
+    # Keep every new piece on its limb, including the raised boot cuffs.
+    if m.name != "Citizen":
+        trim, mantle = {
+            "Spearman": (GOLD, TEAM_DARK), "Archer": ("#d5af6c", "#47613e"),
+            "Swordsman": (IRON, TEAM), "Crossbowman": ("#bd8543", "#5a3940"),
+            "Musketeer": (CLOTH, TEAM_DARK), "Rifleman": ("#b1aa8d", "#364958"),
+            "MachineGunner": ("#dcb279", "#86603b"), "Infantry": ("#abc198", "#445648"),
+        }[m.name]
+        m.part("body", smooth=False)
+        m.cyl(0.132, 0.078, 0.069, mantle, 0, 0.432, 0, seg=10, vary=0)
+        m.cyl(0.135, 0.132, 0.014, trim, 0, 0.399, 0, seg=10, vary=0)
+        m.box(0.019, 0.045, 0.043, trim, 0.136, 0.395, 0, rz=0.25)
+        if m.name in ("Archer", "Spearman", "Swordsman", "Crossbowman"):
+            m.box(0.036, 0.253, 0.203, mantle, -0.14, 0.321, 0, rz=-0.26, taper=0.71, vary=0)
+            m.box(0.041, 0.024, 0.203, trim, -0.17, 0.208, 0, rz=-0.26)
+        for side, z in (("legL", -0.055), ("legR", 0.055)):
+            m.part(side)
+            m.cyl(0.045, 0.051, 0.066, "#45332b", 0, 0.092, z, seg=7)
+            m.cyl(0.053, 0.053, 0.013, trim, 0, 0.13, z, seg=7)
+        for side, z in (("armL", -0.13), ("armR", 0.13)):
+            m.part(side)
+            m.cyl(0.041, 0.044, 0.031, TEAM, 0, 0.362, z, seg=7, vary=0)
+            m.cyl(0.043, 0.043, 0.012, trim, 0, 0.34, z, seg=7)
     m.smooth = True
     for side, z in (("legL", -0.055), ("legR", 0.055)):
         m.part(side)
@@ -912,6 +1008,10 @@ def trebuchet():
     """A siege engine on wheels. The throwing arm is its tool (it swings when
     it attacks); no skeleton: the whole engine just rolls."""
     m = Model("Trebuchet")
+    for side in (-1, 1):
+        m.box(0.56, 0.026, 0.015, TEAM, 0, 0.131, 0.196*side, vary=0)
+        for x in (-0.24, 0.24):
+            m.cyl(0.036, 0.036, 0.013, GOLD, x, 0.075, side*0.221, rx=math.pi/2)
     for z in (-0.17, 0.17):
         m.box(0.7, 0.05, 0.05, WOOD, 0, 0.1, z, vary=0.04)                 # base beams
         for x in (-0.24, 0.24):
@@ -965,6 +1065,12 @@ def sheep(m, x, z, a=0.0, s=1.0):
         m.box(0.025 * s, 0.1 * s, 0.025 * s, "#2a221c", lx, 0.05 * s, lz, vary=0)
     bx, bz = at(0, 0)
     m.ball(0.12 * s, WOOL, bx, 0.16 * s, bz, sub=1, sx=1.35, sy=0.85, sz=0.95, jitter=0.12, ry=a, vary=0.04)
+    for dx, dz in [(-0.095, 0), (0, -0.054), (0, 0.054), (0.085, 0)]:
+        ux, uz = at(dx, dz)
+        m.ball(0.077*s, "#f5ead1", ux, 0.215*s, uz, sy=0.88, jitter=0.09)
+    for side in (-1, 1):
+        ux, uz = at(0.146, 0.065*side)
+        m.ball(0.028*s, "#594438", ux, 0.207*s, uz, sz=1.46, sy=0.64, ry=a)
     hx, hz = at(0.16, 0)
     m.ball(0.055 * s, "#2a221c", hx, 0.19 * s, hz, sub=1, sx=1.3, sy=0.9, sz=0.85, ry=a, vary=0)
     ex, ez = at(0.13, 0)
@@ -1021,6 +1127,7 @@ def iron_mine():
         m.rock(r, "#7a4632", x, 0.05, z, flat=0.6, vary=0.1)
     m.box(0.18, 0.3, 0.05, DARKWOOD, -0.7, 0.2, 0.62, vary=0)  # pick and shovel leaning on a post
     m.pole_flag(0.75, -0.75, 1.1)
+    cornice(m, -0.05, 0.605, 0.277, 0.56, "#b56839", 1, 0.133)
     return m
 
 def brickworks():
@@ -1047,6 +1154,10 @@ def brickworks():
     m.box(0.7, 0.04, 0.3, THATCH, 0.5, 0.48, 0.75, rx=0.15, vary=0.05)
     m.box(0.36, 0.1, 0.3, "#8a5a3a", -0.6, 0.11, 0.6, vary=0.05)  # a clay pit's barrow load
     m.pole_flag(-0.8, -0.7, 1.0)
+    for i in range(12):
+        a = i * math.pi / 6
+        m.box(0.185, 0.083, 0.072, "#d78151", -0.25 + 0.408*math.sin(a),
+              0.49, -0.2 + 0.408*math.cos(a), ry=a)
     return m
 
 
@@ -1113,13 +1224,23 @@ def siege_workshop():
 def iron_ore():
     """Iron ore: one dark boulder streaked with rust."""
     m = Model("IronOre")
-    m.boulder(0.44, "#6e655c", 0, 0, 0, flat=0.68, sx=1.05, sz=0.95, flecks=("#9a4a2c", 0.15))
+    m.boulder(0.41, "#544e4c", 0, 0, 0, flat=0.55, sx=1.08, sz=0.91, flecks=("#c16138", 0.1))
+    for i, (x, z) in enumerate([(-0.159, 0.066), (0.023, -0.078), (0.173, 0.064)]):
+        h = 0.25 * (1 if i == 1 else 0.69)
+        m.cyl(0.108, 0.067, h, "#c16138", x, 0.127 + h/2, z, seg=4, rz=-x*1.3, vary=0.14)
+        m.cyl(0.069, 0.009, 0.068, "#c16138", x*(1+h*0.65), 0.15+h, z, seg=4, vary=0.08)
     return m
 
 def clay_pit():
-    """A clay pit: one broad, low mound of wet, reddish clay, cut flat on top."""
+    """A low terracotta basin with a glossy puddle and crumbly banks."""
     m = Model("ClayPit")
-    m.boulder(0.47, CLAY, 0, 0, 0, flat=0.4, lumps=3, flecks=("#8a5236", 0.25), facets=0.35)
+    m.cyl(0.437, 0.396, 0.083, "#ad5139", 0, 0.026, 0, seg=11, vary=0.15)
+    m.cyl(0.262, 0.262, 0.008, "#e29061", 0.062, 0.069, -0.02, seg=9)
+    for i, size in enumerate((0.115, 0.144, 0.173, 0.135, 0.106)):
+        a = i * 0.69 + 1.86
+        m.ball(size, CLAY, 0.298*math.cos(a), 0.075, 0.298*math.sin(a),
+               sy=0.81, jitter=0.19, vary=0.17)
+    m.ball(0.102, "#ffc991", 0.118, 0.073, 0.039, sy=0.085, sz=0.36)
     return m
 
 def sheep_herd():
@@ -1164,6 +1285,9 @@ def cannon():
     """A field cannon on a two-wheeled carriage. The barrel is its tool (it
     kicks back when it fires); no skeleton."""
     m = Model("Cannon")
+    for side in (-1, 1):
+        m.cyl(0.075, 0.075, 0.01, TEAM, 0.02, 0.16, side*0.184, seg=10, rx=math.pi/2, vary=0)
+        m.cyl(0.043, 0.043, 0.017, GOLD, 0.02, 0.16, side*0.184, seg=8, rx=math.pi/2)
     for z in (-0.16, 0.16):
         m.cyl(0.16, 0.16, 0.04, "#4e3420", 0.02, 0.16, z, seg=12, rx=math.pi / 2, vary=0)  # wheels
         m.cyl(0.13, 0.13, 0.045, "#7a5532", 0.02, 0.16, z, seg=12, rx=math.pi / 2, vary=0)
@@ -1209,6 +1333,7 @@ def townhouse():
     for x in (-0.45, -0.2, 0.2, 0.45):
         m.box(0.1, 0.12, 0.07, "#6e8c3a", x, 0.49, 0.55, vary=0.2)  # window boxes
     m.pole_flag(0.78, 0.7, 1.0)
+    cornice(m, 0, 1.012, 0.475, 1.22, "#754231", 1, 0.38)
     return m
 
 def saltpeter_works():
@@ -1256,7 +1381,11 @@ def circus():
 def saltpeter():
     """A saltpeter deposit: one big mound crusted white."""
     m = Model("Saltpeter")
-    m.boulder(0.45, "#ece8dc", 0, 0, 0, flat=0.48, sx=1.05, sz=0.95, flecks=("#b8af9c", 0.15), vary=0.04)
+    m.boulder(0.41, "#b3ac9d", 0, 0, 0, flat=0.55, sx=1.08, sz=0.91, flecks=("#fff3d4", 0.1))
+    for i, (x, z) in enumerate([(-0.159, 0.066), (0.023, -0.078), (0.173, 0.064)]):
+        h = 0.2 * (1 if i == 1 else 0.69)
+        m.cyl(0.108, 0.067, h, "#fff3d4", x, 0.127 + h/2, z, seg=5, rz=-x*1.3, vary=0.14)
+        m.cyl(0.069, 0.009, 0.068, "#fff3d4", x*(1+h*0.65), 0.15+h, z, seg=5, vary=0.08)
     return m
 
 
@@ -1273,6 +1402,9 @@ def peaked_cap(m, y, col=TEAM_DARK):
 def field_gun():
     """A steel field gun with a shield. The barrel is its tool; no skeleton."""
     m = Model("FieldGun")
+    for side in (-1, 1):
+        m.cyl(0.075, 0.075, 0.01, TEAM, 0, 0.17, side*0.204, seg=10, rx=math.pi/2, vary=0)
+        m.cyl(0.043, 0.043, 0.017, IRON, 0, 0.17, side*0.204, seg=8, rx=math.pi/2)
     for z in (-0.18, 0.18):
         m.cyl(0.17, 0.17, 0.04, "#3e3f3a", 0.0, 0.17, z, seg=14, rx=math.pi / 2, vary=0)
         m.cyl(0.14, 0.14, 0.045, "#5b5e52", 0.0, 0.17, z, seg=14, rx=math.pi / 2, vary=0)
@@ -1317,6 +1449,13 @@ def tenement():
     m.box(0.02, 0.35, 0.02, DARKWOOD, -0.56, 2.0, 0.3, vary=0)
     m.box(0.02, 0.35, 0.02, DARKWOOD, -0.04, 2.0, 0.3, vary=0)
     m.pole_flag(0.75, 0.75, 0.9)
+    # Exterior fire stair landings and iron handrails.
+    for floor in range(3):
+        y = 0.43 + floor * 0.51
+        m.box(0.19, 0.042, 0.64, "#37424a", 0.757, y, 0)
+        m.box(0.028, 0.028, 0.64, "#37424a", 0.84, y + 0.18, 0)
+        for z in (-0.29, 0.29):
+            m.box(0.028, 0.19, 0.028, "#37424a", 0.84, y + 0.09, z)
     return m
 
 def coal_mine():
@@ -1338,6 +1477,8 @@ def coal_mine():
     m.box(0.22, 0.14, 0.16, "#5a4a3a", -0.65, 0.15, 0.55, vary=0.04)  # a tub of coal
     m.cyl(0.1, 0.0, 0.06, COALC, -0.65, 0.25, 0.55, seg=6, vary=0.1)
     m.pole_flag(-0.8, -0.7, 1.1)
+    for y in (0.48, 0.94):
+        m.box(0.59, 0.052, 0.59, "#b65f35", -0.25, y, 0)
     return m
 
 def steel_mill():
@@ -1357,6 +1498,7 @@ def steel_mill():
     for x in (0.3, 0.5, 0.7):
         m.box(0.16, 0.06, 0.5, STEEL, x - 1.4, 0.09, 1.1, vary=0.03)  # steel billets
     m.pole_flag(1.3, 1.25, 1.2)
+    cornice(m, 0.1, 0.79, 0.8, 2.14, "#464956", 3, 0.19)
     return m
 
 def explosives_works():
@@ -1394,6 +1536,7 @@ def coal_yard():
         m.cyl(0.06, 0.06, 0.02, DARKWOOD, 0.0, 0.07, z, seg=8, rx=math.pi / 2, vary=0)
     m.box(0.16, 0.2, 0.03, TEAM, -0.45, 0.62, -0.19, vary=0)
     m.pole_flag(0.8, -0.7, 1.0)
+    cornice(m, -0.45, 0.466, -0.2, 0.55, "#544941", 1, 0.35)
     return m
 
 
@@ -1413,12 +1556,18 @@ def factory():
     for k in range(3):
         m.cyl(0.09, 0.09, 0.5, STEEL, -1.2 + k * 0.0, 0.1 + k * 0.17, 1.15, seg=8, rz=math.pi / 2, vary=0.03)  # gun barrels waiting
     m.pole_flag(1.3, 1.25, 1.2)
+    cornice(m, 0, 0.89, 0.8, 2.26, "#603730", 4, 0.31)
     return m
 
 def coal_seam():
-    """A coal deposit: one big black boulder breaking through the turf."""
+    """Splintered black shale, exposed along a single sloping seam."""
     m = Model("CoalSeam")
-    m.boulder(0.44, COALC, 0, 0, 0, flat=0.6, sx=1.05, sz=0.95, vary=0.1)
+    m.boulder(0.414, "#34333b", 0, 0, 0, flat=0.34, flecks=("#555158", 0.15))
+    for i, (x, z, h) in enumerate([(-0.25, 0.05, 0.23), (-0.10, -0.04, 0.38),
+                                    (0.067, 0.042, 0.32), (0.22, -0.052, 0.204)]):
+        m.box(0.157, h, 0.34, "#1a1e2c" if i % 2 else "#2b303c", x, h/2, z,
+              ry=0.21, rz=0.28, taper=0.71, vary=0.19)
+        m.box(0.118, 0.024, 0.241, "#586071", x-h*0.135, h*0.972, z, ry=0.21, rz=0.28)
     return m
 
 
@@ -1430,6 +1579,10 @@ def tank():
     """A tank: hull, tracks, a turret with its gun (the tool: it kicks when it
     fires). No skeleton."""
     m = Model("Tank")
+    for side in (-1, 1):
+        m.box(0.69, 0.035, 0.14, "#6f7a58", 0, 0.194, side*0.2)
+        for x in (-0.258, 0.258):
+            m.box(0.067, 0.039, 0.142, TEAM, x, 0.194, side*0.2, vary=0)
     for z in (-0.2, 0.2):
         m.box(0.72, 0.16, 0.12, "#2e2f2a", 0, 0.1, z, bevel=0.03, vary=0)   # tracks
         for k in range(5):
@@ -1451,6 +1604,9 @@ def fighter():
     """A single-engine fighter, nose +x. The propeller is its tool (the game
     spins it). No skeleton: the game flies it high above the ground."""
     m = Model("Fighter")
+    for side in (-1, 1):
+        m.box(0.183, 0.032, 0.052, TEAM, 0.04, -0.018, side*0.365, ry=side*0, vary=0)
+        m.box(0.183, 0.033, 0.016, CLOTH, 0.0400, -0.018, side*0.3426, ry=side*0)
     m.smooth = True
     sphere(m, 0.07, "#8a9098", 0.0, 0.0, 0, sx=4.2, sy=1.0, sz=1.0)        # fuselage
     m.smooth = False
@@ -1473,6 +1629,9 @@ def bomber():
     """A twin-engine bomber, nose +x. Its tool is the glazed nose (round, so
     the game's spin doesn't show); the propellers are drawn as discs."""
     m = Model("Bomber")
+    for side in (-1, 1):
+        m.box(0.243, 0.032, 0.09, TEAM, 0.03, 0, side*0.556, ry=side*0, vary=0)
+        m.box(0.243, 0.033, 0.016, CLOTH, 0.0300, 0, side*0.5173, ry=side*0)
     m.smooth = True
     sphere(m, 0.095, "#6e7660", 0.0, 0.0, 0, sx=4.4, sy=1.0, sz=1.0)
     m.smooth = False
@@ -1510,6 +1669,12 @@ def apartment():
     m.box(0.22, 0.015, 0.015, "#3e4146", -0.4, 2.98, 0.2, vary=0)
     door(m, 0, 0.605, w=0.3, h=0.36, y=0.06)
     m.pole_flag(0.8, 0.75, 0.9)
+    for x in (-0.6, 0.6):
+        m.box(0.09, 2.53, 0.1, "#bd6c45", x, 1.32, 0.602)
+    for z in (-0.37, 0.34):
+        m.box(0.56, 0.075, 0.23, "#bd7853", -0.27, 2.67, z)
+        for x in (-0.46, -0.28, -0.1):
+            m.ball(0.114, "#629058", x, 2.735, z, sy=0.8)
     return m
 
 def oil_well():
@@ -1528,6 +1693,10 @@ def oil_well():
     m.box(0.3, 0.08, 0.02, TEAM, 0.4, 0.38, -0.12, vary=0)
     m.cyl(0.04, 0.04, 0.6, "#3e4146", -0.25, 0.08, -0.45, seg=6, rz=math.pi / 2, vary=0)  # pipe
     m.pole_flag(-0.8, -0.7, 1.1)
+    for z in (0.021, 0.379):
+        m.box(0.66, 0.055, 0.068, "#b87a38", -0.2, 0.114, z)
+        for i in range(4):
+            m.box(0.058, 0.057, 0.071, "#393d3d", -0.45 + i*0.15, 0.114, z, ry=0.18)
     return m
 
 def bauxite_mine():
@@ -1546,6 +1715,11 @@ def bauxite_mine():
     m.box(0.25, 0.04, 0.15, "#d7dde4", 0.2, 0.08, 0.7, vary=0)              # aluminum ingots
     m.box(0.25, 0.04, 0.15, "#c9ced5", 0.2, 0.12, 0.7, vary=0)
     m.pole_flag(-0.8, -0.7, 1.1)
+    # Irregular exposed cuts around the pit rim.
+    for i in range(7):
+        a = 0.98 + i*0.39
+        m.box(0.19, 0.11 + i%3*0.052, 0.12, "#ca7242", -0.2 + math.sin(a)*0.51,
+              0.126, 0.15 + math.cos(a)*0.51, ry=a, taper=0.78)
     return m
 
 
@@ -1555,6 +1729,8 @@ def haber_bosch():
     foundation(m, 2, col=CONCRETE)
     for x, h in ((-0.45, 1.3), (-0.15, 1.0)):
         m.cyl(0.13, 0.13, h, "#c9ced5", x, h / 2 + 0.06, -0.35, seg=12, vary=0.02)
+        for t in (0.33, 0.87):
+            m.cyl(0.134, 0.134, 0.09, "#387e84", x, h*t+0.06, -0.35, seg=12, caps=False)
         m.cyl(0.14, 0.14, 0.04, "#8a939e", x, h + 0.06, -0.35, seg=12, vary=0)
     m.ball(0.22, "#d7dde4", 0.4, 0.32, 0.35, sub=2, vary=0)                 # spherical tank
     for sx in (-1, 1):
@@ -1585,6 +1761,7 @@ def tank_works():
     m.box(0.012, 0.3, 0.012, "#2a2c30", 0.8, 0.78, 0.8, vary=0)
     m.box(0.5, 0.12, 0.3, OLIVE, -0.4, 0.13, 0.85, bevel=0.02, vary=0)    # a hull outside
     m.pole_flag(-1.35, 1.25, 1.2)
+    cornice(m, 0, 0.997, 0.4, 2.23, "#465958", 2, 0.68)
     return m
 
 def airfield():
@@ -1637,12 +1814,21 @@ def oil_field():
     m.cyl(0.12, 0.12, 0.032, "#2a2a30", -0.06, 0.047, 0.05, seg=8, vary=0)  # a sheen
     for x, z in ((0.3, 0.2), (-0.25, -0.25)):
         m.rock(0.08, "#8a7a5a", x, 0, z, vary=0.06)
+    for i in range(7):
+        a = i * 0.82
+        m.ball(0.092, "#776048" if i % 2 else "#a4825c", 0.336*math.sin(a), 0.059, 0.336*math.cos(a), sy=0.64)
+    m.ball(0.086, "#354259", 0.094, 0.06, -0.125, sx=1.3, sy=0.18)
+    m.ball(0.043, "#647d87", 0.053, 0.07, -0.124, sy=0.18)
     return m
 
 def bauxite():
-    """Bauxite: one big red-brown, earthy boulder."""
+    """A split rust-coloured outcrop with a stripe of pale ochre."""
     m = Model("Bauxite")
-    m.boulder(0.44, "#b0603e", 0, 0, 0, flat=0.62, sx=1.05, sz=0.95, flecks=("#8e4a30", 0.15), vary=0.08)
+    m.boulder(0.419, "#9d432b", 0, 0, 0, flat=0.46, flecks=("#eb8540", 0.23))
+    for x, z, r in [(-0.142, -0.063, 0.244), (0.17, 0.071, 0.181)]:
+        m.cyl(r, r*0.81, r, "#bd4c2b", x, r*0.6, z, seg=7, vary=0.17)
+        m.cyl(r*0.82, r*0.76, r*0.18, "#efab65", x, r*1.17, z, seg=7)
+        m.ball(r*0.84, "#a4422c", x, r*1.25, z, sy=0.57, jitter=0.15, vary=0.16)
     return m
 
 
@@ -1653,6 +1839,9 @@ def rocket_artillery():
     """A truck carrying a rack of rockets. The rack is its tool (it kicks
     when it fires); no skeleton."""
     m = Model("RocketArtillery")
+    for side in (-1, 1):
+        m.box(0.216, 0.04, 0.021, TEAM, 0.3, 0.251, side*0.15, vary=0)
+        m.box(0.15, 0.083, 0.017, "#426276", 0.31, 0.336, side*0.15)
     for x in (-0.25, 0.0, 0.3):
         for z in (-0.17, 0.17):
             m.cyl(0.08, 0.08, 0.06, "#1e1e22", x, 0.08, z, seg=10, rx=math.pi / 2, vary=0)
@@ -1672,6 +1861,9 @@ def jet():
     """A swept-wing jet fighter, nose +x. Its tool is the round intake cone,
     so the game's spin doesn't show. No skeleton."""
     m = Model("Jet")
+    for side in (-1, 1):
+        m.box(0.303, 0.032, 0.055, TEAM, -0.134, -0.01, side*0.322, ry=side*0.6, vary=0)
+        m.box(0.303, 0.033, 0.016, CLOTH, -0.1175, -0.01, side*0.2984, ry=side*0.6)
     m.smooth = True
     sphere(m, 0.07, "#9aa1aa", 0.0, 0.0, 0, sx=5.0, sy=0.9, sz=1.0)
     m.smooth = False
@@ -1706,6 +1898,12 @@ def tower_block():
     door(m, 0, 0.555, w=0.36, h=0.36, y=0.06)
     m.box(0.5, 0.15, 0.03, TEAM, 0, 0.55, 0.57, vary=0)
     m.pole_flag(0.8, 0.75, 0.9)
+    # Stepped glass crown and vertical fins break up the old slab.
+    for x in (-0.42, 0.42):
+        m.box(0.095, 3.59, 0.13, "#e5ddc8", x, 1.86, 0.577)
+    for i in range(3):
+        m.box(0.72 - i*0.16, 0.135, 0.46 - i*0.11, "#416675" if i != 1 else TEAM,
+              -0.18, 3.615 + i*0.132, -0.277, vary=0)
     return m
 
 def uranium_mine():
@@ -1726,6 +1924,7 @@ def uranium_mine():
     for k in range(3):
         m.box(0.03, 0.03, 0.9, "#3e4146", -0.75 + k * 0.25, 0.08, 0.5, vary=0)  # fence posts / rails
     m.pole_flag(-0.8, 0.7, 1.1)
+    cornice(m, -0.3, 0.491, 0, 0.65, "#707a41", 1, 0.35)
     return m
 
 def reactor():
@@ -1742,6 +1941,8 @@ def reactor():
         m.box(0.03, 0.6, 0.03, "#3e4146", -1.25, 0.36, -0.7 + k * 0.6, vary=0)
         m.box(0.2, 0.02, 0.02, "#3e4146", -1.25, 0.64, -0.7 + k * 0.6, vary=0)
     m.pole_flag(1.3, 1.25, 1.1)
+    for y in (0.26, 0.783):
+        m.cyl(0.562, 0.562, 0.068, "#48898a", -0.5, y, 0.2, seg=20, caps=False)
     return m
 
 def car_plant():
@@ -1761,6 +1962,7 @@ def car_plant():
             for z in (-0.075, 0.075):
                 m.cyl(0.035, 0.035, 0.02, "#1e1e22", x + dx, 0.08, 0.65 + z, seg=8, rx=math.pi / 2, vary=0)
     m.pole_flag(0.8, -0.7, 1.0)
+    cornice(m, 0, 0.747, 0.25, 1.26, "#387679", 1, 0.53)
     return m
 
 
@@ -1785,7 +1987,11 @@ def missile_silo():
 def uranium_ore():
     """Uranium ore: one dark boulder with sickly green-yellow flecks."""
     m = Model("UraniumOre")
-    m.boulder(0.44, "#4a4a38", 0, 0, 0, flat=0.66, flecks=(URANIUM_GREEN, 0.08))
+    m.boulder(0.41, "#45493e", 0, 0, 0, flat=0.55, sx=1.08, sz=0.91, flecks=("#b9ce46", 0.1))
+    for i, (x, z) in enumerate([(-0.159, 0.066), (0.023, -0.078), (0.173, 0.064)]):
+        h = 0.34 * (1 if i == 1 else 0.69)
+        m.cyl(0.108, 0.067, h, "#b9ce46", x, 0.127 + h/2, z, seg=5, rz=-x*1.3, vary=0.14)
+        m.cyl(0.069, 0.009, 0.068, "#b9ce46", x*(1+h*0.65), 0.15+h, z, seg=5, vary=0.08)
     return m
 
 
@@ -1862,6 +2068,10 @@ def kiln():
     m = Model("Kiln")
     foundation(m, 3)
     for x, z, s in ((-0.75, -0.6, 1.0), (0.1, -0.75, 0.85), (0.85, -0.45, 0.9)):
+        # Ring courses and firebrick lip on each bottle kiln.
+        for y, r in [(0.33, 0.414), (1.486, 0.155)]:
+            m.cyl(r*s, r*s, 0.071*s, "#663d32", x, y*s, z, seg=12, caps=False)
+        m.cyl(0.097*s, 0.097*s, 0.012, "#422b29", x, 1.547*s, z, seg=10)
         # a bottle kiln: a wide body narrowing to a chimney
         m.cyl(0.42 * s, 0.38 * s, 0.6 * s, BRICK, x, 0.36 * s, z, seg=16, vary=0.04)
         m.cyl(0.36 * s, 0.14 * s, 0.55 * s, BRICK2, x, 0.93 * s, z, seg=16, vary=0.04)
@@ -1969,6 +2179,10 @@ def horse(m, coat, dark, hair, sock=None, blaze=None, grazing=False):
     follow the hips, the four leg bones, the neck and the tail."""
     m.smooth = True
     m.part("hips")
+    # Dappled hindquarters, kept on the hip bone when ridden.
+    for side in (-1, 1):
+        for x, y, z in [(-0.25, 0.664, 0.148), (-0.19, 0.627, 0.164), (-0.29, 0.589, 0.151)]:
+            m.ball(0.024, tuple(v * 0.77 for v in lin(coat)), x, y, z * side, sz=0.52, sy=0.79)
     sphere(m, 0.2, coat, -0.01, 0.57, 0, sx=1.75, sy=0.93, sz=0.82, seg=12, rings=8)   # barrel
     sphere(m, 0.165, coat, 0.21, 0.585, 0, sx=1.0, sy=1.08, sz=0.95)          # chest
     sphere(m, 0.175, coat, -0.23, 0.6, 0, sx=1.0, sy=1.03, sz=0.97)           # rump
@@ -2013,6 +2227,14 @@ def horse(m, coat, dark, hair, sock=None, blaze=None, grazing=False):
 def rider(m, coat, sleeves, hands, legs, boots, breast=None, head=True):
     """The person in the saddle: legs down the horse's sides, torso, arms, head."""
     Y = RIDER_Y
+    m.part("hips", smooth=False)
+    # Embroidered caparisons with different drops for each mounted class.
+    drop, cloth, edge = {"Horseman": (0.16, TEAM, GOLD), "Knight": (0.244, TEAM_DARK, CLOTH),
+                         "Dragoon": (0.124, TEAM, "#d39450")}[m.name]
+    for side in (-1, 1):
+        m.box(0.34, drop, 0.034, cloth, -0.122, 0.711-drop/2, side*0.153, vary=0)
+        m.box(0.348, 0.026, 0.039, edge, -0.122, 0.715-drop, side*0.153)
+        m.box(0.062, 0.062, 0.015, edge, -0.216, 0.662, side*0.176, rz=math.pi/4)
     m.part("hips", smooth=True)
     for z in (-0.16, 0.16):
         sausage(m, 0.038, 0.15, legs, 0.04, 0.6 + Y, z, rx=(0.3 if z > 0 else -0.3))
@@ -2125,6 +2347,10 @@ def deer(m, stag=True, coat="#b0703c"):
     tail; a stag carries antlers."""
     PALE, BONE, NOSE = "#ead9bb", "#efe4c8", "#2a1e14"
     m.smooth = True
+    if not stag:
+        for side in (-1, 1):
+            for x, y, z in [(-0.11, 0.46, 0.067), (-0.068, 0.475, 0.069), (-0.02, 0.457, 0.083), (-0.07, 0.433, 0.083)]:
+                m.ball(0.016, PALE, x, y, side * z, sz=0.65)
     sphere(m, 0.12, coat, 0, 0.42, 0, sx=1.75, sy=0.88, sz=0.75)               # body
     sphere(m, 0.1, coat, 0.13, 0.44, 0, sx=1.0, sy=1.05, sz=0.85)              # chest
     sphere(m, 0.09, PALE, 0.0, 0.375, 0, sx=1.5, sy=0.6, sz=0.7)               # pale belly
@@ -2603,6 +2829,7 @@ def cannery():
                 m.cyl(0.052, 0.052, 0.04, TEAM if (row + j) % 2 else "#c8453a", px + (j + row * 0.5 - 1) * 0.11, 0.135 + row * 0.092, 0.7, seg=8, vary=0)
     crate(m, 0.0, 0.74, s=0.16)
     m.pole_flag(-0.8, -0.7, 1.0)
+    cornice(m, 0, 0.662, 0.4, 1.24, "#a9533c", 1, 0.43)
     return m
 
 def press():
@@ -2646,6 +2873,7 @@ def press():
         m.box(0.2, 0.07, 0.15, "#ece6d6", -0.62, 0.125 + k * 0.072, 0.66, ry=k * 0.15, vary=0.02)
         m.box(0.02, 0.075, 0.155, "#8a6a42", -0.62, 0.125 + k * 0.072, 0.66, ry=k * 0.15, vary=0)
     m.pole_flag(-0.82, -0.75, 1.0)
+    cornice(m, 0, 0.951, 0.35, 1.1, "#7b4335", 1, 0.65)
     return m
 
 def power_plant():
@@ -2678,6 +2906,7 @@ def power_plant():
         m.box(0.26, 0.025, 0.025, "#3e4146", -1.25, 0.66, -0.2 + k * 0.45, vary=0)
     m.box(0.012, 0.012, 0.95, "#1a1c18", -1.25, 0.8, 0.25, vary=0)
     m.pole_flag(-1.3, 1.25, 1.1)
+    cornice(m, -0.5, 0.84, 1.0, 1.34, "#485665", 1, 0.69)
     return m
 
 def radio_factory():
@@ -2716,6 +2945,7 @@ def radio_factory():
     for k in range(3):
         crate(m, -0.62 + k * 0.18, 0.72, s=0.14)
     m.pole_flag(-0.82, -0.72, 1.0)
+    cornice(m, -0.18, 0.703, 0.425, 0.82, "#376b61", 1, 0.25)
     return m
 
 def tv_plant():
@@ -2744,6 +2974,7 @@ def tv_plant():
     for k in range(3):
         crate(m, -0.55 + k * 0.2, 0.68, s=0.15)
     m.pole_flag(-0.82, -0.72, 1.0)
+    cornice(m, 0, 0.756, 0.375, 1.19, "#395269", 3, 0.5)
     return m
 
 

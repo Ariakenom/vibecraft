@@ -852,7 +852,7 @@ function hullGeos(x0, x1, W, H, o = {}) {
     st.push({ t, hw, yd, yk, xd, sec: [[xd, yd, hw], [x, yb, hw * bilge], [x, yk, 0], [x, yb, -hw * bilge], [xd, yd, -hw]] });
   }
   const mk = () => ({ pos: [] });
-  const skin = mk(), deck = mk(), band = mk();
+  const skin = mk(), deck = mk(), band = mk(), rail = mk();
   // A triangle, turned so it faces the way `hint` points.
   const tri = (g, a, b, c, hx, hy, hz) => {
     const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
@@ -873,6 +873,9 @@ function hullGeos(x0, x1, W, H, o = {}) {
       quad(skin, A.sec[s > 0 ? 0 : 4], dk(A, s), dk(B, s), B.sec[s > 0 ? 0 : 4], 0, 1, -s);   // the bulwark's inside
       // the strake: a band just proud of the top of the side
       const top = S => [S.xd, S.yd + 0.002, s * (S.hw + 0.006)];
+      // An inset cap follows the rising gunwale right around the bow.
+      const lip = (S, f) => [S.xd, S.yd + 0.006, s * S.hw * f];
+      quad(rail, lip(A, 1), lip(A, 0.86), lip(B, 0.86), lip(B, 1), 0, 1, 0);
       const low = S => { const p = S.sec[s > 0 ? 0 : 4], q = S.sec[s > 0 ? 1 : 3], k = Math.min(1, strake / Math.max(0.01, p[1] - q[1])); return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k, s * (Math.abs(p[2] + (q[2] - p[2]) * k) + 0.006)]; };
       quad(band, top(A), low(A), low(B), top(B), 0, 0.2, s);
     }
@@ -885,7 +888,7 @@ function hullGeos(x0, x1, W, H, o = {}) {
   // How high the deck is, and how wide, at x: for putting things on it.
   const at = x => { const t = Math.max(0, Math.min(1, (x - x0) / L)), i = Math.min(n - 1, Math.floor(t * n)), k = t * n - i, A = st[i], B = st[i + 1];
     return { y: A.yd + (B.yd - A.yd) * k - DROP, hw: A.hw + (B.hw - A.hw) * k }; };
-  return { skin: geo(skin), deck: geo(deck), band: geo(band), at };
+  return { skin: geo(skin), deck: geo(deck), band: geo(band), rail: geo(rail), at };
 }
 // A sail with wind in it: a thin sheet across the ship, bellied forward.
 function sailGeo(w, h, belly = 0.06) {
@@ -907,11 +910,23 @@ function sailGeo(w, h, belly = 0.06) {
 function boatModel(kind, owner) {
   const team = PCOL[owner], dark = PDARK[owner];
   const m = new Model(), t = new Model();
-  const GREY = "#98a1a8", DARKGREY = "#5a6268", SAIL = "#efe6d1", BLACK = "#22262a", GOLD = "#d9b24a";
+  const GREY = "#91a5a9", DARKGREY = "#405464", SAIL = "#fff1cd", BLACK = "#222f3b", GOLD = "#e3b15b";
   let H = null;
   const hull = (x0, x1, w, h, col, deck, band, o) => {
     H = hullGeos(x0, x1, w, h, o);
     m.add(H.skin, col).add(H.deck, deck).add(H.band, band);
+    const timber = [K.FishingBoat, K.Whaler, K.Galley, K.Cog, K.Galleon, K.Transport].includes(kind);
+    m.add(H.rail, timber ? GOLD : "#c2d1ce");
+    // Tied fenders for wooden boats, inset windows on the larger ships.
+    for (const side of [-1, 1]) {
+      const n = timber ? 3 : 6;
+      for (let i = 0; i < n; i++) {
+        const x = x0 + (x1 - x0) * (0.18 + i * 0.48 / (n - 1));
+        const edge = H.at(x), r = timber ? Math.min(0.032, w * 0.082) : 0.017;
+        m.add(new THREE.OctahedronGeometry(r).scale(1, timber ? 1.6 : 1, 0.72),
+          timber ? (i === 1 ? SAIL : "#be633d") : BLACK, x, edge.y - 0.021, side * edge.hw);
+      }
+    }
     return H;
   };
   // Things stand on the deck: y above it at x.
@@ -920,6 +935,11 @@ function boatModel(kind, owner) {
   const square = (x, y, w, h, col, belly) => {   // a square sail on its yard, y above the deck
     on(sailGeo(w, h, belly), col, x + 0.02, y);
     on(box(0.028, 0.028, w + 0.08), DARKWOOD, x, y + h / 2);
+    // Hem and corner bindings on both sides of the sail.
+    for (const side of [-1, 1]) {
+      on(box(0.024, h, 0.018), dark, x + 0.02, y, side * w * 0.499);
+      on(ball(0.023, 0), GOLD, x, y + h / 2, side * (w / 2 + 0.038));
+    }
   };
   const gun = (x, z, len, col = BLACK) => on(cyl(0.014, 0.018, len, 6).rotateZ(Math.PI / 2), col, x, 0.04, z);
   let top = 0.9, mx = 0, mz = 0;
@@ -1054,7 +1074,11 @@ function boatModel(kind, owner) {
     case K.Submarine: {
       // A diesel boat on the surface: a low round hull, a flat deck along
       // its top, a conning tower with a rail, periscopes, a gun before it.
-      const HULL = "#4a545c";
+      const HULL = "#38515d";
+      for (const side of [-1, 1]) {
+        m.add(box(0.58, 0.015, 0.021), team, -0.035, 0.025, side * 0.051);
+        m.add(box(0.112, 0.018, 0.022), SAIL, 0.322, 0.025, side * 0.051);
+      }
       const back = new THREE.CapsuleGeometry(0.105, 0.86, 4, 10); back.rotateZ(Math.PI / 2); back.scale(1, 0.62, 1);
       m.add(back, HULL, 0.0, -0.035, 0);
       m.add(box(0.86, 0.03, 0.1), "#69747c", 0.02, 0.035, 0);                                   // the deck casing
@@ -1073,7 +1097,10 @@ function boatModel(kind, owner) {
       // Much bigger, black and smooth: a whale's back, a tall fin with
       // planes on it, a rudder standing out of the water astern, and two
       // rows of missile hatches ringed in white.
-      const HULL = "#1f2327";
+      const HULL = "#192b38";
+      for (const x of [-0.469, 0.441]) {
+        m.add(cyl(0.164, 0.164, 0.04, x < 0 ? team : "#879b9d", 12).rotateZ(Math.PI / 2).scale(1, 0.6, 1), x, -0.045, 0);
+      }
       const back = new THREE.CapsuleGeometry(0.16, 1.1, 5, 12); back.rotateZ(Math.PI / 2); back.scale(1, 0.6, 1);
       m.add(back, HULL, -0.02, -0.045, 0);
       { const tail = cone(0.1, 0.3, 10); tail.rotateZ(Math.PI / 2); tail.scale(1, 0.6, 1); m.add(tail, HULL, -0.82, -0.04, 0); }
@@ -1137,10 +1164,15 @@ function boatModel(kind, owner) {
       break;
     }
   }
+  // The animated pennant needs a visible staff even on low-profile boats.
+  const flagY = H && kind !== K.Carrier ? H.at(mx).y + top : top;
+  const staff = kind === K.Ironclad ? 0.74 : kind === K.FishingBoat ? 0.27 : 0.23;
+  m.add(cyl(0.006, 0.009, staff, 5), DARKWOOD, mx, flagY + 0.036 - staff / 2, mz);
+  m.add(ball(0.014, 0), GOLD, mx, flagY + 0.04, mz);
   t.flag(0.14, 0.07, team, 0.07, 0, 0);
   // (A carrier is drawn larger, to look big beside the aircraft it carries.)
   const scale = kind === K.Carrier ? 1.7 : 1;
-  return { body: m.build(), tool: t.build(), pivot: [mx, H && kind !== K.Carrier ? H.at(mx).y + top : top, mz], height: top, scale };
+  return { body: m.build(), tool: t.build(), pivot: [mx, flagY, mz], height: top, scale };
 }
 
 // Buildings are centred on their footprint; y = 0 is the ground.
