@@ -64,6 +64,7 @@ const Sfx = (() => {
   }
   function noise(bus, filter, f0, f1, q, vol, pan, t, attack, decay) {
     const s = ac.createBufferSource(); s.buffer = noiseBuf;
+    s.loop = attack + decay > 0.41;
     s.playbackRate.value = 0.8 + Math.random() * 0.4;
     const f = ac.createBiquadFilter(); f.type = filter; f.Q.value = q;
     f.frequency.setValueAtTime(f0, t);
@@ -76,7 +77,7 @@ const Sfx = (() => {
   // Rate limiting: a big battle can produce dozens of hits per tick. Playing
   // them all is mud, so each sound has a minimum gap and there's a voice cap.
   function allow(name, gapMs) {
-    if (!ac || muted || voices > 40) return false;
+    if (!ac || muted || volume === 0 || voices > 40) return false;
     const now = performance.now();
     if (lastPlayed[name] && now - lastPlayed[name] < gapMs) return false;
     lastPlayed[name] = now;
@@ -85,6 +86,25 @@ const Sfx = (() => {
 
   // The sounds --------------------------------------------------------------
   const S = {
+    step(v, p) { const t = ac.currentTime;
+      noise(sfxBus, "bandpass", jit(790, 0.26), 240, 0.85, v * 0.13, p, t, 0.005, 0.076);
+      tone(sfxBus, "sine", jit(115), 53, v * 0.042, p, t, 0.004, 0.051); },
+    hoof(v, p) { const t = ac.currentTime, f = jit(298, 0.14);
+      for (const delay of [0, 0.066]) {
+        tone(sfxBus, "triangle", f, 83, v * (delay ? 0.065 : 0.104), p, t + delay, 0.002, 0.081);
+        noise(sfxBus, "bandpass", f * 4, 570, 1.4, v * 0.18, p, t + delay, 0.002, 0.044);
+      } },
+    mill(v, p) { const t = ac.currentTime;
+      noise(sfxBus, "lowpass", 450, 190, 1.3, v * 0.26, p, t, 0.085, 0.36);
+      tone(sfxBus, "triangle", jit(183), 126, v * 0.033, p, t, 0.054, 0.18);
+      tone(sfxBus, "sine", 112, 62, v * 0.063, p, t + 0.14, 0.012, 0.09); },
+    surf(v, p) { const t = ac.currentTime;
+      noise(sfxBus, "bandpass", 440, 265, 0.82, v * 0.18, p, t, 0.18, 0.58);
+      noise(sfxBus, "highpass", 1750, 3900, 0.4, v * 0.028, p, t + 0.15, 0.08, 0.51); },
+    birds(v, p) { const t = ac.currentTime, f = jit(1740, 0.17);
+      tone(sfxBus, "sine", f * 0.83, f * 1.39, v * 0.035, p, t, 0.032, 0.104);
+      tone(sfxBus, "sine", f * 1.17, f, v * 0.029, p, t + 0.133, 0.025, 0.123);
+      tone(sfxBus, "sine", f, f * 1.38, v * 0.023, p, t + 0.38, 0.027, 0.09); },
     chop(v, p) { const t = ac.currentTime;
       tone(sfxBus, "sine", jit(190), 90, v * 0.5, p, t, 0.002, 0.07);
       noise(sfxBus, "bandpass", jit(1500), 700, 2, v * 0.6, p, t, 0.001, 0.06); },
@@ -170,7 +190,14 @@ const Sfx = (() => {
     error() { const t = ac.currentTime; tone(uiBus, "square", 110, 100, 0.08, 0, t, 0.005, 0.16); },
     starving() { const t = ac.currentTime; tone(uiBus, "triangle", 330, 330, 0.15, 0, t, 0.01, 0.3); tone(uiBus, "triangle", 262, 262, 0.15, 0, t + 0.25, 0.01, 0.5); },
     trained() { const t = ac.currentTime; tone(uiBus, "triangle", 784, 784, 0.15, 0, t, 0.002, 0.15); tone(uiBus, "triangle", 1047, 1047, 0.13, 0, t + 0.09, 0.002, 0.25); },
-    built() { const t = ac.currentTime; [523, 659, 784].forEach((f, k) => tone(uiBus, "triangle", f, f, 0.15, 0, t + k * 0.1, 0.003, 0.35)); },
+    built() { const t = ac.currentTime;
+      // A low timber knock followed by tuned bronze partials.
+      tone(uiBus, "sine", 168, 71, 0.28, 0, t, 0.003, 0.14);
+      [392, 587.33, 783.99].forEach((f, i) => {
+        const at = t + 0.055 + i * 0.106;
+        tone(uiBus, "sine", f, f, 0.155, 0, at, 0.004, 0.78);
+        tone(uiBus, "sine", f * 2.013, f * 2.006, 0.055, 0, at, 0.002, 0.32);
+      }); },
     horn() { const t = ac.currentTime;
       for (const [f, d, dl] of [[196, 0.35, 0], [196, 0.7, 0.42]]) {
         const o = ac.createOscillator(); o.type = "sawtooth"; o.frequency.value = f;
@@ -197,9 +224,26 @@ const Sfx = (() => {
   }
   function ui(name, ...args) { if (allow("ui:" + name, 60)) { S[name](...args); played[name] = (played[name] || 0) + 1; } }
 
+  // Probe a handful of nearby cells occasionally, never per entity.
+  // The normal hearing check excludes unexplored and remembered terrain.
+  let nextLandscape = 0;
+  function landscape(now) {
+    if (!ac || !level() || now < nextLandscape || cam.dist > 37) return;
+    nextLandscape = now + 4200 + Math.random() * 4100;
+    const terrain = u8(W.terrain_ptr(), MW * MH);
+    for (let i = 0; i < 9; i++) {
+      const a = i * Math.PI / 4, r = i === 8 ? 0 : 4;
+      const x = cam.x + r * Math.cos(a), y = cam.y + r * Math.sin(a);
+      if (hearing(x, y) < 0.22) continue;
+      const tile = terrain[Math.floor(y) * MW + Math.floor(x)];
+      if (tile === 1 || tile === 5 || tile === 6) { at("surf", x, y, 4000); return; }
+    }
+    at("birds", cam.x + jit(2, 1.6), cam.y, 9000);
+  }
+
   // How many times each sound has played: handy when debugging in the console.
   const played = {};
-  return { init, setMuted, setVolume, get muted() { return muted; }, get volume() { return volume; }, at, ui, played };
+  return { init, setMuted, setVolume, get muted() { return muted; }, get volume() { return volume; }, at, ui, landscape, played };
 })();
 
 // How loud a world-position sound is for the current camera (0..1):

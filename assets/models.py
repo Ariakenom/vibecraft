@@ -490,6 +490,15 @@ def barracks():
         m.cyl(0.19, 0.19, 0.015, IRON, x, 0.62, 0.77, seg=12, rx=math.pi / 2, vary=0)
         m.ball(0.04, GOLD, x, 0.62, 0.8, sub=1, vary=0)
     m.pole_flag(1.25, 1.05, 1.4)
+    # A second gatehouse and a covered entrance give the hall a twin-tower skyline.
+    m.box(0.71,1.93,0.71,STONE,0.935,1.046,0.536,bevel=0.042)
+    m.box(0.8,0.21,0.8,TEAM,0.935,1.848,0.536,vary=0)
+    m.box(0.92,0.68,0.92,"#82403a",0.935,2.30,0.536,taper=0.13)
+    m.ball(0.073,GOLD,0.935,2.655,0.536)
+    window(m,0.935,1.42,0.895,w=0.17,h=0.31)
+    m.roof(0.49,0.65,0.355,TILE,0,0.72,0.951,ry=math.pi/2,over=0.046)
+    for x in [-0.29,0.29]:
+        m.box(0.073,0.67,0.073,DARKWOOD,x,0.407,1.176)
     return m
 
 
@@ -525,49 +534,61 @@ def stable():
         x = (i - 2) * 0.48
         m.box(0.39, 0.15, 0.055, TEAM if i % 2 == 0 else CLOTH, x, 0.69, 0.54, vary=0)
         m.box(0.39, 0.028, 0.06, GOLD, x, 0.614, 0.54)
+    # A hayloft and broad side silo distinguish it from the long halls.
+    m.cyl(0.405,0.405,1.61,"#a33d2c",0.88,0.89,-0.79,seg=12)
+    for y in [0.42,1.02,1.59]:
+        m.cyl(0.422,0.422,0.07,CLOTH,0.88,y,-0.79,seg=12)
+    m.cyl(0.473,0,0.44,"#384e55",0.88,1.926,-0.79,seg=12)
+    m.box(0.768,0.53,0.8,"#af5334",-0.36,1.245,0.133)
+    m.roof(0.85,0.85,0.404,THATCH,-0.36,1.51,0.133,ry=math.pi/2,over=0.063)
+    m.box(0.49,0.291,0.04,DARKWOOD,-0.36,1.331,0.54)
     return m
 
 def tower():
+    """Square stone keep with an overhanging timber gallery and two tier roof."""
     m = Model("Tower")
-    m.box(1.7, 0.5, 1.7, "#6f6553", 0, -0.2, 0, vary=0.02)
-    m.cyl(0.78, 0.74, 0.2, STONE2, 0, 0.1, 0, seg=12)
-    m.cyl(0.66, 0.54, 2.1, STONE, 0, 1.15, 0, seg=12, vary=0.03)
-    for i, yy in enumerate((0.5, 1.0, 1.5)):
-        r = 0.66 - (yy - 0.1) / 2.1 * 0.12
-        m.cyl(r + 0.02, r + 0.02, 0.06, STONE3, 0, yy, 0, seg=12, vary=0.03)
-    m.cyl(0.66, 0.66, 0.14, STONE2, 0, 2.25, 0, seg=12)
-    for i in range(10):
-        a = i / 10 * math.tau
-        m.box(0.16, 0.2, 0.14, STONE2, math.cos(a) * 0.6, 2.42, math.sin(a) * 0.6, ry=-a, vary=0.06)
-    for sx in (-1, 1):
-        m.box(0.035, 0.42, 0.035, DARKWOOD, sx * 0.35, 2.55, 0.35, vary=0)
-        m.box(0.035, 0.42, 0.035, DARKWOOD, sx * 0.35, 2.55, -0.35, vary=0)
-    # Stepped tiled canopy, brass finial and flared stone corbels.
-    for i in range(3):
-        m.cyl(0.74 - 0.22 * i, 0.47 - 0.22 * i, 0.238, TEAM if i == 1 else TEAM_DARK,
-              0, 2.82 + i * 0.2, 0, seg=10, vary=0)
-    m.cyl(0.75, 0.75, 0.047, GOLD, 0, 2.70, 0, seg=10)
-    m.ball(0.072, GOLD, 0, 3.34, 0)
-    for i in range(8):
-        a = i * math.pi / 4
-        m.box(0.114, 0.34, 0.135, STONE3, math.sin(a)*0.566, 2.03, math.cos(a)*0.566, ry=a)
-    for yy, ry in ((0.9, 0.0), (1.55, 1.2)):
-        a = ry
-        r = 0.66 - (yy - 0.1) / 2.1 * 0.12
-        m.box(0.07, 0.24, 0.05, "#221b14", math.sin(a) * r, yy, math.cos(a) * r, ry=a, vary=0)
-    door(m, 0, 0.66, w=0.24, h=0.4, y=0.2)
-    m.pole_flag(0, 0, 0.5, w=0.3, fh=0.18, y0=3.3)
+    foundation(m, 2)
+    m.box(1.34, 1.94, 1.34, "#b8ab90", 0, 1.02, 0, taper=0.69, vary=0.08)
+    for side in (-1, 1):
+        for end in (-1, 1):
+            m.box(0.25, 1.63, 0.25, "#887d6d", side*0.545, 0.87, end*0.545, taper=0.62)
+            m.box(0.12, 0.8, 0.12, DARKWOOD, side*0.665, 2.273, end*0.665)
+        for y in (0.76, 1.35):
+            edge = 0.686 - 0.107*y
+            m.box(0.115, 0.29, 0.085, "#32363b", 0, y, side*edge)
+            m.box(0.085, 0.29, 0.115, "#32363b", side*edge, y, 0)
+    door(m, 0, 0.661, w=0.34, h=0.54, y=FLOOR)
+    m.box(1.54, 0.19, 1.54, DARKWOOD, 0, 1.941, 0)
+    m.box(1.58, 0.26, 1.58, TEAM, 0, 2.131, 0, vary=0)
+    m.box(1.62, 0.059, 1.62, GOLD, 0, 2.28, 0)
+    for y, width, col in [(2.78,1.88,"#344452"),(3.13,1.21,TEAM_DARK)]:
+        m.box(width, 0.47, width, col, 0, y, 0, taper=0.38, vary=0)
+        m.box(width, 0.048, width, "#c98a42", 0, y-0.234, 0)
+    m.pole_flag(0,0,0.78,w=0.56,fh=0.335,y0=3.35)
     return m
 
 
 def farm():
     m = Model("Farm")
     m.box(2.9, 0.08, 2.9, "#6e5232", 0, 0.03, 0, vary=0.02)
+    # Mill hub and sails are separate moving parts in render3d.js.
+    x0,z0 = -0.46,-0.56
+    m.cyl(0.59,0.366,1.46, "#f5dfb0", x0,0.79,z0,seg=12)
+    m.cyl(0.61,0.565,0.24,STONE2,x0,0.17,z0,seg=12)
+    for y,r,col in [(1.086,0.465,DARKWOOD),(1.463,0.438,TEAM)]:
+        m.cyl(r,r,0.111,col,x0,y,z0,seg=12,vary=0)
+    m.cyl(0.617,0.074,0.615,"#ad452b",x0,1.806,z0,seg=12)
+    m.ball(0.087,GOLD,x0,2.127,z0)
+    door(m,x0,-0.023,0.29,0.55,FLOOR)
+    for side in (-1,1):
+        m.box(0.074,0.246,0.17,"#254154",x0+side*0.469,0.861,z0)
+    m.cyl(0.079,0.079,0.69,DARKWOOD,x0,1.415,-0.166,seg=8,rx=math.pi/2)
     for i in range(7):
         z = -1.2 + i * 0.4
         m.box(2.6, 0.06, 0.2, "#5b4329", 0, 0.08, z, vary=0.04)
         for j in range(12):
             x = -1.15 + j * 0.21 + (random.random() - 0.5) * 0.05
+            if x < 0.27 and z < 0.25: continue
             hh = 0.16 + random.random() * 0.08
             m.cyl(0.075, 0.034, hh, "#879149", x, 0.11 + hh / 2, z, seg=3, caps=False)
             m.cyl(0.063, 0, 0.139, "#f5c858" if i % 3 else "#d7ac43", x, 0.172 + hh, z, seg=4)
@@ -843,6 +864,21 @@ def tabs_person(m, tunic, belt=None, legs_col="#4a3a2a", skin=SKIN, sleeves=None
             m.part(side)
             m.cyl(0.041, 0.044, 0.031, TEAM, 0, 0.362, z, seg=7, vary=0)
             m.cyl(0.043, 0.043, 0.012, trim, 0, 0.34, z, seg=7)
+    if m.name in ("Archer", "Swordsman", "Spearman", "Musketeer"):
+        # Flaring cloak, longer on the archer. Anchored to the torso.
+        m.part("body", smooth=False)
+        long = m.name == "Archer"
+        m.box(0.065,0.327 if long else 0.275,0.314, "#354f34" if long else TEAM_DARK,
+              -0.161,0.29,0,rz=-0.47,taper=0.65,vary=0)
+    if m.name in ("Spearman","Swordsman"):
+        for arm,side in (("armL",-1),("armR",1)):
+            m.part(arm, smooth=False)
+            m.cyl(0.087,0.061,0.08,TEAM,0,0.436,side*0.151,seg=7,vary=0)
+            m.cyl(0.089,0.089,0.018,GOLD,0,0.398,side*0.151,seg=7)
+    if m.name in ("Rifleman","Infantry","MachineGunner"):
+        m.part("body", smooth=False)
+        m.box(0.139,0.226,0.207,"#63503e",-0.152,0.35,0,bevel=0.022)
+        m.cyl(0.061,0.061,0.258,TEAM_DARK,-0.152,0.486,0,rx=math.pi/2,seg=8,vary=0)
     m.smooth = True
     for side, z in (("legL", -0.055), ("legR", 0.055)):
         m.part(side)
@@ -914,6 +950,9 @@ def spearman():
     tabs_person(m, TEAM, belt="#5a4632", sleeves=TEAM_DARK)
     m.part("body"); sphere(m, 0.12, IRON, 0.02, 0.37, 0, sx=0.9, sy=0.7, sz=1.05)  # breastplate
     m.part("head"); dome(m, 0.112, IRON, 0.58)
+    for i in range(7):
+        a = (i - 3) * 0.375
+        m.box(0.061,0.114,0.056,TEAM,0.149*math.sin(a),0.589+0.149*math.cos(a),0,rz=-a,vary=0)
     for i in range(5):  # a tall crest across the helmet, like a fan
         a = (i - 2) * 0.42
         m.box(0.035, 0.11, 0.06, TEAM, -0.01, 0.685 + math.cos(a) * 0.05, math.sin(a) * 0.13, rx=a, vary=0)
@@ -930,7 +969,9 @@ def spearman():
 def archer():
     m = Model("Archer")
     tabs_person(m, "#617040", belt=TEAM, legs_col="#4a3a28")
-    m.part("head"); dome(m, 0.115, "#4f5a30", 0.575, sy=1.0)
+    m.part("head"); dome(m, 0.117, "#4f6639", 0.604, sy=1.1)
+    m.cyl(0.151,0.012,0.198,"#536e39",-0.057,0.748,0,seg=9,rz=0.48)
+    m.cyl(0.167,0.158,0.023,"#b48541",-0.025,0.665,0,seg=10)
     m.cyl(0.06, 0.0, 0.12, "#4f5a30", -0.08, 0.6, 0, seg=6, rz=1.2, vary=0)  # hood tip
     m.part("body"); m.cyl(0.11, 0.12, 0.04, TEAM, 0, 0.45, 0, seg=12, vary=0)  # scarf
     m.cyl(0.04, 0.035, 0.26, DARKWOOD, -0.12, 0.4, 0.04, seg=8, rz=0.3, vary=0)  # quiver
@@ -1053,6 +1094,14 @@ def cottage():
         m.box(0.04, 0.14, 0.08, DARKWOOD, x, 0.08, 0.55, vary=0)
     m.box(0.24, 0.2, 0.18, "#8a6438", -0.72, 0.1, -0.55, vary=0.05)  # woodpile
     m.pole_flag(0.8, -0.6, 1.0)
+    # A steep cross-gable over a projecting front room.
+    m.box(0.61,0.94,0.57,PLASTER,0.138,0.555,0.374)
+    m.prism(0.56,0.61,0.404,PLASTER,0.138,1.024,0.374,ry=math.pi/2)
+    m.roof(0.68,0.664,0.456,THATCH,0.138,1.018,0.366,ry=math.pi/2,over=0.057)
+    for side in [-1,1]:
+        m.box(0.063,0.937,0.066,DARKWOOD,0.138+side*0.279,0.555,0.642)
+    door(m,0.138,0.662,y=FLOOR)
+    window(m,0.138,0.829,0.665,w=0.225,h=0.226)
     return m
 
 def sheep(m, x, z, a=0.0, s=1.0):
@@ -1334,6 +1383,14 @@ def townhouse():
         m.box(0.1, 0.12, 0.07, "#6e8c3a", x, 0.49, 0.55, vary=0.2)  # window boxes
     m.pole_flag(0.78, 0.7, 1.0)
     cornice(m, 0, 1.012, 0.475, 1.22, "#754231", 1, 0.38)
+    # A round corner bay rising into a copper spire.
+    m.cyl(0.298,0.298,1.586,"#c27b52",0.52,0.864,0.431,seg=8)
+    for y in (0.58,1.08,1.584):
+        m.cyl(0.328,0.328,0.082,STONE3,0.52,y,0.431,seg=8)
+    m.cyl(0.39,0.042,0.79,"#367275",0.52,2.025,0.431,seg=8)
+    m.ball(0.071,GOLD,0.52,2.431,0.431)
+    for y in (0.334,0.829,1.337):
+        window(m,0.52,y,0.726,w=0.144,h=0.247)
     return m
 
 def saltpeter_works():
@@ -1456,6 +1513,14 @@ def tenement():
         m.box(0.028, 0.028, 0.64, "#37424a", 0.84, y + 0.18, 0)
         for z in (-0.29, 0.29):
             m.box(0.028, 0.19, 0.028, "#37424a", 0.84, y + 0.09, z)
+    # A rooftop water cistern on a trestle.
+    for x in (0.06,0.45):
+        for z in (-0.39,-0.04):
+            m.box(0.049,0.46,0.049,DARKWOOD,x,2.12,z)
+    m.cyl(0.387,0.387,0.612,WOOD,0.254,2.579,-0.21,seg=12)
+    for y in [2.361,2.829]:
+        m.cyl(0.399,0.399,0.064,IRON,0.254,y,-0.21,seg=12)
+    m.cyl(0.436,0.012,0.221,"#4c5764",0.254,2.993,-0.21,seg=12)
     return m
 
 def coal_mine():
@@ -1557,6 +1622,16 @@ def factory():
         m.cyl(0.09, 0.09, 0.5, STEEL, -1.2 + k * 0.0, 0.1 + k * 0.17, 1.15, seg=8, rz=math.pi / 2, vary=0.03)  # gun barrels waiting
     m.pole_flag(1.3, 1.25, 1.2)
     cornice(m, 0, 0.89, 0.8, 2.26, "#603730", 4, 0.31)
+    # Tall clerestory over the sawtooth sheds.
+    m.box(0.83,0.79,1.34,"#85402e",-0.591,1.331,-0.16)
+    m.box(0.872,0.387,1.385,"#70a4ad",-0.591,1.474,-0.16)
+    for z in (-0.77,-0.356,0.056,0.46):
+        m.box(0.901,0.5,0.069,"#344955",-0.591,1.48,z)
+    m.box(1.047,0.111,1.583,"#354751",-0.591,1.787,-0.16)
+    for x,h in [(-0.74,2.57),(-0.24,2.019)]:
+        m.cyl(0.189,0.122,h,"#9d4b37",x,0.08+h/2,-1.06,seg=10)
+        for f in (0.78,0.935):
+            m.cyl(0.148,0.148,0.148,CLOTH,x,0.08+f*h,-1.06,seg=10)
     return m
 
 def coal_seam():
@@ -1675,6 +1750,15 @@ def apartment():
         m.box(0.56, 0.075, 0.23, "#bd7853", -0.27, 2.67, z)
         for x in (-0.46, -0.28, -0.1):
             m.ball(0.114, "#629058", x, 2.735, z, sy=0.8)
+    # Setback penthouse with wraparound glazing and planted terraces.
+    m.box(0.82, 0.38, 0.88, "#497581", -0.22, 2.82, -0.08)
+    m.box(0.98, 0.09, 1.02, "#fff2cc", -0.22, 3.04, -0.08)
+    for x in (-0.6, -0.23, 0.15):
+        m.box(0.055, 0.4, 0.055, "#fff2cc", x, 2.83, 0.37)
+    for y in (0.92, 1.88, 2.68):
+        m.box(0.42, 0.12, 1.29, "#d0b694", 0.69, y, 0)
+        for z in (-0.46, 0, 0.46):
+            m.ball(0.17, "#779547", 0.78, y + 0.12, z, sub=1, sz=1.35)
     return m
 
 def oil_well():
@@ -1904,6 +1988,13 @@ def tower_block():
     for i in range(3):
         m.box(0.72 - i*0.16, 0.135, 0.46 - i*0.11, "#416675" if i != 1 else TEAM,
               -0.18, 3.615 + i*0.132, -0.277, vary=0)
+    # Set-back second wing and a tall recessed glass crown.
+    m.box(0.58,2.22,0.45,"#527d8a",-0.37,1.18,0.634)
+    for i in range(5):
+        m.box(0.64,0.055,0.49,STONE3,-0.37,0.63+0.418*i,0.634)
+    m.box(0.794,0.7,0.59,"#32576b",-0.16,4.145,-0.205,taper=0.715)
+    m.box(0.58,0.081,0.445,"#c39c60",-0.16,4.535,-0.205)
+    m.cyl(0.049,0.008,0.72,IRON,-0.16,4.915,-0.205,seg=6)
     return m
 
 def uranium_mine():
@@ -2033,6 +2124,14 @@ def lumber_mill():
             m.box(0.7, 0.05, 0.14, "#d2ab74", -0.75 + j * 0.85, 0.08 + k * 0.06, -1.0, vary=0.05)
     m.cyl(0.24, 0.24, 0.02, IRON, -0.2, 0.55, 0.57, seg=16, rx=math.pi / 2, vary=0)  # the big saw blade
     m.pole_flag(-1.3, 1.2, 1.2)
+    # Loading derrick over the log yard.
+    m.box(0.17, 1.98, 0.17, DARKWOOD, -1.12, 1.01, 0.82)
+    m.box(1.65, 0.14, 0.15, WOOD, -0.59, 1.82, 0.82)
+    m.box(0.12, 1.04, 0.12, WOOD, -0.75, 1.45, 0.82, rz=-0.79)
+    m.cyl(0.13, 0.13, 0.2, IRON, 0.08, 1.81, 0.82, seg=10, rx=math.pi / 2)
+    for x in (-0.14, 0.3):
+        m.box(0.031, 0.94, 0.031, "#443322", x, 1.23, 0.82, rz=(x - 0.08) * 2.2)
+    m.cyl(0.12, 0.12, 1.13, "#a76836", 0.08, 0.78, 0.82, seg=8, rz=math.pi / 2)
     return m
 
 @own_seed(115)
@@ -2545,6 +2644,14 @@ def archery_range():
     for i in range(4):
         m.box(0.02, 0.42, 0.02, "#6b4a2a", -1.1 + i * 0.13, 0.36, 1.13, rx=-0.15, vary=0)
     m.pole_flag(-1.28, -1.25, 1.5); m.pole_flag(1.28, -1.25, 1.5)
+    # Broad scalloped shade awning over the rear terrace.
+    for x in (-1.24,1.24):
+        m.box(0.08,1.395,0.08,DARKWOOD,x,0.789,-1.16)
+    for i in range(9):
+        x = (i-4)*0.298
+        color = TEAM if i%2 == 0 else CLOTH
+        m.box(0.301,0.044,0.677,color,x,1.486,-1.057,rx=0.179,vary=0)
+        m.box(0.281,0.179,0.041,color,x,1.361,-0.731,taper=1.062,vary=0)
     return m
 
 def sawmill():

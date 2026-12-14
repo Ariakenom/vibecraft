@@ -3119,6 +3119,52 @@ function updateCampfires(now) {
   for (const f of R3.flames) { const s = 0.85 + 0.2 * Math.sin(now * 0.017 + f.id) + 0.1 * Math.sin(now * 0.041); f.scale.set(1, s, 1); f.rotation.y = now * 0.002; }
 }
 
+// The fixed mill in assets/models.py ends at the axle. One shared mesh
+// rotates about that axle for both the scene and the build-menu portrait.
+function millRotor(material) {
+  if (!R3.rotorGeo) {
+    const m = new Model();
+    for (let i = 0; i < 4; i++) {
+      const a = i * Math.PI / 2, c = Math.cos(a), s = Math.sin(a);
+      const blade = (w, h, x, y, z, col) =>
+        m.add(box(w, h, 0.035).rotateZ(a), col, x*c - y*s, x*s + y*c, z);
+      blade(0.055, 0.96, 0, 0.48, 0, DARKWOOD);
+      blade(0.198, 0.638, 0.119, 0.617, -0.02, "#fff1bd");
+      blade(0.206, 0.091, 0.12, 0.849, 0, "#c45634");
+      for (const y of [0.304, 0.527, 0.936]) blade(0.24, 0.027, 0.103, y, 0.007, WOOD);
+    }
+    m.add(cyl(0.105, 0.115, 0.15, 10).rotateX(Math.PI / 2), "#b87731");
+    m.add(ball(0.069, 0), "#f6d780", 0, 0, 0.076);
+    R3.rotorGeo = m.build();
+  }
+  const rotor = new THREE.Mesh(R3.rotorGeo, material);
+  rotor.position.set(-0.46, 1.415, 0.2);
+  rotor.rotation.z = Math.PI / 4;
+  return rotor;
+}
+
+// All construction sites share a timber frame. Its top platform rises
+// with the work, while the building itself sits at its final ground level.
+function siteFrame(size) {
+  if (!R3.siteGeo) {
+    const m = new Model();
+    for (const side of [-1, 1]) {
+      for (const end of [-1, 1]) m.add(box(0.029, 1, 0.029), DARKWOOD, side*0.49, 0.5, end*0.49);
+      for (const h of [0.46, 0.87]) {
+        m.add(box(1.02, 0.049, 0.068), WOOD, 0, h, side*0.49);
+        m.add(box(0.068, 0.049, 1.02), WOOD, side*0.49, h, 0);
+      }
+      m.add(box(1.284, 0.031, 0.022).rotateZ(side*0.684), "#d8aa6d", 0, 0.464, side*0.504);
+      m.add(box(0.022, 0.031, 1.284).rotateX(side*0.684), "#d8aa6d", side*0.504, 0.464, 0);
+    }
+    R3.siteGeo = m.build();
+  }
+  const frame = new THREE.Mesh(R3.siteGeo, entMat);
+  frame.scale.set(size, 1, size);
+  frame.receiveShadow = true;
+  return frame;
+}
+
 function makeObj(i) {
   const kind = E(i, F.kind), owner = E(i, F.owner), id = E(i, F.id);
   const mdl = cachedModel(kind, owner);
@@ -3135,6 +3181,15 @@ function makeObj(i) {
     if (glbModels && kind !== K.Farm) { mdl.body.computeBoundingBox(); o.height = Math.min(o.height + 0.6, mdl.body.boundingBox.max.y); }
     root.position.set(o.x, o.baseY, o.y);
     // A dock turns its pier (+z) to the water beside it.
+    if (kind === K.Farm && glbModels?.Farm) {
+      o.rotor = millRotor(entMat);
+      o.rotor.castShadow = o.rotor.receiveShadow = true;
+      o.rotor.userData.obj = o;
+      body.add(o.rotor);
+      o.height = 2.39;
+    }
+    if (kind === K.Tower && glbModels?.Tower) o.height = 4;
+    if (kind === K.TowerBlock && glbModels?.TowerBlock) o.height = 5.2;
     if (kind === K.Dock) root.rotation.y = waterSide(o.x, o.y, s);
     if (kind === K.Capitol) { o.campfire = campfire(); root.add(o.campfire); }
     if (kind === K.RadarStation) {
@@ -3268,8 +3323,15 @@ function animateRig(o, kind, anim, t, dt, hit) {
   const f = o.rs.flinch;
   const T = t + o.rs.seed;
   const horse = isMounted(kind);
+  // Integrate travel instead of restarting a cycle whenever speed changes.
+  const stride = o.rs.stride ?? o.rs.seed;
+  const advance = walking && !paused ? Math.min(0.95, dt * Math.min(22, o.rs.speed * (horse ? 3.7 : 6.6))) : 0;
+  o.rs.stride = stride + advance;
+  if (advance && running && cam.dist < 34 && Math.floor(stride / Math.PI) !== Math.floor(o.rs.stride / Math.PI)) {
+    Sfx.at(horse ? "hoof" : "step", o.x, o.y, horse ? 167 : 147);
+  }
   if (horse) {
-    const ph = T * (walking ? 13 : 0);
+    const ph = o.rs.stride;
     if (walking) {
       R.legFL.z = Math.sin(ph) * 0.75; R.legFR.z = Math.sin(ph + 0.7) * 0.75;
       R.legBL.z = Math.sin(ph + Math.PI) * 0.75; R.legBR.z = Math.sin(ph + Math.PI + 0.7) * 0.75;
@@ -3296,7 +3358,7 @@ function animateRig(o, kind, anim, t, dt, hit) {
     R.armR.z = arm;
     o.toolMesh.rotation.z = -arm - R.body.z + 0.12 - jab * 0.15;  // the lance stays couched, pointing forward
   } else {
-    const ph = T * 10;
+    const ph = o.rs.stride;
     const s = Math.sin(ph);
     if (walking) {
       R.legL.z = s * 0.8; R.legR.z = -s * 0.8;
@@ -3304,6 +3366,8 @@ function animateRig(o, kind, anim, t, dt, hit) {
       B.hips.position.y = o.hipsY + Math.abs(Math.cos(ph)) * 0.035;
       R.hips.x = s * 0.13;                              // the waddle
       R.head.x = -s * 0.1;
+      R.body.y = -0.14 * s;
+      R.head.y = 0.09 * s;
     } else {
       B.body.scale.y = 1 + Math.sin(T * 2.2) * 0.025;            // breathing
       R.head.y = Math.sin(T * 0.7) * 0.35 * Math.max(0, Math.sin(T * 0.23));  // looks around now and then
@@ -3327,6 +3391,12 @@ function animateRig(o, kind, anim, t, dt, hit) {
     } else if (anim === 2 || (anim === 3 && kind === K.Worker)) {
       // A big overhead chop: wind up, strike, recover.
       const c = (T * 1.5) % 1;
+      if (anim === 2 && running && !paused && o.rs.workPhase < 0.68 && c >= 0.68) {
+        if (o.job === "axe") Sfx.at("chop", o.x, o.y, 210);
+        if (o.job === "pick") Sfx.at("mine", o.x, o.y, 228);
+        if (o.job === "shovel" || o.job === "fork" || o.residents === K.Farm) Sfx.at("till", o.x, o.y, 280);
+      }
+      o.rs.workPhase = c;
       const a = c < 0.55 ? 0.3 + (c / 0.55) * 2.4 : c < 0.68 ? 2.7 - ((c - 0.55) / 0.13) * 2.6 : 0.1 + ((c - 0.68) / 0.32) * 0.2;
       R.armR.z = a;
       R.body.z += c > 0.55 && c < 0.75 ? -0.3 : 0.08;
@@ -3418,6 +3488,7 @@ const _frustum = new THREE.Frustum(), _pm = new THREE.Matrix4(), _sph = new THRE
 function render3d(alpha, now, dt) {
   const t = now / 1000;
   timeUniform.value = t;
+  if (running && !paused && !document.hidden) Sfx.landscape(now);
   placeCamera();
   // What the camera sees, for skipping the walk cycles of units out of it.
   _frustum.setFromProjectionMatrix(_pm.multiplyMatrices(R3.camera.projectionMatrix, R3.camera.matrixWorldInverse));
@@ -3492,8 +3563,35 @@ function render3d(alpha, now, dt) {
         o.root.add(o.plan);
       }
       if (o.plan) o.plan.visible = planned;
-      // Finished: a ring of dust rolls out from its foot.
-      if (o.wasBuilding && !building && !planned) fxDustRing(o.x, o.y, stat(kind, 6) * 0.5, 14);
+      if (building && !planned && GFX.effects) {
+        if (!o.frame) {
+          o.frame = siteFrame(groundSize(kind));
+          o.frame.userData.obj = o;
+          o.root.add(o.frame);
+        }
+        o.frame.scale.y = 0.45 + Math.min(o.height, 3) * E(i, F.prog);
+      } else if (o.frame) {
+        o.root.remove(o.frame);
+        o.frame = null;
+      }
+      if (o.rotor) {
+        o.rotor.visible = !building || E(i, F.prog) > 0.76;
+        if (!building && !planned && !paused) {
+          const prev = o.rotor.rotation.z;
+          o.rotor.rotation.z -= Math.min(dt, 0.1) * (0.97 + 0.19 * Math.sin(t * 0.8 + id));
+          if (Math.floor(prev / Math.PI) !== Math.floor(o.rotor.rotation.z / Math.PI) && running)
+            Sfx.at("mill", o.x, o.y, 1600);
+        }
+      }
+      if (o.wasBuilding && !building && !planned) {
+        const radius = stat(kind, 6) * 0.5;
+        fxDustRing(o.x, o.y, radius, 14);
+        if (fxSeen(o.x, o.y)) for (let k = 0; k < 18; k++) {
+          const a = k * 2.4, dx = Math.cos(a), dz = Math.sin(a);
+          Fx.add(2, o.x + dx*radius, o.baseY + 0.25, o.y + dz*radius,
+            dx*0.19, fxRnd(1.4, 3.8), dz*0.19, fxRnd(460, 1030), 0.063, 0.008, FX_SPARK, 2.3, 0.5);
+        }
+      }
       o.wasBuilding = !!building;
       if (blobs && !planned && kind !== K.Farm) { const s = stat(kind, 6) * 1.25; addBlob(o.x, o.baseY, o.y, s, s, o.root.rotation.y); }
       o.body.scale.y = building ? Math.max(0.12, E(i, F.prog)) : 1;
@@ -3585,7 +3683,13 @@ function render3d(alpha, now, dt) {
       o.tool.rotation.z = -swing - o.toolTilt;
       if (isAir(kind)) { o.tool.rotation.z = 0; o.tool.rotation.x = t * 40; } // the propeller
     }
-    if (isAir(kind)) { o.body.position.y = 0; o.body.rotation.z = 0; o.body.rotation.x = Math.sin(t * 0.9 + id) * 0.08; }
+    if (isAir(kind)) {
+      const turn = Math.max(-0.72, Math.min(0.72, d * 1.85));
+      o.bank = (o.bank || 0) + (turn - (o.bank || 0)) * (1 - Math.exp(-5 * dt));
+      o.body.position.y = 0;
+      o.body.rotation.z = 0.035 * Math.sin(t * 1.3 + id);
+      o.body.rotation.x = o.bank + Math.sin(t * 0.9 + id) * 0.035;
+    }
     const mat = (flags & 8) ? hitMat : entMat;
     o.body.material = o.body.isSkinnedMesh ? ((flags & 8) ? hitMatSkin : entMatSkin) : mat;
     if (o.toolMesh) o.toolMesh.material = mat;
@@ -4182,6 +4286,13 @@ function fxTrail(o, kind, dist) {
   if (!fxSeen(o.x, o.y)) return;
   const back = o.face, bx = -Math.cos(-back), by = -Math.sin(-back); // behind it
   if (naval) {
+    // A narrow bow splash fans away from the keel ahead of the wake.
+    if (cam.dist < 34) for (const side of [-1, 1]) {
+      const bow = kind === K.FishingBoat ? 0.4 : 0.66;
+      Fx.add(2, o.x - bx*bow, WATER_Y + 0.05, o.y - by*bow,
+        bx*0.48 - by*side*0.88, 0.77, by*0.48 + bx*side*0.88,
+        360, 0.047, 0.016, FX_FOAM, 4.7);
+    }
     // A wake: foam to both sides of the stern, spreading out.
     for (const side of [-1, 1]) {
       const px = o.x + bx * 0.35 - by * side * 0.12, py = o.y + by * 0.35 + bx * side * 0.12;
@@ -5029,6 +5140,11 @@ function icon(k, owner, px) {
     t.position.set(...(mdl.rig ? mdl.rig.toolAt : mdl.pivot));
     t.rotation.z = mdl.rig ? (k === K.Spearman || k === K.Swordsman ? -0.25 : k === K.Worker ? -0.4 : 0) : -(mdl.toolTilt || 0);
     g.add(t);
+  }
+  if (k === K.Farm && glbModels?.Farm) {
+    const rotor = millRotor(mat);
+    rotor.userData.noCull = true;
+    g.add(rotor);
   }
   if (k === K.Capitol && campfireGeo) {
     const plaza = new THREE.Mesh(campfireGeo, mat);
