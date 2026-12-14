@@ -21,7 +21,7 @@ changes*. Each phase ends with something playable and its own tests.
   `assets/models.py`. Never block a phase on art.
 - **Numbers.** All tuning lives in `src/defs.rs`. Values marked *first
   guess* in the design are starting points.
-- **Building in the cloud.** See the project notes: `BUILD_STD=1
+- **Building in the cloud.** See `docs/working-on-vibecraft.md`: `BUILD_STD=1
   ./build.sh` with the rust library source. Commit `dist/vibecraft.html`
   with source changes.
 
