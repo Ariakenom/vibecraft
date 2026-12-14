@@ -97,3 +97,5 @@
 1797190174	2026-12-13	b43c3504e91bdc504822507e29579017f5253a62	Merge pull request #91 from Ariakenom/bomber-spread
 1797190665	2026-12-13	78f47004c0dccbaa813375821b992bcbf4443cfe	Clicks on buildings: no more picking a worker beside it or a far-off boat
 1797206512	2026-12-14	a20a43f9cd506bad269f90472a148e7785549ae7	Merge pull request #92 from Ariakenom/pick-fix
+1797274256	2026-12-14	3c030c4dcd8096434339d8c12c73a8f3b1f324a0	Refresh worker outfits, rebuild the airfield hangar and align building props
+1797274271	2026-12-14	02a33a7ffb9fd579b99505c398a44abf9ebaf3f6	Merge pull request #94 from Ariakenom/worker-visuals
