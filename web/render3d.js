@@ -1716,11 +1716,10 @@ function jobTool(job) {
   return g;
 }
 
-// The same job shows from far off in the hat and shirt: the worker's body
-// with those two recoloured (the team's band and scarf stay). [hat, shirt].
+// Each job has a shirt colour and its own hat with a team band.
 const JOB_DRESS = {
-  axe: ["#7a4a2a", "#a23b2c"], pick: ["#73777d", "#5f6168"], hammer: [null, "#c0702a"], shovel: ["#8f5f3c", "#a35a34"],
-  fork: [null, "#718f4c"], bow: ["#3f5a2c", "#566f3a"], basket: [null, "#e6dcc6"], spanner: ["#3c3f46", "#50545c"], paper: ["#2c2c2e", "#d8d2c0"],
+  axe: "#a23b2c", pick: "#5f6168", hammer: "#c0702a", shovel: "#a35a34",
+  fork: "#718f4c", bow: "#566f3a", basket: "#e6dcc6", spanner: "#50545c", paper: "#d8d2c0",
 };
 // And the hat itself: each job its own shape, with the team's colour on it.
 // Built in the model's own space (the head's top is near y = 0.6, the face
@@ -1787,24 +1786,19 @@ function jobBody(job, owner) {
   const geo = cachedModel(K.Worker, owner).body.clone();
   const col = geo.attributes.color.array;
   const BODY = RIG_BONES.indexOf("body"), HEAD = RIG_BONES.indexOf("head");
-  // Straw is yellower than skin, the tunic lighter than the belt. Each
-  // vertex keeps its own shade (the baked shadowing) under the new colour.
-  const straw = new THREE.Color("#e0c46a"), tunic = new THREE.Color("#c9ad78");
-  const hat = dress[0] && new THREE.Color(dress[0]), shirt = dress[1] && new THREE.Color(dress[1]);
-  // A job with a hat of its own: the straw hat and its band fold away into
-  // the head (`jobHat` goes on instead).
-  const ownHat = !!jobHat(job, owner), pos = geo.attributes.position.array, hp = m.pivots.head;
+  const shirt = new THREE.Color(dress), ownHat = !!jobHat(job, owner);
+  const pos = geo.attributes.position.array;
   for (let k = 0; k < m.bone.length; k++) {
-    const r = col[k * 3], g = col[k * 3 + 1], b = col[k * 3 + 2], bone = Math.round(m.bone[k]);
-    const isStraw = bone === HEAD && !m.team[k] && r > 0.2 && b / r < 0.27 && g / r > 0.4;
-    if (ownHat && bone === HEAD && (isStraw || m.team[k])) { pos[k * 3] = hp[0]; pos[k * 3 + 1] = hp[1] + 0.05; pos[k * 3 + 2] = hp[2]; continue; }
-    if (m.team[k]) continue;
-    let to = null, from = null;
-    if (isStraw && hat) { to = hat; from = straw; }
-    else if (bone === BODY && shirt && g / r > 0.6) { to = shirt; from = tunic; }
-    if (!to) continue;
-    const f = r / from.r;
-    col[k * 3] = to.r * f; col[k * 3 + 1] = to.g * f; col[k * 3 + 2] = to.b * f;
+    const bone = Math.round(m.bone[k]), i = k * 3;
+    if (ownHat && bone === HEAD && pos[i + 1] > 0.612) {
+      // Fold everything above the job hat's base (including the sprig and
+      // the brim, which starts at 0.614) into the centre of the cap.
+      pos[i] = pos[i + 2] = 0; pos[i + 1] = 0.612;
+    } else if (bone === BODY && m.team[k]) {
+      // Only the tunic is team-painted on this bone. Keep its baked shading.
+      const a = m.ao[k];
+      col[i] = shirt.r * a; col[i + 1] = shirt.g * a; col[i + 2] = shirt.b * a;
+    }
   }
   jobBodies.set(key, geo);
   return geo;
