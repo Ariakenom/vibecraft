@@ -4106,7 +4106,9 @@ function updateResources() {
     const v = 0.85 + h2 * 0.3;
     if (!m.instanceColor) m.setColorAt(m.count, _c.setRGB(v, v, v)); // (makes the colour array, once)
     const ca = m.instanceColor.array, co = m.count * 3;
-    ca[co] = v; ca[co + 1] = v; ca[co + 2] = v;
+    // Give neighbouring trees different warm/cool casts, independent of height.
+    const warmth = kind === 1 ? (hash2(tx + 31, ty + 73) - 0.5) * 0.66 : 0;
+    ca[co] = v * (1 + warmth); ca[co + 1] = v; ca[co + 2] = v * (1 - warmth);
     m.userData.res[m.count * 2] = tx; m.userData.res[m.count * 2 + 1] = ty;
     m.count++;
   }

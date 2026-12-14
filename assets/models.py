@@ -661,38 +661,49 @@ def wonder():
 # --- Resources ------------------------------------------------------------------------------
 def pine():
     m = Model("Pine")
-    m.cyl(0.08, 0.05, 0.6, DARKWOOD, 0, 0.3, 0, seg=6)
-    tiers = [(0.5, 0.62, 0.42, "#24502e"), (0.4, 0.55, 0.78, "#2b5c36"), (0.3, 0.5, 1.1, "#336a3d"), (0.19, 0.42, 1.38, "#3f7a45")]
+    m.cyl(0.095, 0.046, 0.72, "#744329", 0, 0.34, 0, seg=6)
+    # Heights are measured from each skirt, not the cone's centre.
+    tiers = [(0.5, 0.63, 0.36, "#185442"), (0.42, 0.6, 0.67, "#207054"),
+             (0.33, 0.54, 0.96, "#33845a"), (0.218, 0.49, 1.21, "#59a45c")]
     for r, h, y, c in tiers:
         t = bmesh.new()
-        bmesh.ops.create_cone(t, cap_ends=True, cap_tris=False, segments=8, radius1=r, radius2=0.0, depth=h)
-        # a ragged, drooping lower edge
-        for v in t.verts:
-            if v.co.z < 0:
-                v.co.z -= random.random() * 0.06
-                k = 1 + (random.random() - 0.5) * 0.25
-                v.co.x *= k; v.co.y *= k
-        m._take(t, c, Matrix.Translation(P(0, y, 0)) @ rot(0, random.random() * 6.28, 0), 0.07)
+        top = t.verts.new(P(0.025, h, 0))
+        base = t.verts.new(P(0, 0, 0))
+        rim = []
+        for i in range(12):
+            a = i * math.tau / 12
+            # Alternate drooping tips with high notches between boughs.
+            d = r * (0.61 if i % 2 else random.uniform(0.91, 1.09))
+            dy = 0.11 if i % 2 else random.uniform(-0.14, 0)
+            rim.append(t.verts.new(P(d * math.cos(a), dy * h, d * math.sin(a))))
+        for i, v in enumerate(rim):
+            t.faces.new((top, v, rim[i - 1]))
+            t.faces.new((base, rim[i - 1], v))
+        m._take(t, c, Matrix.Translation(P(0, y, 0)) @ rot(0, random.random() * math.tau, 0), 0.13)
     return m
 
 def oak():
     m = Model("Oak")
-    m.cyl(0.11, 0.07, 0.65, "#5a3c22", 0, 0.32, 0, seg=7)
+    m.cyl(0.17, 0.09, 0.19, "#654024", 0, 0.075, 0, seg=7)
+    m.cyl(0.10, 0.07, 0.52, "#75492a", 0.02, 0.4, 0, seg=7, rz=-0.09)
     m.cyl(0.05, 0.03, 0.35, "#5a3c22", 0.12, 0.66, 0.02, seg=5, rz=-0.7)
     m.cyl(0.05, 0.03, 0.32, "#5a3c22", -0.1, 0.64, -0.05, seg=5, rz=0.7, rx=0.3)
-    for i, (x, y, z, r, c) in enumerate([(0, 0.92, 0, 0.42, "#2c5426"), (0.22, 1.02, 0.08, 0.3, "#386628"), (-0.2, 1.0, -0.1, 0.3, "#3a6a2c"),
-                                         (0.05, 1.22, -0.05, 0.28, "#4a7c34"), (-0.05, 0.86, 0.22, 0.26, "#335f2a")]):
-        m.ball(r, c, x, y, z, sub=1, sy=0.85, jitter=0.12, vary=0.08)
+    # A low spreading skirt and an off-centre sunlit crown.
+    for x, y, z, r, c in [(0, 0.86, 0, 0.39, "#325d27"), (-0.29, 0.93, 0.08, 0.29, "#54862d"),
+                          (0.24, 0.94, 0.14, 0.33, "#467b2c"), (0.15, 1.02, -0.24, 0.31, "#62942f"),
+                          (-0.22, 1.12, -0.16, 0.28, "#76a436"), (-0.05, 1.01, 0.32, 0.22, "#639732"),
+                          (0.07, 1.24, 0.04, 0.34, "#8bb83c")]:
+        m.ball(r, c, x, y, z, sy=0.84, jitter=0.09, vary=0.14, ry=random.random() * math.tau)
     return m
 
 def bush():
     m = Model("Bush")
-    for x, z, r, c in [(0, 0, 0.27, "#3e6a2f"), (0.17, 0.1, 0.2, "#46783a"), (-0.14, 0.12, 0.18, "#3a6430")]:
-        m.ball(r, c, x, r * 0.75, z, sub=1, sy=0.8, jitter=0.12, vary=0.08)
-    for i in range(11):
-        a = i * 2.4
-        rr = 0.2 + (i % 3) * 0.03
-        m.ball(0.035, "#c9353f", math.cos(a) * rr, 0.12 + (i % 4) * 0.07, math.sin(a) * rr, sub=0, vary=0.1)
+    m.ball(0.26, "#285c39", 0, 0.15, 0, sy=0.72)
+    for x, z, r, c in [(0, -0.09, 0.25, "#649833"), (0.18, 0.11, 0.2, "#478737"), (-0.16, 0.12, 0.18, "#508e3a")]:
+        m.ball(r, c, x, r * 0.8, z, sy=0.88, vary=0.14)
+        # Nest each bunch in the top facets of its own clump.
+        for dx, dz, color in [(-0.04, 0, "#cf2142"), (0.04, -0.015, "#fc4a38"), (0.016, 0.058, "#ed2545")]:
+            m.ball(0.047, color, x + dx, r * 1.57, z + dz, vary=0.12)
     return m
 
 def stone():
