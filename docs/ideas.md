@@ -30,3 +30,19 @@ ask for it) to have it done.
 - **Random planet options.** Land share (archipelago at 25%, pangaea at
   55%: `PLANET_LAND`), and more or fewer ranges. Pass as part of the
   mode's setup, or as a few more mode numbers.
+
+## Multiplayer and code
+
+- **Spectator delay.** Spectators see the whole map live, so one could
+  tell a player things. Sending only ticks older than, say, 30 s is a
+  small change in `Watchers.pump`; worth it for games among strangers.
+- **A dedicated server.** Run the `Server` (it holds no game state) next
+  to the relay, so a game survives the host leaving; spectators would be
+  served from there too.
+- **Stable ids.** Move the selection out of the simulation and give units
+  ids that are stable per player. Only needed if the trace ever shows
+  corrections moving a selection.
+- **TypeScript checking.** `// @ts-check` with JSDoc types for the net
+  messages and the wasm exports, before any full port to TypeScript.
+- **Newer Node on ginnu.** The relay runs on Node 12, which no longer gets
+  security updates.
