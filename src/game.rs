@@ -523,9 +523,9 @@ pub struct Game {
     /// builds on ground and deposits it has explored.
     pub explored: Vec<u8>,
     fog_timer: f32,
-    /// 0 while playing, 1 once someone has won.
+    /// 0 while playing, 1 once finished.
     pub state: u8,
-    /// Who won (1 to 4).
+    /// Winning seat, or 0 while playing or drawn.
     pub winner: u8,
     /// Whose eyes this computer sees through: fog of war, alerts, the HUD.
     /// Always 1 in single player. In multiplayer it's 1 for the host and 2
@@ -1356,29 +1356,23 @@ impl Game {
     }
 
     fn check_victory(&mut self) {
-        let mut fell = Vec::new();
         for p in self.seat_ids() {
             if !self.players[p as usize].defeated && self.home_capitol(p).is_none() {
                 self.players[p as usize].defeated = true;
-                fell.push(p);
                 for e in self.ents.iter_mut().filter(|e| e.alive && e.owner == p) {
                     e.hp = 0.0;
                 }
                 self.push_event(Ev::Eliminated, 0.0, 0.0, p as f32);
             }
         }
-        let standing: Vec<u8> = self.seat_ids().filter(|&p| !self.players[p as usize].defeated).collect();
-        let w = match standing.as_slice() {
-            [only] => *only,
-            // The last ones fell on the same tick: the first of them (by
-            // number) has it. Never `local`: every computer must name the
-            // same winner (rule 5).
-            [] => fell.first().copied().unwrap_or(PLAYER),
-            _ => 0,
-        };
-        if w != 0 {
+        // With no survivors the match ends without a winning seat.
+        let mut standing = self.seat_ids().filter(|&p| !self.players[p as usize].defeated);
+        let first = standing.next();
+        let finished = standing.next().is_none();
+        drop(standing);
+        if finished {
             self.state = 1;
-            self.winner = w;
+            self.winner = first.unwrap_or(0);
         }
     }
 

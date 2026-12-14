@@ -4,6 +4,18 @@
 use crate::defs::*;
 use crate::game::*;
 
+#[test]
+fn simultaneous_elimination_draws() {
+    let mut g = Game::new(7, 0, 2);
+    for e in &mut g.ents {
+        if e.kind == Kind::Capitol {
+            e.alive = false;
+        }
+    }
+    g.tick();
+    assert_eq!((g.state, g.winner), (1, 0));
+}
+
 
 /// A game with the start these tests were written for: two huts and eight
 /// workers each (a real game starts with nobody and no houses).

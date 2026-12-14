@@ -1532,9 +1532,9 @@ impl Game {
                 let ai = &mut self.ais[me as usize];
                 ai.gather = Some((gx, gy));
                 ai.gather_until = self.time + 45.0;
+                ai.next_attack = self.time + 110.0;
+                ai.wave_size += 2 + diff as usize;
             }
-            self.ais[me as usize].next_attack = self.time + 110.0;
-            self.ais[me as usize].wave_size += 2 + diff as usize;
         }
     }
 
@@ -1547,7 +1547,7 @@ impl Game {
         let ours: Vec<(f32, f32)> = self.own(me).filter(|e| e.is_building()).map(|e| (e.x, e.y)).collect();
         self.ents
             .iter()
-            .filter(|e| e.alive && e.owner != me && e.owner != 0 && e.kind.is_military() && !e.kind.is_air() && !e.kind.is_naval())
+            .filter(|e| e.alive && e.aboard == 0 && e.owner != me && e.owner != 0 && e.kind.is_military() && !e.kind.is_air() && !e.kind.is_naval())
             .find(|e| pdist(bx, by, e.x, e.y) < 34.0 && ours.iter().any(|&(x, y)| pdist(x, y, e.x, e.y) < 8.0))
             .map(|e| (e.x, e.y))
     }
@@ -1556,7 +1556,7 @@ impl Game {
     fn enemy_unit_near(&self, me: u8, x: f32, y: f32, r: f32) -> Option<(f32, f32)> {
         self.ents
             .iter()
-            .find(|e| e.alive && e.owner != me && e.owner != 0 && e.kind.holds_bed() && !e.kind.is_naval() && pdist(x, y, e.x, e.y) < r)
+            .find(|e| e.alive && e.aboard == 0 && e.owner != me && e.owner != 0 && e.kind.holds_bed() && !e.kind.is_naval() && pdist(x, y, e.x, e.y) < r)
             .map(|e| (e.x, e.y))
     }
 

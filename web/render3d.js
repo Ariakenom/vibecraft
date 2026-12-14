@@ -1436,24 +1436,51 @@ function resourceModels() {
   const clay = new Model();
   clay.add(cyl(0.42, 0.38, 0.05, 10), "#8a5236", 0, 0.025, 0).add(cyl(0.3, 0.27, 0.03, 10), "#6e3e28", 0, 0.05, 0);
   for (const [x, z] of [[0.2, 0.15], [-0.18, 0.2], [0.05, -0.22]]) clay.add(box(0.12, 0.08, 0.08), "#b9764a", x, 0.1, z);
-  // A fish shoal: rings of ripples on the surface, fins breaking it, and
-  // the backs of fish just under it (seen through the clear water).
+  // Local +X points towards the nose. Bake the whole school into one
+  // geometry so a shoal still costs one instance, including its wake.
+  const swimmer = (model, x, z, angle, scale) => (g, color, dx, y, dz) => {
+    g.translate(dx, y, dz).scale(scale, scale, scale).rotateY(angle);
+    model.add(g, color, x, 0, z);
+  };
+  const wake = (model, radius, start, arc, width) => {
+    const g = new THREE.TorusGeometry(radius, width, 3, Math.ceil(6 * arc), arc);
+    model.add(g.rotateZ(start).rotateX(Math.PI / 2), "#c3f4ed", 0, 0.013, 0);
+  };
   const fish = new Model();
-  for (const [r, y] of [[0.34, 0.012], [0.2, 0.016]]) fish.add(new THREE.TorusGeometry(r, 0.007, 3, 24).rotateX(Math.PI / 2), "#bfe0e6", 0, y, 0);
-  for (const [x, z, a] of [[0.12, 0.05, 0.3], [-0.14, -0.1, 2.1], [0.02, -0.2, 4.0], [-0.05, 0.2, 5.2]]) {
-    const body = ball(0.06, 1).scale(2.2, 0.6, 0.8).rotateY(a); fish.add(body, "#3d5f6e", x, -0.03, z);
-    const fin = cone(0.025, 0.07, 3).rotateY(a); fish.add(fin, "#2c4652", x, 0.02, z);
+  for (const pose of [[0.08, 0.01, 0.2, 1], [-0.13, -0.13, -0.15, 0.84],
+                      [-0.11, 0.17, 0.48, 0.9], [0.12, -0.19, 0.36, 0.7]]) {
+    const put = swimmer(fish, ...pose);
+    put(ball(1, 0).scale(0.135, 0.052, 0.055), "#c3e3da", 0, 0, 0);
+    put(ball(1, 0).scale(0.122, 0.039, 0.04), "#176378", 0, 0.026, 0);
+    put(cone(0.028, 0.062, 3).rotateZ(0.55), "#ec9150", -0.035, 0.07, 0);
+    for (const side of [-1, 1]) {
+      put(cone(0.026, 0.091, 4).rotateZ(1.57).rotateY(side * 0.58), "#f6ad54", -0.132, 0.009, side * 0.022);
+    }
   }
-  // Whales: two dark backs arching out of the water, a tail fluke going
-  // down, and a spout of spray.
+  wake(fish, 0.355, 0.22, 2.3, 0.008);
+  wake(fish, 0.355, 3.25, 2.45, 0.008);
+  wake(fish, 0.4, 3.65, 1.15, 0.005);
+
+  // An orca and calf surfacing together. Pale eye patches flank the
+  // rounded head, with a grey saddle behind the swept dorsal fin.
   const whale = new Model();
-  for (const [x, z, a, s] of [[0.05, 0.02, 0.4, 1], [-0.2, -0.16, 2.6, 0.75]]) {
-    const back = ball(0.16, 1).scale(2.1 * s, 0.55 * s, 0.8 * s).rotateY(a); whale.add(back, "#2e3a46", x, 0.0, z);
-    const fin = cone(0.03 * s, 0.07 * s, 3).rotateY(a); whale.add(fin, "#232c35", x - Math.cos(a) * 0.08 * s, 0.08 * s, z + Math.sin(a) * 0.08 * s);
+  for (const pose of [[0.04, 0.088, 0.22, 1], [-0.035, -0.15, -0.05, 0.61]]) {
+    const put = swimmer(whale, ...pose);
+    const ink = "#162940", white = "#f3fbef";
+    put(ball(1).scale(0.261, 0.115, 0.116), ink, 0.044, 0.005, 0);
+    put(ball(1).scale(0.175, 0.061, 0.068).rotateZ(-0.2), ink, -0.17, 0.047, 0);
+    put(ball(1, 0).scale(0.064, 0.03, 0.065), "#798fa1", -0.077, 0.088, 0);
+    put(cone(0.055, 0.162, 5).scale(1, 1, 0.36).rotateZ(0.29), ink, -0.023, 0.161, 0);
+    for (const side of [-1, 1]) {
+      put(ball(1, 0).scale(0.053, 0.022, 0.029).rotateY(side * 0.32), white, 0.181, 0.067, side * 0.072);
+      put(ball(1, 0).scale(0.092, 0.022, 0.058).rotateY(side * 0.83), ink, 0.046, -0.008, side * 0.146);
+      put(ball(1, 0).scale(0.056, 0.023, 0.105).rotateY(-side * 0.46).rotateX(side * 0.28), ink, -0.319, 0.104, side * 0.072);
+    }
   }
-  { const fluke = box(0.22, 0.02, 0.08).rotateX(-0.5).rotateY(1.2); whale.add(fluke, "#232c35", 0.28, 0.07, 0.2); whale.add(box(0.04, 0.12, 0.04), "#2e3a46", 0.28, 0.02, 0.2); }
-  for (const [y, r] of [[0.16, 0.05], [0.24, 0.07], [0.3, 0.05]]) whale.add(ball(r, 1), "#e8f2f4", 0.12, y, 0.06);
-  for (const [r, y] of [[0.4, 0.012], [0.26, 0.016]]) whale.add(new THREE.TorusGeometry(r, 0.008, 3, 24).rotateX(Math.PI / 2), "#bfe0e6", 0, y, 0);
+  wake(whale, 0.39, 0.12, 1.94, 0.009);
+  wake(whale, 0.39, 2.92, 2.95, 0.009);
+  wake(whale, 0.435, 0.48, 1.27, 0.005);
+  wake(whale, 0.435, 4.12, 1.38, 0.005);
   const sheep = new Model();
   for (const [x, z] of [[-0.12, -0.08], [0.18, 0.14]]) {
     for (const [lx, lz] of [[0.08, 0.04], [0.08, -0.04], [-0.07, 0.04], [-0.07, -0.04]]) sheep.add(box(0.025, 0.1, 0.025), "#2a221c", x + lx, 0.05, z + lz);
@@ -2053,6 +2080,8 @@ function buildWorld() {
   Fx.clear();
   R3.popFrom = performance.now() + 1500; // (no popping in for what's there from the start)
   for (const k of ["terrain", "shore", "water", "tufts", "flowers", "pebbles"]) if (R3[k]) { disposeTree(R3[k]); R3[k] = null; }
+  R3.fowTex?.dispose();
+  R3.heightTex?.dispose();
   if (R3.terrainGeo) { R3.terrainGeo.dispose(); R3.terrainGeo = null; }
   if (R3.res) for (const m of R3.res.values()) { scene.remove(m); m.dispose(); }
   R3.resKey = "";
@@ -2105,7 +2134,7 @@ function buildWorld() {
     R3.rally.geometry = rm.build();
     R3.rallyFor = ME;
   }
-  buildTufts();
+  applyGrass();
 
   // Fog-of-war texture: one texel per tile, smoothly filtered.
   R3.fowData = new Uint8Array(MW * MH * 4);
@@ -2146,8 +2175,10 @@ function buildWorld() {
     mat: mat || (sways ? treeMat : withFow(new THREE.MeshLambertMaterial({ vertexColors: true }), flagPatch)),
     depth: sways ? treeDepthMat : depthMat(),
   });
-  R3.resLook = { pine: look(true), oak: look(true), bush: look(true), stone: look(false, stoneMat), gold: look(false, goldMat) };
-  for (const k of ["horse", "deer", "iron", "clay", "sheep", "fish", "nitrate", "coal", "oil", "bauxite", "uranium", "whale"]) R3.resLook[k] = look(false);
+  if (!R3.resLook) {
+    R3.resLook = { pine: look(true), oak: look(true), bush: look(true), stone: look(false, stoneMat), gold: look(false, goldMat) };
+    for (const k of ["horse", "deer", "iron", "clay", "sheep", "fish", "nitrate", "coal", "oil", "bauxite", "uranium", "whale"]) R3.resLook[k] = look(false);
+  }
   R3.res = new Map(); // RES_KINDS index * 65536 + block -> its mesh
 }
 const RES_KINDS = ["pine", "oak", "bush", "stone", "gold", "horse", "deer", "iron", "clay", "sheep", "fish", "nitrate", "coal", "oil", "bauxite", "uranium", "whale"];
@@ -2253,7 +2284,21 @@ function globeGap(z) {
 // Remove something from the scene and free its geometry, its children's too.
 function disposeTree(o) {
   if (o.parent) o.parent.remove(o);
-  o.traverse(c => { if (c.geometry) c.geometry.dispose(); });
+  // Blocks share geometry or materials within a world. The pebble material
+  // also belongs to the resource renderer and survives a world change.
+  const geometry = new Set(), materials = new Set();
+  o.traverse(c => {
+    if (c.isInstancedMesh) c.dispose();
+    if (c.geometry) geometry.add(c.geometry);
+    if (c.material && c.material !== stoneMat) materials.add(c.material);
+  });
+  for (const g of geometry) g.dispose();
+  for (const m of materials) {
+    m.map?.dispose();
+    // Three still polls these materials if the title shader warmup timed out.
+    if (R3.warming) R3.warming.then(() => m.dispose(), () => m.dispose());
+    else m.dispose();
+  }
 }
 
 function buildWater() {
@@ -2512,23 +2557,36 @@ function swayPatch(sh) {
     transformed.x += sin(uTime * 1.7 + base.x * 0.6 + base.y * 0.3) * 0.05 * bend;
     transformed.z += cos(uTime * 1.3 + base.y * 0.5) * 0.03 * bend;`);
 }
+const MAX_GRASS = 0.42;
 function buildTufts() {
   const ter = u8(W.terrain_ptr(), MW * MH);
-  const spots = [];
-  for (let ty = 0; ty < MH; ty++) for (let tx = 0; tx < MW; tx++) {
-    const t = ter[ty * MW + tx];
-    if (t !== 0 && t !== 3) continue;
-    // Up to 3 tufts a tile. They're drawn in a shuffled order, so the
-    // graphics setting can draw any share of them and still cover the map evenly.
-    for (let k = 0; k < 3; k++) spots.push([tx + 0.1 + hash2(tx * 7 + k, ty) * 0.8, ty + 0.1 + hash2(ty * 11 + k, tx * 3) * 0.8, hash2(tx + k * 13, ty * 17), hash2(tx * 5 + k * 29, ty * 3 + 11)]);
+  // Sort within each block. Only retain instances reachable at full density.
+  const tufts = [], flowers = [], pebbles = [];
+  for (let by = 0; by < MH; by += BLOCK) for (let bx = 0; bx < MW; bx += BLOCK) {
+    const spots = [];
+    for (let ty = by; ty < Math.min(by + BLOCK, MH); ty++) for (let tx = bx; tx < Math.min(bx + BLOCK, MW); tx++) {
+      const t = ter[ty * MW + tx];
+      if (t !== 0 && t !== 3) continue;
+      for (let k = 0; k < 3; k++) spots.push([tx + 0.1 + hash2(tx * 7 + k, ty) * 0.8, ty + 0.1 + hash2(ty * 11 + k, tx * 3) * 0.8, hash2(tx + k * 13, ty * 17), hash2(tx * 5 + k * 29, ty * 3 + 11)]);
+    }
+    spots.sort((a, b) => a[3] - b[3]);
+    const box = [bx, by, bx + BLOCK, by + BLOCK];
+    const stones = spots.filter(s => s[2] > 0.95);
+    if (stones.length) pebbles.push({ box, spots: stones, total: stones.length });
+    const total = spots.length;
+    spots.length = Math.round(total * MAX_GRASS);
+    if (!spots.length) continue;
+    tufts.push({ box, spots, total });
+    // Reuse the shuffle slot for a flower's rank in its parent tuft block.
+    const blooms = spots.filter((s, i) => { s[3] = i; return s[2] < 0.12; });
+    if (blooms.length) flowers.push({ box, spots: blooms, total, blooms: true });
   }
-  spots.sort((a, b) => a[3] - b[3]);
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   withFow(mat, swayPatch);
-  R3.tufts = inBlocks(spots, tuftGeometry(), mat);
+  R3.tufts = inBlocks(tufts, tuftGeometry(), mat);
   const fmat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
   withFow(fmat, swayPatch);
-  R3.flowers = inBlocks(spots.filter(s => s[2] < 0.12), flowerGeometry(), fmat);
+  R3.flowers = inBlocks(flowers, flowerGeometry(), fmat);
   const palette = ["#f2efe4", "#f3d55b", "#c58ad8", "#e98a5e"].map(c => new THREE.Color(c));
   // Neighbours tend to bloom together, with scattered accents between patches.
   for (const m of R3.flowers.children) m.userData.spots.forEach(([x, y, roll], i) => {
@@ -2539,28 +2597,17 @@ function buildTufts() {
   // 12-sided one drew 0.4 million triangles of pebbles).
   const pg = new THREE.OctahedronGeometry(0.06, 0).scale(1, 0.55, 0.8).translate(0, 0.015, 0);
   pg.setAttribute("color", new THREE.Float32BufferAttribute(new Array(pg.attributes.position.count * 3).fill(0.3), 3));
-  R3.pebbles = inBlocks(spots.filter(s => s[2] > 0.95), pg, stoneMat);
+  R3.pebbles = inBlocks(pebbles, pg, stoneMat);
   R3.pebbles.userData.pebbles = true;
   placeTufts();
-  applyGrass();
   R3.scene.add(R3.tufts, R3.flowers, R3.pebbles);
 }
-// Spots ([x, y, ...]) drawn as one instanced mesh per block (`BLOCK`), in
-// a group. Each keeps its spots, in their order, in userData.spots.
-function inBlocks(spots, geo, mat) {
-  const bw = Math.ceil(MW / BLOCK), lists = new Map();
-  for (const s of spots) {
-    const b = Math.floor(s[1] / BLOCK) * bw + Math.floor(s[0] / BLOCK);
-    if (!lists.has(b)) lists.set(b, []);
-    lists.get(b).push(s);
-  }
+function inBlocks(blocks, geo, mat) {
   const g = new THREE.Group();
-  for (const [b, list] of [...lists].sort((a, c) => a[0] - c[0])) {
-    const m = new THREE.InstancedMesh(geo, mat, list.length);
+  for (const block of blocks) {
+    const m = new THREE.InstancedMesh(geo, mat, block.spots.length);
     m.receiveShadow = true;
-    const bx = (b % bw) * BLOCK, by = Math.floor(b / bw) * BLOCK;
-    m.userData.spots = list;
-    m.userData.box = [bx, by, bx + BLOCK, by + BLOCK];
+    m.userData = block;
     g.add(m);
   }
   return g;
@@ -2930,7 +2977,7 @@ function viewQuad() {
 // the square picks the ground or the workers on it, not the Capitol.
 // (Named for the campfire it replaced.)
 const SQUARE_HALF = 2.5, TORCH = [0.3, 2.6, 0];
-let campfireGeo = null, flameMat = null;
+let campfireGeo = null, flameGeo = null, flameMat = null;
 function campfire() {
   if (!campfireGeo) {
     const m = new Model();
@@ -2947,11 +2994,12 @@ function campfire() {
     // Stone bollards along the edges, either side of the paths.
     for (const t of [-1.4, -0.7, 0.7, 1.4]) for (const [x, z] of [[t, H - 0.25], [t, -H + 0.25], [H - 0.25, t], [-H + 0.25, t]]) m.add(cyl(0.08, 0.1, 0.3, 8), "#8f887b", x, 0.2, z);
     campfireGeo = m.build();
+    flameGeo = new THREE.ConeGeometry(0.09, 0.3, 7);
     flameMat = new THREE.MeshBasicMaterial({ color: "#ffb347", transparent: true, opacity: 0.9 });
   }
   const g = new THREE.Group();
   const square = new THREE.Mesh(campfireGeo, entMat); square.castShadow = true; square.receiveShadow = true; g.add(square);
-  const flame = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.3, 7), flameMat);
+  const flame = new THREE.Mesh(flameGeo, flameMat);
   flame.position.set(TORCH[0], TORCH[1], TORCH[2]); flame.userData.flame = true; g.add(flame);
   (R3.flames ??= []).push(flame);
   return g;
@@ -4413,9 +4461,19 @@ function applyGraphics() {
 }
 
 function applyGrass() {
-  // (Each block draws that share of its own spots, which are shuffled.)
-  const share = (g, f) => { if (g) for (const m of g.children) { m.count = Math.round(m.userData.spots.length * f); m.visible = m.count > 0; } };
-  const g = GFX.grass * 0.42; // (all of it was too much: 42% of the spots at most)
+  if (R3.terrain && !R3.tufts && GFX.grass > 0) buildTufts();
+  const share = (group, fraction) => {
+    if (!group) return;
+    for (const m of group.children) {
+      const { spots, total, blooms } = m.userData;
+      const limit = Math.round(total * fraction);
+      // A bloom is visible exactly when its tuft is in the drawn prefix.
+      m.count = blooms ? 0 : limit;
+      if (blooms) while (m.count < spots.length && spots[m.count][3] < limit) m.count++;
+      m.visible = m.count > 0;
+    }
+  };
+  const g = GFX.grass * MAX_GRASS;
   share(R3.tufts, g);
   share(R3.flowers, g);
   share(R3.pebbles, Math.min(1, g * 2.5));

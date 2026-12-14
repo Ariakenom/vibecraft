@@ -2013,9 +2013,11 @@ window.addEventListener("keydown", e => {
   if (!running) return;
   if (e.key === "F8") { e.preventDefault(); toggleTrace(); return; }
   if (e.key === "Enter" && Chat.available() && !e.repeat) { e.preventDefault(); Chat.show(); return; }
-  if (SCROLL_KEYS.has(e.code)) { keys.add(e.code); e.preventDefault(); return; }
   const k = e.key.toLowerCase();
-  if (e.key === "Escape" && !$("techScreen").hidden) { $("techScreen").hidden = true; return; }
+  if (!$("techScreen").hidden) {
+    if (e.key === "Escape" || (k === "k" && !e.repeat)) $("techScreen").hidden = true;
+    return;
+  }
   if (!$("loadScreen").hidden) { if (e.key === "Escape") closeLoadScreen(); return; }
   if (!$("outScreen").hidden) return; // choose first: watch or leave
   // Esc: close the menu; else cancel placing or attack-move; else drop the
@@ -2028,6 +2030,11 @@ window.addEventListener("keydown", e => {
     return;
   }
   if (!$("menuScreen").hidden) return; // the menu is open: no game keys behind it
+  if (!e.ctrlKey && !e.metaKey && !e.altKey && SCROLL_KEYS.has(e.code)) {
+    keys.add(e.code); e.preventDefault(); return;
+  }
+  // Holding a destructive shortcut must never count as confirmation.
+  if (e.repeat && (k === "delete" || (e.shiftKey && k === "q"))) { e.preventDefault(); return; }
   if (/^Digit[1-9]$/.test(e.code)) {
     const g = e.code.slice(5);
     if (e.ctrlKey || e.metaKey) {
@@ -2060,7 +2067,7 @@ window.addEventListener("keydown", e => {
   const ck = e.shiftKey && cmdKeys["⇧" + k] ? "⇧" + k : k;
   if (cmdKeys[ck]) { cmdKeys[ck](); e.preventDefault(); }
 });
-window.addEventListener("keyup", e => keys.delete(e.code));
+window.addEventListener("keyup", e => keys.delete(e.code), true);
 window.addEventListener("blur", () => { keys.clear(); mouse.inside = false; page.inside = false; });
 
 function findOwn(kind) { for (let i = 0; i < entCount; i++) if (E(i, F.owner) === ME && E(i, F.kind) === kind) return i; return null; }
@@ -2326,7 +2333,7 @@ function loop(now) {
     // Is the game over? For a player, from their own point of view; for
     // someone only watching, once anyone has won.
     // (Multiplayer decides in pumpMultiplayer, on the confirmed copy.)
-    if (observe && observe.kind !== "out") { if (W.winner_player()) observerOver(); }
+    if (observe && observe.kind !== "out") { if (W.winner_player() || W.state_of(ME) === 6) observerOver(); }
     else if (running && !mp && W.state_of(ME) !== 0) endGame();
     frame++;
   } else if (titleSpin) {
@@ -2740,14 +2747,15 @@ function showEnd(st) {
   running = false;
   $("outScreen").hidden = true;
   const won = st === 1;
-  $("endTitle").textContent = won ? "Victory" : surrendered ? "Surrendered" : "Defeat";
+  $("endTitle").textContent = st === 6 ? "Draw" : won ? "Victory" : surrendered ? "Surrendered" : "Defeat";
   const winner = pnc(W.winner_player()) || "Someone";
   $("endWhy").textContent = {
+    6: "The last Town Squares fell at the same time.",
     1: "All your rivals have fallen.",
     2: surrendered ? `You surrendered. ${winner} wins.` : `${winner} has conquered the land.`,
     5: surrendered ? "You surrendered." : "Your Town Square has fallen.",
   }[st];
-  Rec.finish(won ? `${pnc(ME)} won` : W.winner_player() ? `${winner} won` : surrendered ? `${pnc(ME)} surrendered` : `${pnc(ME)} was out`);
+  Rec.finish(st === 6 ? "Draw" : won ? `${pnc(ME)} won` : W.winner_player() ? `${winner} won` : surrendered ? `${pnc(ME)} surrendered` : `${pnc(ME)} was out`);
   Sfx.ui("fanfare", won);
   stopObserving();
   showEndStats();
@@ -3134,7 +3142,8 @@ function publishLobby() {
 
 // The host's view of the room: seat whoever has arrived, free the seats of
 // whoever has gone. During a game, anyone gone is handed to the computer.
-function onHostPeers(peers) {
+function onHostPeers(peers, disconnected = false) {
+  if (disconnected && mp) { endMultiplayer("You lost connection to the relay."); return; }
   lastHostPeers = peers;
   notePeerNames(peers);
   setWatchCount(countWatchers(peers));
@@ -3243,7 +3252,8 @@ async function joinLobby(code) {
   }
 }
 
-function onGuestPeers(peers) {
+function onGuestPeers(peers, disconnected = false) {
+  if (disconnected && mp) { endMultiplayer("You lost connection to the relay."); return; }
   if (!guestOf) return;
   notePeerNames(peers);
   setWatchCount(mp ? countWatchers(peers) : 0);
@@ -4120,7 +4130,10 @@ const Boot = {
   // Compile the shaders before the first frame, in the background where the
   // browser can (otherwise the first frame does it, and the page freezes).
   readWorld();
-  try { await Promise.race([R3.renderer.compileAsync(R3.scene, R3.camera), new Promise(r => setTimeout(r, 4000))]); } catch { /* the first frame will */ }
+  try {
+    R3.warming = R3.renderer.compileAsync(R3.scene, R3.camera).finally(() => { R3.warming = null; });
+    await Promise.race([R3.warming, new Promise(r => setTimeout(r, 4000))]);
+  } catch { /* the first frame will */ }
   requestAnimationFrame(loop);
   Boot.done();
   setInterval(() => { renderNetStatus(); lobbyTick(); }, 1000);

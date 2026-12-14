@@ -416,10 +416,11 @@ fn fog_changed() {
 
 #[unsafe(no_mangle)]
 /// 0 playing; from the local player's point of view: 1 won, 2 lost,
-/// 5 you're out but the others play on (watch, or leave). (3 and 4 were
+/// 6 draw, 5 you're out but the others play on (watch, or leave). (3 and 4 were
 /// wins and losses by Wonder.)
 pub extern "C" fn state() -> u32 {
     game(|g| match g.winner {
+        0 if g.state == 1 => 6,
         0 if g.players[g.local as usize].defeated => 5,
         0 => 0,
         w if w == g.local => 1,
@@ -1117,7 +1118,7 @@ pub extern "C" fn debug_spawn(kind: u32, tx: i32, ty: i32) -> i32 {
 pub extern "C" fn res_total() -> u32 {
     game(|g| g.deps.len() as u32)
 }
-/// Who won (1-4), or 0 while the game is on.
+/// Who won (1-4), or 0 while playing or drawn.
 #[unsafe(no_mangle)]
 pub extern "C" fn winner_player() -> u32 {
     game(|g| g.winner as u32)
@@ -1239,10 +1240,10 @@ mod tests {
         assert_eq!((state_of(1), state_of(2), winner_player()), (2, 1, 2));
     }
 
-    /// When the last players fall on the same tick, every computer names
-    /// the same winner, whoever's eyes it looks through.
+    /// When the last players fall on the same tick, every computer reports
+    /// the same draw, whoever's eyes it looks through.
     #[test]
-    fn a_shared_last_tick_has_one_winner_for_everyone() {
+    fn a_shared_last_tick_is_a_draw_for_everyone() {
         let mut winners = Vec::new();
         for view in [1, 2] {
             init_game(3, 1, 2, 0);
@@ -1253,9 +1254,10 @@ mod tests {
             command(1, 8, 0, 0.0, 0.0, 0);
             command(2, 8, 0, 0.0, 0.0, 0);
             tick();
+            assert_eq!((state(), state_of(1), state_of(2)), (6, 6, 6));
             winners.push(winner_player());
         }
-        assert_eq!(winners, [1, 1]);
+        assert_eq!(winners, [0, 0]);
     }
 
     /// The host hands a seat back and forth between the computer and a person.
@@ -1360,12 +1362,13 @@ pub extern "C" fn set_view(player: u32, reveal: u32) {
     })
 }
 /// Like `state()`, but from player `p`'s point of view, whoever we're
-/// looking through: 0 playing, 1 won, 2 lost, 5 out while the others play on.
+/// looking through: 0 playing, 1 won, 2 lost, 5 out while the others play on, 6 draw.
 #[unsafe(no_mangle)]
 pub extern "C" fn state_of(p: u32) -> u32 {
     game(|g| {
         let out = g.players.get(p as usize).is_some_and(|pl| pl.defeated);
         match g.winner as u32 {
+            0 if g.state == 1 => 6,
             0 if out => 5,
             0 => 0,
             w if w == p => 1,
