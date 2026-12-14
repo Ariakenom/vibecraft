@@ -414,6 +414,11 @@ function resizeView() {
   resizeRenderer();
 }
 window.addEventListener("resize", resizeView);
+// The lobby fills the window. Gameplay leaves room for both HUD bars.
+new ResizeObserver(() => {
+  const box = stage.getBoundingClientRect();
+  if (view._w !== box.width || view._h !== box.height) resizeView();
+}).observe(stage);
 
 function clampCam() {
   // (The Globe goes all the way round, and can be seen whole.)
@@ -508,7 +513,7 @@ function bakeTerrain() {
   // A clean, almost flat green, like Totally Accurate Battle Simulator's fields:
   // only broad, gentle patches. Small 3D pieces (grass clumps, flowers,
   // pebbles; render3d.js) give the detail instead of painted strokes.
-  const LUSH = [90, 156, 62], DARK = [76, 138, 54], DRY = [118, 156, 66], EARTH = [130, 112, 78], ROCK = [138, 132, 118], SAND = [204, 186, 132], SEABED = [120, 132, 96], SNOW = [236, 240, 244], ICE = [226, 234, 242];
+  const LUSH = [105, 154, 87], DARK = [66, 122, 85], DRY = [172, 168, 91], EARTH = [148, 117, 81], ROCK = [141, 141, 136], SAND = [226, 204, 151], SEABED = [109, 151, 129], SNOW = [236, 240, 244], ICE = [226, 234, 242];
   // `beach`: paint the sand in. The 3D view draws its own crisp beaches in
   // the ground shader (render3d.js), so only the minimap wants it.
   const colourAt = (x, y, beach = true) => {
@@ -527,7 +532,7 @@ function bakeTerrain() {
     };
     const n1 = nz(1 / 9, 3), n2 = nz(1 / 3.5, 11), n3 = nz(1.3, 29);
     let c = mixc(LUSH, DARK, Math.max(0, Math.min(1, (n1 - 0.45) * 2.0)));
-    c = mixc(c, DRY, Math.max(0, Math.min(1, (n2 - 0.66) * 2)) * 0.6);
+    c = mixc(c, DRY, Math.max(0, Math.min(1, (n2 - 0.55) * 2.3)) * 0.78);
     const sl = slopeAt(x, y), ht = hAt(x, y);
     c = mixc(c, EARTH, Math.max(0, Math.min(1, (sl - 0.18) * 4)));
     c = mixc(c, ROCK, Math.max(0, Math.min(1, (sl - 0.38) * 4)));
@@ -548,7 +553,7 @@ function bakeTerrain() {
   for (let i = 0; i < MW * MH; i++) {
     // Deep water blue, shallow fords a paler blue-green, land its colours.
     // (6: past the rim of a round map, the World's: the dark beyond.)
-    const c = ter[i] === 1 ? [40, 96, 118] : ter[i] === 6 ? [14, 18, 30] : ter[i] === 5 ? [92, 150, 150] : colourAt((i % MW) + 0.5, ((i / MW) | 0) + 0.5);
+    const c = ter[i] === 1 ? [24, 93, 120] : ter[i] === 6 ? [14, 28, 42] : ter[i] === 5 ? [73, 171, 162] : colourAt((i % MW) + 0.5, ((i / MW) | 0) + 0.5);
     img.data.set([c[0], c[1], c[2], 255], i * 4);
   }
   sc.putImageData(img, 0, 0);
@@ -597,7 +602,7 @@ function updateFog() {
   const fog = u8(W.fog_ptr(), MW * MH);
   const d = fogImg.data;
   for (let i = 0; i < MW * MH; i++) {
-    d[i * 4] = 10; d[i * 4 + 1] = 9; d[i * 4 + 2] = 7;
+    d[i * 4] = 8; d[i * 4 + 1] = 22; d[i * 4 + 2] = 30;
     d[i * 4 + 3] = fog[i] === 0 ? 255 : fog[i] === 1 ? 120 : 0;
   }
   fogCtx.putImageData(fogImg, 0, 0);
@@ -636,7 +641,7 @@ const WorldMap = {
     const d = this.fogImg.data;
     for (let p = 0; p < this.look.length; p++) {
       const f = fog[this.look[p]];
-      d[p * 4] = 10; d[p * 4 + 1] = 9; d[p * 4 + 2] = 7; d[p * 4 + 3] = f === 0 ? 255 : f === 1 ? 120 : 0;
+      d[p * 4] = 8; d[p * 4 + 1] = 22; d[p * 4 + 2] = 30; d[p * 4 + 3] = f === 0 ? 255 : f === 1 ? 120 : 0;
     }
     this.fogCtx.putImageData(this.fogImg, 0, 0);
   },
@@ -4124,6 +4129,7 @@ const Boot = {
   // A live map behind the title screen.
   newGame();
   running = false; titleSpin = true;
+  cam.dist = 16; cam.pitch = 0.69;
   renderLobby();
   Boot.step("Lighting the scene…", 0.8);
   await Boot.breathe();

@@ -472,7 +472,11 @@ function withFow(mat, extra) {
       // (The Globe goes round: x has no outside, and wraps for the lookup.)
       vec2 fowAt = uGlobe.x > 0.0 ? vec2(mod(vFowW.x, uMapSize.x), vFowW.y) : vFowW;
       float fowOut = uRound > 0.0 ? length(vFowW - uMapSize * 0.5) - uRound : uGlobe.x > 0.0 ? max(-vFowW.y, vFowW.y - uMapSize.y) : max(max(-vFowW.x, vFowW.x - uMapSize.x), max(-vFowW.y, vFowW.y - uMapSize.y));
-      gl_FragColor.rgb *= mix(texture2D(uFow, fowAt / uMapSize).r, 1.0, smoothstep(0.0, 2.5, fowOut));`);
+      float visibility = mix(texture2D(uFow, fowAt / uMapSize).r, 1.0, smoothstep(0.0, 2.5, fowOut));
+      // Unseen ground stays opaque. Remembered terrain fades into blue-grey.
+      vec3 ink = vec3(0.032, 0.066, 0.092);
+      vec3 memory = vec3(dot(gl_FragColor.rgb, vec3(0.22, 0.68, 0.1))) * vec3(0.77, 0.94, 1.04);
+      gl_FragColor.rgb = mix(ink, mix(memory, gl_FragColor.rgb, visibility), visibility);`);
     if (fs.includes("#include <lights_fragment_begin>")) {
       fs = fs.replace("#include <lights_fragment_begin>", THREE.ShaderChunk.lights_fragment_begin.replace(
         "getDirectionalLightInfo( directionalLight, directLight );",
@@ -499,7 +503,14 @@ const WIND_GLSL = `
 
 // Flags: entity models carry an `aWave` attribute (0 except on flag cloth,
 // where it's the distance from the pole) and the cloth ripples sideways.
+// Soft reflected skylight on silhouettes, shared by skinned and rigid models.
+function edgeLight(sh) {
+  sh.fragmentShader = sh.fragmentShader.replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+    float edgeLight = 1.0 - clamp(dot(normal, normalize(vViewPosition)), 0.0, 1.0);
+    totalEmissiveRadiance += edgeLight * edgeLight * (diffuseColor.rgb * 0.19 + vec3(0.013, 0.023, 0.032));`);
+}
 function flagPatch(sh) {
+  edgeLight(sh);
   sh.uniforms.uTime = timeUniform;
   sh.uniforms.uSway = swayUniform;
   sh.vertexShader = "attribute float aWave;\n" + WIND_GLSL + sh.vertexShader.replace("#include <begin_vertex>", `#include <begin_vertex>
@@ -534,6 +545,11 @@ const TREE_SWAY_GLSL = `#include <begin_vertex>
   float leaf = smoothstep(0.45, 0.8, position.y) * uSway * g;
   transformed += vec3(sin(uTime * 7.0 + position.y * 23.0 + base.x * 3.0), 0.0, cos(uTime * 6.3 + position.x * 19.0 + base.y * 3.0)) * 0.012 * leaf;`;
 function treePatch(sh) {
+  // Cool leaf undersides and sunlit tips, using the existing local normals.
+  sh.vertexShader = sh.vertexShader.replace("#include <color_vertex>", `#include <color_vertex>
+    #ifdef USE_COLOR
+      vColor.rgb *= mix(vec3(0.69, 0.81, 0.92), vec3(1.19, 1.12, 0.92), normal.y * 0.5 + 0.5);
+    #endif`);
   sh.uniforms.uTime = timeUniform;
   sh.uniforms.uSway = swayUniform;
   sh.vertexShader = WIND_GLSL + sh.vertexShader.replace("#include <begin_vertex>", TREE_SWAY_GLSL);
@@ -625,14 +641,19 @@ function groundPatch(sh) {
       float line = 0.13 + (gn - 0.5) * 0.18;               // the height where grass gives way to sand
       float sandAmt = 1.0 - smoothstep(line - 0.008, line + 0.008, vGW.y);
       float grain = gnz.y, grain2 = gnz.z;
-      vec3 dry = vec3(0.60, 0.49, 0.24), wet = vec3(0.33, 0.25, 0.12);
+      vec3 dry = vec3(0.78, 0.63, 0.36), wet = vec3(0.38, 0.29, 0.18);
       vec3 sand = mix(dry, wet, smoothstep(${(WATER_Y + 0.14).toFixed(3)}, ${(WATER_Y + 0.01).toFixed(3)}, vGW.y));
       sand *= 0.9 + 0.12 * grain + 0.08 * grain2;
       // Below the waterline the painted seabed shows through.
       sandAmt *= smoothstep(${(WATER_Y - 0.3).toFixed(3)}, ${(WATER_Y - 0.08).toFixed(3)}, vGW.y);
       // A slightly darker rim of grass along the beach makes the edge read.
       float rim = smoothstep(line + 0.008, line + 0.02, vGW.y) * (1.0 - smoothstep(line + 0.03, line + 0.07, vGW.y));
-      vec3 grass = diffuseColor.rgb * (1.0 - 0.14 * rim);   // flat: the 3D clumps carry the detail
+      // Reuse the shore noise for sun-bleached patches and fine flecks.
+      float field = smoothstep(0.22, 0.76, gn + (grain2 - 0.5) * 0.13);
+      float meadow = smoothstep(0.13, 0.32, vGW.y) * smoothstep(0.0, 0.07, diffuseColor.g - diffuseColor.r);
+      vec3 tint = mix(vec3(0.74, 0.88, 1.05), vec3(1.24, 1.09, 0.91), field);
+      vec3 grass = diffuseColor.rgb * mix(vec3(1.0), tint, meadow) * (1.0 - 0.17 * rim);
+      grass *= 1.0 + (grain2 - 0.5) * 0.065 + (grain - 0.5) * 0.033;
       diffuseColor.rgb = mix(grass, sand, sandAmt);
     }`);
 }
@@ -1214,12 +1235,25 @@ function buildingModel(kind, owner) {
       banner(-0.75, 0.65, 1.0);
       break;
     case K.Hut: {
-      // A round hut: daub walls, a thatched cone with a smoke hole, a door.
-      m.add(cyl(0.62, 0.66, 0.55, 12), "#b8a07a", 0, 0.28, 0);
-      m.add(cone(0.86, 0.75, 12), "#b8913f", 0, 0.92, 0);
-      m.add(cone(0.12, 0.12, 8), "#7a5f2a", 0, 1.32, 0);
-      m.add(box(0.22, 0.36, 0.04), DARKWOOD, 0, 0.18, 0.65);
-      m.add(box(0.26, 0.18, 0.22), "#8a6438", 0.62, 0.09, 0.45); // a woodpile
+      // Limewashed walls, split-log frame and overlapping courses of thatch.
+      m.add(cyl(0.62, 0.66, 0.55, 12), "#e8c994", 0, 0.28, 0);
+      m.add(cyl(0.68, 0.7, 0.12, 12), "#807466", 0, 0.06, 0);
+      for (let i = 0; i < 10; i++) {
+        const a = (i + 0.5) * Math.PI / 5;
+        m.add(cyl(0.033, 0.046, 0.49, 5), DARKWOOD, 0.63 * Math.sin(a), 0.33, 0.63 * Math.cos(a));
+      }
+      for (let i = 0; i < 4; i++) {
+        const r = 0.89 - i * 0.2;
+        m.add(cyl(r - 0.22, r, 0.209, 14), ["#a26830", "#c48d40", "#d4a450", "#e0b664"][i], 0, 0.642 + i * 0.184, 0);
+      }
+      m.add(cyl(0.108, 0.13, 0.075, 8), DARKWOOD, 0, 1.308, 0);
+      m.add(box(0.29, 0.4, 0.05), DARKWOOD, 0, 0.21, 0.65);
+      m.add(box(0.37, 0.05, 0.12), WOOD, 0, 0.43, 0.66);
+      m.add(box(0.38, 0.06, 0.21), STONE2, 0, 0.03, 0.774);
+      for (const [x, y] of [[0.56, 0.065], [0.7, 0.065], [0.63, 0.176]]) {
+        m.add(cyl(0.068, 0.068, 0.36, 7).rotateX(1.57), "#865036", x, y, 0.47);
+        m.add(cyl(0.049, 0.049, 0.01, 7).rotateX(1.57), "#dfb273", x, y, 0.652);
+      }
       m.add(cyl(0.02, 0.02, 0.8, 5), DARKWOOD, -0.72, 0.4, 0.55); m.flag(0.24, 0.15, team, -0.6, 0.72, 0.55);
       break;
     }
@@ -1232,7 +1266,11 @@ function buildingModel(kind, owner) {
       m.add(box(1.5, 0.16, 1.0), STONE2, 0, 0.08, -0.4);
       m.add(box(1.4, 0.62, 0.92), "#8a6a42", 0, 0.47, -0.4);
       for (const x of [-0.69, 0.69]) for (const z of [-0.85, 0.05]) m.add(box(0.07, 0.66, 0.07), DARKWOOD, x, 0.47, z);
-      m.add(roof(1.58, 1.1, 0.55), "#5a4a3a", 0, 0.78, -0.4);
+      m.add(roof(1.58, 1.1, 0.55), "#37515b", 0, 0.78, -0.4);
+      m.add(box(1.65, 0.065, 0.08), "#c68847", 0, 1.337, -0.4);
+      for (const x of [-0.74, -0.37, 0, 0.37, 0.74]) for (const side of [-1, 1]) {
+        m.add(box(0.04, 0.05, 0.78).rotateX(side * Math.PI / 4), "#637879", x, 1.065, -0.4 + side * 0.275);
+      }
       m.add(box(0.62, 0.48, 0.03), "#2a1f15", 0, 0.38, 0.07);       // the open door
       m.add(box(0.7, 0.06, 0.05), DARKWOOD, 0, 0.64, 0.08);           // its lintel
       // The pier: planks across two beams on posts, out past the footprint.
@@ -1256,13 +1294,19 @@ function buildingModel(kind, owner) {
       break;
     }
     case K.Orchard: {
-      // A shed and four small fruit trees.
+      // A red tile shed, three fruit trees and a split rail fence.
+      for (const z of [-0.88, 0.88]) for (const side of [-1, 1]) {
+        for (const x of [0.26, 0.84]) m.add(box(0.055, 0.31, 0.055), DARKWOOD, x * side, 0.18, z);
+        for (const y of [0.15, 0.26]) m.add(box(0.63, 0.04, 0.04), "#d3ac74", 0.55 * side, y, z);
+      }
       m.add(box(1.85, 0.06, 1.85), "#5e7a3a", 0, 0.03, 0);
-      m.add(box(0.5, 0.4, 0.4), "#9a7448", -0.55, 0.2, -0.6).add(roof(0.6, 0.5, 0.25), "#6b4d2d", -0.55, 0.4, -0.6);
+      m.add(box(0.5, 0.4, 0.4), "#9a7448", -0.55, 0.2, -0.6).add(roof(0.6, 0.5, 0.25), "#af4f32", -0.55, 0.4, -0.6);
       for (const [x, z] of [[0.45, -0.45], [0.45, 0.45], [-0.45, 0.45]]) {
         m.add(cyl(0.04, 0.05, 0.4, 5), DARKWOOD, x, 0.2, z);
-        m.add(ball(0.28, 0), "#4d7f38", x, 0.55, z);
-        for (let i = 0; i < 4; i++) { const a = i * 1.7 + x; m.add(ball(0.05, 0), "#d8573e", x + Math.cos(a) * 0.2, 0.5 + (i % 2) * 0.12, z + Math.sin(a) * 0.2); }
+        m.add(ball(0.3, 0), "#49773b", x, 0.53, z);
+        m.add(ball(0.2, 0), "#78a145", x + 0.08, 0.716, z - 0.04);
+        m.add(ball(0.19, 0), "#67943d", x - 0.15, 0.61, z + 0.06);
+        for (let i = 0; i < 4; i++) { const a = i * 1.7 + x; m.add(ball(0.063, 0), "#ef5234", x + Math.cos(a) * 0.25, 0.56 + (i % 2) * 0.1, z + Math.sin(a) * 0.25); }
       }
       m.add(box(0.06, 0.6, 0.06), DARKWOOD, -0.85, 0.3, 0.85); m.flag(0.26, 0.16, team, -0.72, 0.52, 0.85);
       break;
@@ -1873,8 +1917,8 @@ function initRenderer() {
 
   // A cool sky fill and a warm, fairly low afternoon sun: long shadows and
   // warm light against cool shade.
-  scene.add(new THREE.HemisphereLight("#cfe1f2", "#54462f", 1.35));
-  const sun = new THREE.DirectionalLight("#ffe4bd", 2.9);
+  scene.add(new THREE.HemisphereLight("#d6edff", "#80644b", 1.5));
+  const sun = new THREE.DirectionalLight("#ffe1b1", 2.68);
   sun.castShadow = true;
   sun.shadow.mapSize.set(2048, 2048);
   sun.shadow.bias = -0.0004;
@@ -1898,8 +1942,8 @@ function initRenderer() {
   R3.raycaster = new THREE.Raycaster();
 
   // Selection rings, shared geometry; each selected thing gets a mesh.
-  R3.ringGeo = new THREE.RingGeometry(0.85, 1, 28).rotateX(-Math.PI / 2);
-  R3.ringMats = [null, new THREE.MeshBasicMaterial({ color: "#9cf27f", transparent: true, opacity: 0.9, depthWrite: false }), new THREE.MeshBasicMaterial({ color: "#ff8a6e", transparent: true, opacity: 0.9, depthWrite: false })];
+  R3.ringGeo = new THREE.RingGeometry(0.9, 1, 56).rotateX(-Math.PI / 2);
+  R3.ringMats = [null, new THREE.MeshBasicMaterial({ color: "#85ffd4", transparent: true, opacity: 0.9, depthWrite: false }), new THREE.MeshBasicMaterial({ color: "#ff8a6e", transparent: true, opacity: 0.9, depthWrite: false })];
 
   // Arrows: one instanced mesh, up to 256 in flight.
   const ag = new THREE.BoxGeometry(0.42, 0.025, 0.025);
@@ -2408,7 +2452,7 @@ function buildWater() {
         if (dRaw < -0.01) discard;
         float d = clamp(dRaw, 0.0, 2.0);
         // Light is soaked up with depth: turquoise in the shallows, deep blue out at sea.
-        vec3 shallow = vec3(0.02, 0.40, 0.52), deep = vec3(0.005, 0.07, 0.24);
+        vec3 shallow = vec3(0.038, 0.57, 0.49), deep = vec3(0.009, 0.092, 0.19);
         float deepness = 1.0 - exp(-d * 3.0);
         diffuseColor.rgb = mix(shallow, deep, deepness);
         // The open sea isn't one flat blue: wide slow patches, a little
@@ -2418,7 +2462,7 @@ function buildWater() {
         for (int s = 0; s < 4; s++) { vec2 q; float k; float w = globeSeamAt(vWPos, s, q, k); if (w > 0.0) looks = mix(looks, seaLooks(q), w); }
         #endif
         float bank = looks.x;
-        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.012, 0.15, 0.34), smoothstep(0.4, 0.75, bank) * deepness * 0.75);
+        diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.014, 0.235, 0.315), smoothstep(0.4, 0.75, bank) * deepness * 0.75);
         // How far past the map's edge (tiles): out there the sea melts into
         // a haze, so the end of the world reads as distance, not as a wall.
         vec2 mapWH = uHeightBox.zw - 2.0 * uHeightBox.xy;
@@ -2432,7 +2476,7 @@ function buildWater() {
         // Foam: a broken line where the water meets the sand, and waves of
         // it washing in and out just beyond.
         float fn = looks.z;
-        float edge = 1.0 - smoothstep(0.0, 0.008 + 0.022 * fn, d);
+        float edge = 1.0 - smoothstep(0.0, 0.013 + 0.034 * fn, d);
         // (The wobble along the shore blends at the Globe's seams too.)
         float wob = sin(vWPos.x * 1.7) * 1.5 + cos(vWPos.y * 1.3) * 1.5;
         #ifdef GLOBE_SEAMS
@@ -2525,7 +2569,7 @@ function tuftGeometry() {
     g.rotateZ((k - 2.5) * 0.18);
     g.rotateY(k * 1.05);
     const a = k * 1.05;
-    m.add(g, ["#6aa83c", "#4d8a2e", "#86bf4c"][k % 3], Math.cos(a) * 0.03, 0, Math.sin(a) * 0.03);
+    m.add(g, ["#76a455", "#537e46", "#b2c969"][k % 3], Math.cos(a) * 0.03, 0, Math.sin(a) * 0.03);
   }
   return m.build();
 }
@@ -2830,6 +2874,11 @@ function placeCamera() {
   }
   c.position.set(cam.x + Math.sin(cam.yaw) * horiz, lookY + up, cam.y + Math.cos(cam.yaw) * horiz);
   c.lookAt(cam.x, lookY, cam.y);
+  // Compose the title view beside the lobby on wide screens.
+  if (titleSpin && view._w >= 1150) {
+    const panelWidth = Math.min(585, view._w * 0.52) + 58 + view._w * 0.06;
+    c.translateX(-panelWidth / view._h * cam.dist * Math.tan(c.fov * Math.PI / 360));
+  }
   c.updateMatrixWorld();
   // The sun's shadow camera follows the view so shadows stay sharp.
   const s = R3.sun, ext = cam.dist * 1.1 + 6;
@@ -2982,17 +3031,43 @@ function campfire() {
   if (!campfireGeo) {
     const m = new Model();
     const H = SQUARE_HALF, k = 0.14;
-    // A dark kerb that reaches into the ground (so slopes don't show under
-    // it), light stone inside, a paler square round the statue, and paths
-    // of darker stone from it to the middle of each side.
-    m.add(box(H * 2, 0.5, H * 2), "#7d766a", 0, -0.17, 0);
-    m.add(box(H * 2 - k * 2, 0.1, H * 2 - k * 2), "#bdb29d", 0, 0.05, 0);
-    m.add(box(2.2, 0.12, 2.2), "#a29a88", 0, 0.06, 0);
-    m.add(box(1.96, 0.14, 1.96), "#d3c9b4", 0, 0.07, 0);
-    const path = H - k - 1.1;
-    for (const [x, z, w, d] of [[0, 1.1 + path / 2, 0.5, path], [0, -1.1 - path / 2, 0.5, path], [1.1 + path / 2, 0, path, 0.5], [-1.1 - path / 2, 0, path, 0.5]]) m.add(box(w, 0.13, d), "#a29a88", x, 0.065, z);
-    // Stone bollards along the edges, either side of the paths.
-    for (const t of [-1.4, -0.7, 0.7, 1.4]) for (const [x, z] of [[t, H - 0.25], [t, -H + 0.25], [H - 0.25, t], [-H + 0.25, t]]) m.add(cyl(0.08, 0.1, 0.3, 8), "#8f887b", x, 0.2, z);
+    // Limestone plaza. Keep everything below ankle height on the four
+    // main approaches so moving workers still read against the stone.
+    m.add(box(2 * H, 0.5, 2 * H), "#69665e", 0, -0.17, 0);
+    const step = (H - k) / 5;
+    const paving = ["#c4b79e", "#bcae93", "#cdbfa9", "#c8baa1"];
+    for (let i = -5; i < 5; i++) for (let j = -5; j < 5; j++) {
+      const x = (i + 0.5) * step, z = (j + 0.5) * step;
+      const path = Math.min(Math.abs(x), Math.abs(z)) < step;
+      const tone = paving[Math.floor(hash2(i + 9, j + 7) * paving.length)];
+      m.add(box(step - 0.012, 0.026, step - 0.012), path ? "#e4d7b8" : tone, x, 0.09, z);
+    }
+    // A bronze compass rose around the plinth.
+    for (const [radius, y, color] of [[1.24, 0.11, "#8d693b"], [1.18, 0.12, "#edcb7c"],
+      [1.13, 0.13, "#40565a"], [0.81, 0.14, "#d0b886"], [0.74, 0.15, "#ede0c7"]]) {
+      m.add(cyl(radius, radius, 0.025, 32), color, 0, y, 0);
+    }
+    for (let i = 0; i < 16; i++) {
+      const a = i * Math.PI / 8;
+      m.add(box(0.11, 0.016, i % 2 ? 0.11 : 0.25), i % 2 ? "#efe4c8" : "#f1be5b",
+        Math.sin(a) * 0.96, 0.146, Math.cos(a) * 0.96, a);
+    }
+    for (const sx of [-1, 1]) for (const sz of [-1, 1]) {
+      // Four walled planting beds leave the outer flagpoles clear.
+      const x = sx * 1.78, z = sz * 1.78;
+      m.add(box(0.78, 0.18, 0.78), "#796958", x, 0.18, z);
+      m.add(box(0.84, 0.08, 0.84), "#dfcda8", x, 0.295, z);
+      m.add(box(0.69, 0.025, 0.69), "#644a34", x, 0.34, z);
+      for (let i = 0; i < 5; i++) {
+        const a = i * 1.257, dx = Math.sin(a) * 0.2, dz = Math.cos(a) * 0.2;
+        m.add(ball(0.196, 0), i % 2 ? "#45774a" : "#699449", x + dx, 0.411, z + dz);
+        m.add(ball(0.062, 0), i % 2 ? "#ffd371" : "#d9664b", x + dx, 0.582, z + dz);
+      }
+      for (const [px, pz] of [[sx * 0.69, sz * 2.27], [sx * 2.27, sz * 0.69]]) {
+        m.add(cyl(0.082, 0.116, 0.32, 8), "#88775f", px, 0.26, pz);
+        m.add(cyl(0.118, 0.118, 0.066, 8), "#d8bc82", px, 0.44, pz);
+      }
+    }
     campfireGeo = m.build();
     flameGeo = new THREE.ConeGeometry(0.09, 0.3, 7);
     flameMat = new THREE.MeshBasicMaterial({ color: "#ffb347", transparent: true, opacity: 0.9 });
@@ -3300,7 +3375,7 @@ function setRing(o, on, size) {
   if (on && !o.ring) {
     o.ring = new THREE.Mesh(R3.ringGeo, R3.ringMats[o.owner === ME ? 1 : 2]);
     o.ring.scale.setScalar(size);
-    o.ring.position.y = 0.04;
+    o.ring.position.y = o.kind === K.Capitol ? 0.18 : 0.04;
     o.ring.renderOrder = 2;
     o.root.add(o.ring);
   }
@@ -4922,6 +4997,11 @@ function icon(k, owner, px) {
     t.position.set(...(mdl.rig ? mdl.rig.toolAt : mdl.pivot));
     t.rotation.z = mdl.rig ? (k === K.Spearman || k === K.Swordsman ? -0.25 : k === K.Worker ? -0.4 : 0) : -(mdl.toolTilt || 0);
     g.add(t);
+  }
+  if (k === K.Capitol && campfireGeo) {
+    const plaza = new THREE.Mesh(campfireGeo, mat);
+    plaza.userData.noCull = true;
+    g.add(plaza);
   }
   g.rotation.y = isBld(k) ? -0.6 : -0.9;
   scene.add(g);
