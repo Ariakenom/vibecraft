@@ -290,6 +290,10 @@ kbd.k { font: 500 12px var(--body); background: var(--panel-hi); border: 1px sol
 
 /* tech tree */
 .tech { width: min(1400px, 100%); }
+#eraGuide { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0 16px; padding: 10px 14px; border-left: 3px solid var(--bronze); background: var(--well); border-radius: 4px; }
+#eraGoal { color: var(--bronze); font-weight: 500; font-size: 17px; }
+#eraAdvice { margin: 3px 0 0; color: var(--ink); font-size: 15px; }
+#findHome { flex: none; }
 #techBody { display: grid; grid-template-columns: minmax(0, 2fr) repeat(5, minmax(0, 1fr)); gap: 12px; }
 .era-list { display: grid; gap: 8px; align-content: start; }
 .era-col.wide .era-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -789,7 +793,10 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
         <h1 style="font-size: 30px">Tech tree</h1>
         <button class="ghost" id="techClose">Close</button>
       </div>
-      <p class="note">Nothing is researched: each building unlocks the next, and eras come as your houses grow.</p>
+      <div id="eraGuide">
+        <div><strong id="eraGoal"></strong><p id="eraAdvice"></p></div>
+        <button class="ghost" id="findHome">Find house</button>
+      </div>
       <div id="techBody"></div>
     </div>
   </div>

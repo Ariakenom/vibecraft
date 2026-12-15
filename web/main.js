@@ -1028,8 +1028,9 @@ function renderTopBar() {
   topBar.pop.className = "chip pop" + (hungry ? " full" : "");
   topBar.pop.innerHTML = `<svg viewBox="0 0 16 16"><circle cx="8" cy="4.5" r="2.8" fill="#d9c9a8"/><path d="M2.5 15c0-3.6 2.4-6 5.5-6s5.5 2.4 5.5 6z" fill="#d9c9a8"/></svg>${freeP}<small>/ ${all}</small>${hungry ? ` · ${hungry} unsupplied` : ""}`;
   renderIdleBtn(W.count_stray_workers());
-  topBar.era.textContent = `${ERA_NAMES[eraIndex()]} era`;
   const nextEra = eraIndex() + 1;
+  const progress = nextEra <= W.era_progress(2) ? ` · ${W.era_progress(0)}/${W.era_progress(1)}` : "";
+  topBar.era.textContent = ERA_NAMES[eraIndex()] + " era" + progress;
   topBar.era.title = nextEra <= W.era_progress(2)
     ? `Tech tree (K). ${HOUSE_NAMES[nextEra]}s: ${W.era_progress(0)} of ${W.era_progress(1)} for the ${ERA_NAMES[nextEra]} era.`
     : "Tech tree (K)";
@@ -1118,7 +1119,62 @@ function toggleTech() {
   renderTech();
   p.hidden = false;
 }
+// Inspect only the local player's completed homes, and only while the
+// tree is open. Prefer an upgrade the player can actually make now.
+function eraGuide() {
+  const era = W.era(), next = era + 1;
+  if (next > W.era_progress(2)) return { goal: ERA_NAMES[era] + " era", advice: "You have reached the last era." };
+  const need = W.era_progress(1), done = W.era_progress(0);
+  const goal = `${ERA_NAMES[next]} era · ${done}/${need} ${HOUSE_NAMES[next].toLowerCase()}s`;
+  if (observe) return { goal, advice: "New eras unlock as houses grow." };
+  let best, ready = 0;
+  for (let i = 0; i < entCount; i++) {
+    const k = E(i,F.kind);
+    if (!HOUSE_UP[k] || E(i,F.owner) !== ME || E(i,F.flags) & 2) continue;
+    const tier = stat(k,10);
+    if (tier > era) continue;
+    const id = E(i,F.id), st = W.house_upgrade_state(id);
+    const goods = W.house_goods(id), missing = house_room(k,goods);
+    const empty = E(i,F.beds) - E(i,F.residents);
+    if (!st) ready++;
+    const score = (st === 0 ? 10000 : st >= 1000 ? 1000 : 0) + tier * 100 - missing * 10 - empty;
+    if (!best || score > best.score) best = {i,k,id,st,goods,missing,empty,score};
+  }
+  if (!best) return {goal, advice: "Build huts and supply them with food. Full houses can be upgraded with Z."};
+  const {i,k,id,st,goods,missing,empty} = best;
+  const name = NAMES[k], up = NAMES[HOUSE_UP[k][0]];
+  let advice;
+  if (!st) advice = `${ready} ready to upgrade. Select this ${name} and press Z to make ${aN(up)}.`;
+  else if (st >= 1000) advice = name + " → " + up + " · " + explain(st);
+  else if (missing > 0) {
+    const wants = houseWants(k, goods).wants;
+    const names = wants.map(r => RES_NAMES[r].toLowerCase());
+    const producer = producerOf(nextWant(k, goods));
+    advice = `${name} needs ${missing} more ${missing === 1 ? "good" : "goods"} from ${names.join(", ")}.`;
+    if (producer != null) advice += ` Try ${aN(NAMES[producer])}.`;
+  } else if (empty > 0) advice = `Waiting for ${empty} more ${empty === 1 ? "resident" : "residents"} in this ${name}.`;
+  else advice = "Fill every bed and supply the goods shown on the house.";
+  return {goal, advice, id, x:E(i,F.x), y:E(i,F.y), ready:!st};
+}
+
+function renderEraGuide() {
+  const g = eraGuide(), btn = $("findHome");
+  $("eraGoal").textContent = g.goal;
+  $("eraAdvice").textContent = g.advice;
+  btn.hidden = g.id == null;
+  btn.textContent = g.ready ? "Select upgrade" : "Find house";
+  btn.onclick = () => {
+    const i = byId.get(g.id);
+    if (i == null || E(i,F.owner) !== ME || observe) return renderEraGuide();
+    $("techScreen").hidden = true;
+    setAmode(false);
+    setSelection([g.id]);
+    centerOn(g.x, g.y);
+    renderSelection(true);
+  };
+}
 function renderTech() {
+  renderEraGuide();
   const body = $("techBody");
   body.replaceChildren();
   const reached = eraIndex();
@@ -1130,7 +1186,7 @@ function renderTech() {
     col.innerHTML = `<h3>${["I", "II", "III", "IV", "V", "VI"][era]} · ${name}</h3>` +
       `<div class="era-house"><b>${HOUSE_NAMES[era]}</b><span>up to ${max} goods, ${max * 2} people</span><span class="cost inline">${goods.map(r => `<span title="${RES_NAMES[r]}">${resIcon(r)}</span>`).join("")}</span></div>`;
     // Buildings first, then units, each in Rust's order.
-    const kinds = allKinds().filter(k => W.kind_era(k) === era && k !== K.Capitol && k !== K.Worker);
+    const kinds = allKinds().filter(k => W.kind_era(k) === era && k !== K.Capitol && k !== K.Worker && ![K.Blacksmith, K.DrillGround, K.RailDepot].includes(k));
     kinds.sort((a, b) => isBld(b) - isBld(a));
     const list = document.createElement("div"); list.className = "era-list";
     for (const k of kinds) list.append(techCard(k));
@@ -2374,6 +2430,7 @@ function loop(now) {
       renderSelection(false); t = Prof.add("HUD: selection", t);
       renderScoreboard(false); t = Prof.add("HUD: scoreboard", t);
     }
+    if (frame % 30 === 0 && !$("techScreen").hidden) renderEraGuide();
     if (frame % 30 === 0 && !$("menuScreen").hidden) renderGameSeats(false);
     syncObserverUi();
     Prof.add("HUD: other", t);
