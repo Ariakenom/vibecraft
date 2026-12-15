@@ -10,16 +10,16 @@
 
 ## Nuke graphics and aftermath
 
-- [ ] **Start with the crater.** Compare the current flat discs with a shallow bowl, a broken raised rim and an irregular scorch pattern that follows the terrain. Check that the edge of impassable ground is clear at normal zoom. Test hills, coastlines, overlapping craters and globe seams.
+- [x] **Start with the crater.** Added a raised broken rim, dark center, rock fragments and terrain-following scorch marks. The blocked area is unchanged. Check the look at steep coastlines in play.
 - [ ] **Review the full effect from flash to crater.** Watch the expanding ring, dust and fading cloud at normal speed and fast-forward. Check for an abrupt switch to the permanent crater, especially with effects turned down.
 - [ ] **Check what survives a reload.** Save and reload, rewind a replay and revisit through fog. Look for duplicate rims, floating marks or changes visible before the player returns.
 
-## Related visual ideas to try
+## Related visual changes
 
-- [ ] **Building destruction.** Try a brief collapse followed by rubble that clears as the site becomes usable. Check that players can tell when they can rebuild.
-- [ ] **Ground impacts.** Compare temporary dirt divots, scattered stones and scorch marks on grass, sand and rock. Keep them distinct from permanent craters and cap the number visible in a long battle.
-- [ ] **Ships and water impacts.** Try a listing hull, a spreading wake and fading debris. Check that the shoreline splits spray from dust and that wreckage cannot be mistaken for a selectable ship.
-- [ ] **Aircraft losses.** Follow the falling aircraft with a short smoke trail and match the final effect to land or water. Check that the shadow and selection ring disappear at the right moment.
+- [x] **Building destruction.** Rubble lingers for a few seconds after a collapse. The mark fades without blocking construction.
+- [x] **Ground impacts.** Added temporary marks with a shared cap of 48 marks and ripples. Checked expiry and clearing on a new map.
+- [x] **Ships and water impacts.** Ships list and sink with a spreading wake. Water impacts leave temporary ripples.
+- [x] **Aircraft losses.** Aircraft bank and descend, trailing smoke, then leave a ground impact or splash.
 
 ## Playtest before deciding
 

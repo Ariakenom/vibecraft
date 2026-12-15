@@ -2187,6 +2187,15 @@ function buildWorld() {
   for (const d of R3.dying) scene.remove(d.root);
   R3.dying = [];
   Fx.clear();
+  impactMarks.clear();
+  clearCraters();
+  R3.scorched = new Set();
+  for (const f of R3.fireballs || []) {
+    scene.remove(f.mesh);
+    f.mesh.geometry.dispose();
+    f.mesh.material.dispose();
+  }
+  if (R3.fireballs) R3.fireballs.length = 0;
   R3.popFrom = performance.now() + 1500; // (no popping in for what's there from the start)
   for (const k of ["terrain", "shore", "water", "tufts", "flowers", "pebbles"]) if (R3[k]) { disposeTree(R3[k]); R3[k] = null; }
   R3.fowTex?.dispose();
@@ -2725,7 +2734,7 @@ function inBlocks(blocks, geo, mat) {
 // (Re)position all tufts: called after the ground under a building is levelled.
 // With a region (corners ax..bx, ay..by), only the tufts in it.
 function placeTufts(ax = -1e9, ay = -1e9, bx = 1e9, by = 1e9) {
-  const blocked = t => { const b = R3.flattened; return b && b.has(t); };
+  const blocked = t => R3.flattened?.has(t) || R3.scorched?.has(t);
   const all = ax === -1e9;
   const put = (mesh, spots, pebbles) => {
     let lo = Infinity, hi = -1;
@@ -3522,6 +3531,52 @@ function setRing(o, on, size) {
 }
 
 const _frustum = new THREE.Frustum(), _pm = new THREE.Matrix4(), _sph = new THREE.Sphere();
+// Match a visible loss to its last drawn model. Losing sight of a damaged
+// ship or plane by itself must not spawn a wreck in the fog.
+function vehicleLost(kind, owner, x, y) {
+  let nearest, distance = 2.5;
+  for (const o of R3.objs.values()) {
+    if (o.kind !== kind || o.owner !== owner || o.x === undefined || o.lost) continue;
+    const d = GLOBE.on ? Math.hypot(...cubeDelta(x, y, o.x, o.y)) : Math.hypot(o.x-x, o.y-y);
+    if (d < distance) { nearest = o; distance = d; }
+  }
+  if (nearest) nearest.lost = true;
+}
+
+function vehicleFall(d, p) {
+  const {o, root, dir} = d;
+  if (isNaval(o.kind)) {
+    const sink = smooth(p);
+    o.body.rotation.x = dir * sink * 1.18;
+    o.body.rotation.z = -.48 * p * p;
+    root.position.y = WATER_Y - sink * sink * 2.8;
+    if (p > .28 && !d.wake) {
+      d.wake = true;
+      impactMarks.add(o.x, o.y, 1.65, true);
+      fxDustRing(o.x, o.y, .95, 14, FX_FOAM);
+    }
+    if (p > .68) root.scale.setScalar(1 - smooth((p-.68)/.32));
+    return;
+  }
+  const t = Math.min(1, p / .86), travel = 2.6*t - .6*t*t;
+  let x = o.x + Math.cos(o.face)*travel, z = o.y - Math.sin(o.face)*travel, turn = 0;
+  if (GLOBE.on) [x, z, turn] = cubeResolve(x, z);
+  const h = groundAt(x,z) + AIR_ALT*(1-t*t);
+  root.position.set(x, h, z);
+  root.rotation.y = o.face - turn*Math.PI/2;
+  o.body.rotation.x = dir * t * 2.7;
+  o.body.rotation.z = -Math.atan2(2*AIR_ALT*t, 2.6-1.2*t);
+  if (t < 1 && GFX.smoke && p >= (d.nextPuff || 0) && R3.puffs.length < 60 && fxSeen(x,z)) {
+    R3.puffs.push({x, y:z, h, t0:performance.now(), big:false, seed:Math.random()*6.28});
+    d.nextPuff = p + .09;
+  }
+  if (t === 1 && !d.landed) {
+    d.landed = true;
+    root.visible = false;
+    fxBlast(x, z, o.kind);
+  }
+}
+
 function render3d(alpha, now, dt) {
   const t = now / 1000;
   timeUniform.value = t;
@@ -3564,6 +3619,7 @@ function render3d(alpha, now, dt) {
     }
     const flags = E(i, F.flags);
     o.lastHp = E(i, F.hp) / E(i, F.maxhp);
+    if (o.lost) o.lost = false;
     o.residents = E(i, F.residents);
     if (kind === K.Worker && o.toolMesh) {
       const job = jobOf(o.residents, E(i, F.order));
@@ -3742,14 +3798,17 @@ function render3d(alpha, now, dt) {
     R3.objs.delete(o.id);
     if (o.ring) o.ring.visible = false;
     if (isBld(o.kind) && o.lastHp < 0.3) fxCollapse(o.x, o.y, stat(o.kind, 6));
-    if (o.lastHp < 0.3) R3.dying.push({ root: o.root, t0: now, building: isBld(o.kind), o, dir: hash2(o.id, 3) < 0.5 ? 1 : -1 });
+    const vehicle = isNaval(o.kind) || isAir(o.kind);
+    if (vehicle ? o.lost : o.lastHp < 0.3) R3.dying.push({ root: o.root, t0: now, vehicle, building: isBld(o.kind), o, dir: hash2(o.id, 3) < 0.5 ? 1 : -1 });
     else R3.scene.remove(o.root);
   }
   // (Kept in place rather than filtered into a new array each frame.)
   let keep = 0;
   for (const d of R3.dying) {
-    const p = (now - d.t0) / (d.building ? 1600 : d.o.bones ? RIG_DEATH_MS : 1200);
+    const p = (now - d.t0) / (d.vehicle ? (isNaval(d.o.kind) ? 2200 : 1050) : d.building ? 1600 : d.o.bones ? RIG_DEATH_MS : 1200);
+    if (d.vehicle) vehicleFall(d, Math.min(1, p));
     if (p >= 1) { R3.scene.remove(d.root); continue; }
+    if (d.vehicle) { R3.dying[keep++] = d; continue; }
     if (d.o.bones) animateRigDeath(d, p, dt);
     else if (d.building) { d.root.position.y -= dt * 1.6; d.root.rotation.z = Math.sin(p * 30) * 0.02; }
     else { d.root.children[0].rotation.x = -Math.min(1, p * 3) * Math.PI / 2; d.root.position.y -= p > 0.6 ? dt * 0.4 : 0; }
@@ -3771,6 +3830,7 @@ function render3d(alpha, now, dt) {
   updateCampfires(performance.now());
   updatePuffs(performance.now());
   Fx.update(Math.min(0.1, dt));
+  impactMarks.update(Math.min(0.1, dt));
   updateFlashes(performance.now());
   updateNukes(performance.now(), alpha);
   updateAimRings();
@@ -3787,7 +3847,7 @@ function render3d(alpha, now, dt) {
 // In flight: a missile on a high arc from its silo, trailing smoke, and a red
 // ring where it will fall, for everyone. When it lands (`nukeFlash`): a white
 // flash over the screen, a fireball that swells and fades, a column of smoke.
-// Craters: dark scorched discs, from the game's list, so saved games show them.
+// Rebuild the crater relief from the saved simulation positions.
 // Seconds per game tick, and a nuke's flight (defs.rs `NUKE_FLIGHT`).
 const TICK_S = 0.05, NUKE_FLIGHT_S = 20;
 function nukeMeshes() {
@@ -3803,6 +3863,115 @@ function nukeMeshes() {
   R3.craterMeshes = [];
   R3.fireballs = [];
 }
+// The raised lip surrounds the same 2.4-tile core as CRATER_RADIUS.
+// Bake the relief in world coordinates, leaving navigation and heights alone.
+function craterMesh(cx, cy) {
+  const seed = hash2(cx, cy) * 65536 | 0;
+  const rand = (i, salt) => hash2(i + seed, salt + seed);
+  const pos = [], colors = [], indices = [], c = new THREE.Color();
+  const segments = 72;
+  function vertex(x, z, h, color, value, alpha) {
+    const outer = Math.hypot(x - cx, z - cy) > 3;
+    if (GLOBE.on) [x, z] = cubeResolve(x, z);
+    const y = hAt(x, z);
+    // Let water show through the outer burn, including along coastlines.
+    const wet = y < WATER_Y && outer;
+    pos.push(x, Math.max(y, WATER_Y) + h, z);
+    c.setHex(color).multiplyScalar(value);
+    colors.push(c.r, c.g, c.b, wet ? 0 : alpha);
+  }
+  // Radius, height, colour and coverage from the floor to the ash fringe.
+  const profile = [
+    [0, .05, 0x211d22, 1], [.8, .065, 0x2b2528, 1], [1.52, .12, 0x3c3030, 1],
+    [1.94, .29, 0x5e4438, 1], [2.28, .63, 0x745144, 1], [2.48, .54, 0x987456, 1],
+    [2.87, .21, 0x71503b, 1], [3.32, .07, 0x473634, .97], [4.1, .055, 0x443630, .79],
+    [5.1, .046, 0x584436, .52], [6.25, .04, 0x694e37, .22], [7.6, .035, 0x765137, 0]
+  ];
+  for (let i = 0; i < segments; i++) {
+    const a = i * Math.PI * 2 / segments, dx = Math.cos(a), dz = Math.sin(a);
+    const lip = .54 + rand(i, 2) * .68 + .18 * Math.sin(5 * a + seed);
+    const streak = .78 + rand(i, 3) * .42;
+    for (let j = 0; j < profile.length; j++) {
+      const [radius, height, color, alpha] = profile[j];
+      const r = radius * (j < 7 ? .94 + .12 * rand(i, 1) : 1 + (streak - 1) * (j - 6) / 5);
+      const h = j >= 3 && j <= 6 ? height * lip : height;
+      const shade = j === 0 ? 1 : j < 3 ? .88 + .18 * rand(i, j + 7)
+        : .58 + .53 * rand(i, j + 7) + .16 * Math.sin(a + .8);
+      vertex(cx + dx*r, cy + dz*r, h, color, shade, alpha);
+      if (!j) continue;
+      const p = i * profile.length + j, q = ((i + 1) % segments) * profile.length + j;
+      indices.push(p-1, q, p, p-1, q-1, q);
+    }
+  }
+  // Angular fragments share the same draw call as the lip.
+  for (let i = 0; i < 80; i++) {
+    const a = rand(i, 27) * Math.PI * 2, d = 2.8 + rand(i, 28) ** 2 * 2.9;
+    const x = cx + d * Math.cos(a), z = cy + d * Math.sin(a);
+    const size = (.09 + .24 * rand(i, 29)) * (6 - d) / 3;
+    const top = pos.length / 3;
+    vertex(x, z, .1 + size * 1.3, 0xb28b64, 1, 1);
+    for (let k = 0; k < 5; k++) {
+      const b = a + k * Math.PI * .4;
+      vertex(x + size * Math.cos(b), z + size * Math.sin(b), .045, 0x503b32, .5 + rand(i, k), 1);
+      indices.push(top, top + 1 + (k + 1) % 5, top + 1 + k);
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 4));
+  geo.setIndex(indices);
+  const mat = withFow(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, alphaTest: .015, side: THREE.DoubleSide, depthWrite: true }));
+  mat.forceSinglePass = true;
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.userData.center = [cx, cy];
+  mesh.frustumCulled = !GLOBE.on;
+  return mesh;
+}
+
+function clearCraters(from = 0) {
+  if (!R3.craterMeshes) return;
+  for (const mesh of R3.craterMeshes.splice(from)) {
+    R3.scene.remove(mesh);
+    mesh.geometry.dispose();
+    mesh.material.dispose();
+  }
+}
+
+function syncCraters(count, info) {
+  let refresh;
+  for (let k = 0; k < R3.craterMeshes.length; k++) {
+    const [x, y] = R3.craterMeshes[k].userData.center;
+    if (k >= count || x !== info(k, 0) || y !== info(k, 1)) {
+      refresh = R3.craterMeshes.slice(k).map(m => m.userData.center);
+      clearCraters(k);
+      break;
+    }
+  }
+  while (R3.craterMeshes.length < count) {
+    const k = R3.craterMeshes.length;
+    const mesh = craterMesh(info(k, 0), info(k, 1));
+    R3.scene.add(mesh);
+    R3.craterMeshes.push(mesh);
+    (refresh ??= []).push(mesh.userData.center);
+  }
+  if (!refresh) return;
+  // Rebuild this small mask on changes only. A second crater can overlap
+  // the first, so undoing it must not restore grass inside the first one.
+  R3.scorched.clear();
+  for (const mesh of R3.craterMeshes) {
+    const [cx, cy] = mesh.userData.center;
+    for (let z = Math.floor(cy)-5; z <= cy+5; z++) for (let x = Math.floor(cx)-5; x <= cx+5; x++) {
+      if (Math.hypot(x+.5-cx, z+.5-cy) > 4.65) continue;
+      const [tx, ty] = GLOBE.on ? cubeResolveTile(x, z) : [x, z];
+      if (tx >= 0 && tx < MW && ty >= 0 && ty < MH) R3.scorched.add(ty * MW + tx);
+    }
+  }
+  for (const [x, z] of refresh) {
+    placeTufts(x-6, z-6, x+6, z+6);
+    if (GLOBE.on) for (const {qx: u, qy: v} of globeSeamImages(x, z)) placeTufts(u-6, v-6, u+6, v+6);
+  }
+}
+
 function updateNukes(now, alpha = 0) {
   if (!R3.scene || !W) return;
   nukeMeshes();
@@ -3857,32 +4026,11 @@ function updateNukes(now, alpha = 0) {
       if (R3.puffs && R3.puffs.length < 64) R3.puffs.push({ x: mx, y: my, h: mh, t0: now, big: false, seed: Math.random() * 6.28 });
     }
   }
-  // Craters.
-  const c = W.crater_count();
-  // Fewer craters than drawn (a replay starting, or jumping back), or not
-  // where they're drawn (another game): take those marks away.
-  for (let k = 0; k < R3.craterMeshes.length; k++) {
-    const g = R3.craterMeshes[k];
-    if (k >= c || g.position.x !== W.crater_info(k, 0) || g.position.z !== W.crater_info(k, 1)) {
-      for (const m of R3.craterMeshes.splice(k)) { R3.scene.remove(m); m.traverse(o => { if (o.geometry) o.geometry.dispose(); }); }
-      break;
-    }
-  }
-  while (R3.craterMeshes.length < c) {
-    const k = R3.craterMeshes.length, cx = W.crater_info(k, 0), cy = W.crater_info(k, 1);
-    const g = new THREE.Group();
-    g.add(new THREE.Mesh(new THREE.CircleGeometry(2.6, 40).rotateX(-Math.PI / 2), withFow(new THREE.MeshLambertMaterial({ color: "#2b241e" }))));
-    const scorch = new THREE.Mesh(new THREE.RingGeometry(2.6, 9.0, 48).rotateX(-Math.PI / 2), withFow(new THREE.MeshLambertMaterial({ color: "#3e3a2c", transparent: true, opacity: 0.6, depthWrite: false })));
-    scorch.position.y = 0.01; g.add(scorch);
-    const rim = new THREE.Mesh(new THREE.TorusGeometry(2.6, 0.25, 6, 40).rotateX(Math.PI / 2), withFow(new THREE.MeshLambertMaterial({ color: "#4a3e32" })));
-    g.add(rim);
-    g.position.set(cx, groundAt(cx, cy) + 0.05, cy);
-    R3.scene.add(g); R3.craterMeshes.push(g);
-  }
+  syncCraters(W.crater_count(), W.crater_info);
   // Fireballs from `nukeFlash`.
   R3.fireballs = R3.fireballs.filter(f => {
     const a = (now - f.t0) / 4000;
-    if (a >= 1) { R3.scene.remove(f.mesh); return false; }
+    if (a >= 1) { R3.scene.remove(f.mesh); f.mesh.geometry.dispose(); f.mesh.material.dispose(); return false; }
     f.mesh.scale.setScalar((0.5 + Math.min(1, a * 3) * 4.5) * W.nuke_numbers(2) / 5 * (f.size || 1));
     f.mesh.material.opacity = Math.max(0, 1 - a) * 0.9;
     f.mesh.position.y = f.y0 + a * 3;
@@ -3979,6 +4127,15 @@ function nukeFlash(x, y) {
   mesh.position.set(x, y0, y);
   R3.scene.add(mesh);
   R3.fireballs.push({ mesh, t0: performance.now(), y0 });
+  if (fxSeen(x, y)) {
+    fxDustRing(x, y, 2.6, 32, fxOnWater(x, y) ? FX_FOAM : FX_DUST2);
+    for (let i = 0; i < 24; i++) {
+      const a = i * 2.4;
+      Fx.add(2, x + Math.cos(a)*2, y0, y + Math.sin(a)*2, Math.cos(a), fxRnd(1, 4), Math.sin(a),
+        fxRnd(800, 2300), .12, .01, FX_SPARK, 3, .7);
+    }
+  }
+  if (!GFX.smoke) return;
   // A column of smoke and a ring of dust.
   for (let k = 0; k < 12; k++) {
     const a = k / 12 * Math.PI * 2;
@@ -4220,10 +4377,83 @@ function fxDustRing(x, y, r, n, col = FX_DUST) {
     Fx.add(0, x + Math.cos(a) * d, h + fxRnd(0, 0.15), y + Math.sin(a) * d, Math.cos(a) * sp, fxRnd(0.1, 0.6), Math.sin(a) * sp, fxRnd(600, 1200), fxRnd(0.1, 0.2), fxRnd(0.25, 0.6) * (0.7 + r * 0.15), col, 0, 3);
   }
 }
+// Short-lived scars and ripples are cosmetic, never saved as blocked ground.
+const impactMarks = {
+  items: [],
+  add(x, z, radius, water = false) {
+    if (!fxSeen(x, z)) return;
+    if (this.items.length >= 48) this.items.shift();
+    this.items.push({ x, z, radius, water, t: 0, angle: hash2(x, z)*6.28 });
+  },
+  clear() {
+    this.items.length = 0;
+    for (const mesh of this.meshes || []) mesh.count = 0;
+  },
+  update(dt) {
+    if (!this.items.length) return;
+    if (!this.meshes) {
+      this.meshes = [false, true].map(water => {
+        const geo = water ? new THREE.RingGeometry(.92, 1, 32) : new THREE.CircleGeometry(1, 14);
+        geo.rotateX(-Math.PI / 2);
+        if (!water) {
+          const p = geo.attributes.position;
+          for (let i = 1; i < p.count; i++) {
+            const r = .76 + .28 * hash2(i % 14, 53);
+            p.setXYZ(i, p.getX(i)*r, 0, p.getZ(i)*r);
+          }
+        }
+        const mat = withFow(new THREE.MeshBasicMaterial({ color: water ? "#e4ffff" : "#351e16",
+          opacity: water ? .7 : .57, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+        const mesh = new THREE.InstancedMesh(geo, mat, 48);
+        mesh.count = 0;
+        mesh.frustumCulled = false;
+        R3.scene.add(mesh);
+        return mesh;
+      });
+    }
+    for (const mesh of this.meshes) mesh.count = 0;
+    let keep = 0;
+    for (const mark of this.items) {
+      const {x,z,water,radius,angle} = mark;
+      mark.t += dt / (water ? 1.15 : 8);
+      const t = mark.t;
+      if (t >= 1) continue;
+      this.items[keep++] = mark;
+      if (!fxSeen(x,z)) continue;
+      const mesh = this.meshes[water ? 1 : 0];
+      const size = radius * (water ? .3 + 1.6 * Math.sqrt(t) : 1 - smooth((t - .62) / .38));
+      _p.set(x, water ? WATER_Y + .06 : groundAt(x,z) + .045, z);
+      _q.setFromEuler(_e.set(0, angle, 0));
+      _s.set(size, 1, water ? size : size * .82);
+      _m4.compose(_p, _q, _s);
+      if (!water) {
+        const dx = hAt(x+.5,z) - hAt(x-.5,z), dz = hAt(x,z+.5) - hAt(x,z-.5);
+        const m = _m4.elements;
+        m[1] = dx*m[0] + dz*m[2];
+        m[9] = dx*m[8] + dz*m[10];
+      }
+      if (water) mesh.setColorAt(mesh.count, _c.setScalar(1 - t * t));
+      mesh.setMatrixAt(mesh.count++, _m4);
+    }
+    this.items.length = keep;
+    if (this.meshes[1].count) this.meshes[1].instanceColor.needsUpdate = true;
+    for (const mesh of this.meshes) if (mesh.count) mesh.instanceMatrix.needsUpdate = true;
+  },
+};
+
 // A building comes down: a big cloud and tumbling pieces.
 function fxCollapse(x, y, size) {
   if (!fxSeen(x, y)) return;
   const h = groundAt(x, y), r = size * 0.45;
+  if (!fxOnWater(x, y)) {
+    impactMarks.add(x, y, r);
+    for (let k = 0; k < 10; k++) {
+      const a = k * 2.4, d = r * fxRnd(.25, .92);
+      const px = x + d * Math.cos(a), pz = y + d * Math.sin(a);
+      Fx.add(1, px, groundAt(px, pz) + .18, pz, 0, 0, 0, fxRnd(3200, 5400),
+        .16, .08, k % 3 ? FX_DUST2 : FX_WOOD, 5);
+    }
+  }
   for (let k = 0; k < 14; k++) {
     const a = fxRnd(0, 6.283), d = fxRnd(0, r);
     Fx.add(0, x + Math.cos(a) * d, h + fxRnd(0.2, 1.2), y + Math.sin(a) * d, Math.cos(a) * fxRnd(0.3, 1.2), fxRnd(0.3, 1.0), Math.sin(a) * fxRnd(0.3, 1.2), fxRnd(1300, 2200), fxRnd(0.25, 0.4), fxRnd(0.7, 1.1), Math.random() < 0.5 ? FX_DUST : FX_DUST2, -0.15, 1.2);
@@ -4273,6 +4503,7 @@ function fxBlast(x, y, kind) {
   if (!fxSeen(x, y)) return;
   const big = kind === K.RocketArtillery ? 1.4 : kind === K.Trebuchet ? 0.8 : kind === K.Battleship ? 2.0 : kind === K.Ironclad ? 1.6 : kind === K.Galleon || kind === K.Destroyer ? 1.25 : 1;
   const h = groundAt(x, y);
+  impactMarks.add(x, y, .64 * big, fxOnWater(x, y));
   if (kind !== K.Trebuchet) {
     Fx.add(2, x, h + 0.32, y, 0, 0, 0, 110, big * 0.86, 0.04, FX_SPARK);
     for (let k = 0; k < 6; k++) {
@@ -4858,7 +5089,7 @@ function applyGraphics() {
   applyGrass();
   applyModels();
   if (R3.smoke) R3.smoke.visible = GFX.smoke;
-  if (!GFX.effects) Fx.clear();
+  if (!GFX.effects) { Fx.clear(); impactMarks.clear(); }
   if (view._w) resizeRenderer();
 }
 

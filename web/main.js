@@ -2187,6 +2187,7 @@ function handleEvents() {
       case EV.Lost: toast(`Your ${NAMES[d]} was destroyed.`, "bad"); break;
       case EV.SpotTaken: toast(`Your planned ${NAMES[d]} was dropped: something took its spot before a builder got there.`, "bad"); break;
       case EV.Death: { const kind = d % 100;
+        if (isNaval(kind) || isAir(kind)) vehicleLost(kind, Math.floor(d / 100), x, y);
         if (isBld(kind)) Sfx.at("crumble", x, y, 200);
         else Sfx.at("death", x, y, 90, isMounted(kind));
         break; }
