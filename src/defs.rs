@@ -291,8 +291,6 @@ pub enum Kind {
 /// A bit each in a player's set (`Game::upgrades_of`).
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Upgrade {
-    /// Blacksmith (Medieval): soldiers, warships and aircraft hit harder.
-    Weapons = 1,
     /// Field hospital (Gunpowder): units out of a fight heal.
     Medicine = 2,
     /// Radar station (Modern): everything sees further, and enemy aircraft
@@ -302,8 +300,6 @@ pub enum Upgrade {
     /// every so often (`SATELLITE_EVERY`).
     Satellite = 16,
 }
-/// Weapons: damage (and splash) times this.
-pub const WEAPONS_DAMAGE: f32 = 1.25;
 pub const HOSPITAL_RADIUS: f32 = 10.0;
 /// Medicine: units not fighting, not hit for a moment and supplied heal
 /// this share of their maximum health a second.
@@ -534,10 +530,10 @@ static AIR_DEFENSE: Stats = Stats { attack: 450.0, range: AIR_DEFENSE_COVER, coo
 static MISSILE_SILO: Stats = Stats { builders: 2, ..building(1500.0, 6.0, &[(Steel, 4), (Brick, 2)], 60.0, 3) };
 // Upgrade facilities (`Upgrade`): costly and crewed, but felt everywhere.
 // The radar station itself sees far.
-static BLACKSMITH: Stats = Stats { workers: 2, ..building(700.0, 6.0, &[(Wood, 2), (Stone, 2), (Iron, 2)], 30.0, 2) };
+static BLACKSMITH: Stats = building(700.0, 6.0, &[(Wood, 2), (Stone, 2), (Iron, 2)], 30.0, 2);
 static FIELD_HOSPITAL: Stats = Stats { workers: 2, ..building(600.0, 6.0, &[(Wood, 2), (Brick, 2), (Wool, 1)], 30.0, 2) };
-static RAIL_DEPOT: Stats = Stats { workers: 3, ..building(1000.0, 6.0, &[(Brick, 2), (Steel, 2), (Coal, 1)], 35.0, 3) };
-static DRILL_GROUND: Stats = Stats { workers: 1, ..building(500.0, 6.0, &[(Wood, 3), (Stone, 1)], 25.0, 3) };
+static RAIL_DEPOT: Stats = building(1000.0, 6.0, &[(Brick, 2), (Steel, 2), (Coal, 1)], 35.0, 3);
+static DRILL_GROUND: Stats = building(500.0, 6.0, &[(Wood, 3), (Stone, 1)], 25.0, 3);
 static SATELLITE_UPLINK: Stats = Stats { workers: 4, builders: 2, ..building(1100.0, 10.0, &[(Steel, 3), (Aluminum, 2), (Electricity, 3)], 45.0, 2) };
 static RADAR_STATION: Stats = Stats { workers: 3, ..building(900.0, 22.0, &[(Steel, 2), (Aluminum, 1), (Electricity, 2)], 35.0, 2) };
 // Next to water. Its boats come out on that water.
@@ -838,25 +834,24 @@ impl Kind {
     /// Every buildable building, in tech-tree order (used by the UI and AI).
     /// Cottages aren't built: huts become cottages.
     #[allow(dead_code)]
-    pub const BUILDABLE: [Kind; 52] = {
+    pub const BUILDABLE: [Kind; 51] = {
         use Kind::*;
         [
             Capitol, Hut, Farm, LumberCamp, Quarry, Dock, HuntingLodge, Orchard, Pasture, Barracks, Range, Stable, Tower, SheepFarm, IronMine, Brickworks, Bakery, Weaver, Brewery, SiegeWorkshop, SaltpeterWorks, PowderMill,
             Carpenter, Printer, Circus, CoalMine, SteelMill, ExplosivesWorks, Cannery, CoalYard, Press, Factory, OilWell, BauxiteMine, PowerPlant, HaberBosch, RadioFactory, TankWorks, Airfield,
             UraniumMine, Reactor, CarPlant, TvPlant, MissileSilo, Sawmill, Stoneworks, Kiln, AirDefense,
-            Blacksmith, FieldHospital, RadarStation, SatelliteUplink,
+            FieldHospital, RadarStation, SatelliteUplink,
         ]
     };
 
     /// Keep old IDs readable in saves, but never offer or place these.
     pub fn retired(self) -> bool {
-        matches!(self, Kind::RailDepot | Kind::DrillGround)
+        matches!(self, Kind::Blacksmith | Kind::RailDepot | Kind::DrillGround)
     }
 
     /// The upgrade this facility gives, if it is one.
     pub fn upgrade_of(self) -> Option<Upgrade> {
         match self {
-            Kind::Blacksmith => Some(Upgrade::Weapons),
             Kind::FieldHospital => Some(Upgrade::Medicine),
             Kind::RadarStation => Some(Upgrade::Radar),
             Kind::SatelliteUplink => Some(Upgrade::Satellite),

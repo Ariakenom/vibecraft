@@ -137,7 +137,9 @@ const DESC = {
   [K.Sawmill]: "Saws wood in bulk from a forest next to it: as much as two lumber camps, with two workers. Needs no wood to build.",
   [K.Stoneworks]: "Cuts stone in bulk from rock next to it: more than two quarries, with two workers. Costs only wood, so stone is never out of reach.",
   [K.Kiln]: "Fires bricks in bulk from the clay next to it: more than three brickworks, with two workers. Needs no wood.",
-  [K.Blacksmith]: "Upgrade: while it has its 2 smiths, all your soldiers, warships and aircraft hit 25% harder. One is enough. Costs iron.",
+  [K.Blacksmith]: "Retired building. Demolish it to free its resources.",
+  [K.RailDepot]: "Retired building. Demolish it to free its resources.",
+  [K.DrillGround]: "Retired building. Demolish it to free its resources.",
   [K.FieldHospital]: "Two nurses heal supplied units within 10 tiles for 2% of maximum health per second outside combat. Green shows active coverage, amber shows inactive coverage. Healing does not stack.",
   [K.RadarStation]: "Upgrade: while it has its 3 operators, everything of yours sees half as far again, the station itself watches 22 tiles around, and enemy aircraft and ships within 40 tiles of it show on the minimap through the fog. Uses electricity.",
   [K.SatelliteUplink]: "Upgrade: while it has its 4 controllers, a satellite passes over every 2 minutes and shows you the whole map for 12 seconds. One is enough. Needs a radar station.",
@@ -222,7 +224,7 @@ function setNames(o) {
 // back. Each page hands out the same hotkeys in order (`PAGE_KEYS`, which
 // avoid W, A, S and D, the camera keys). Buildings in tech-tree order:
 const BUILD_ORDER = [K.Hut, K.Farm, K.LumberCamp, K.Quarry, K.Dock, K.HuntingLodge, K.Orchard, K.Pasture, K.Barracks, K.Range, K.Stable, K.Tower,
-  K.Sawmill, K.SheepFarm, K.Weaver, K.IronMine, K.Brickworks, K.Bakery, K.Brewery, K.SiegeWorkshop, K.Capitol, K.Blacksmith,
+  K.Sawmill, K.SheepFarm, K.Weaver, K.IronMine, K.Brickworks, K.Bakery, K.Brewery, K.SiegeWorkshop, K.Capitol,
   K.Stoneworks, K.Kiln, K.SaltpeterWorks, K.PowderMill, K.Carpenter, K.Printer, K.Circus, K.FieldHospital,
   K.CoalMine, K.SteelMill, K.ExplosivesWorks, K.Cannery, K.CoalYard, K.Press, K.Factory,
   K.OilWell, K.BauxiteMine, K.PowerPlant, K.HaberBosch, K.RadioFactory, K.TankWorks, K.Airfield, K.AirDefense, K.RadarStation,
@@ -1240,7 +1242,7 @@ function hospitalActive(i) {
   return !(E(i, F.flags) & (2 | 32 | 512)) && E(i, F.residents) >= stat(K.FieldHospital, 7);
 }
 
-const UPGRADE_OF = { [K.Blacksmith]: [1, "all your soldiers, warships and aircraft hit 25% harder"], [K.FieldHospital]: [2, "your supplied units within 10 tiles heal outside combat"],
+const UPGRADE_OF = { [K.FieldHospital]: [2, "your supplied units within 10 tiles heal outside combat"],
   [K.RadarStation]: [8, "everything of yours sees half as far again; enemy aircraft and ships near it show on the minimap"],
   [K.SatelliteUplink]: [16, "a satellite shows you the whole map for 12 seconds every 2 minutes"] };
 // A unit's line of upgrades at work for it ("" if none).
@@ -1596,7 +1598,7 @@ function explain(code) {
     const r = code - 1000, p = producerOf(r);
     return `Not enough ${RES_NAMES[r]}` + (p != null ? `: build another ${NAMES[p]}` : "");
   }
-  if (code >= 20 && code < 30) return `It has to be next to ${DEP_NAMES[code - 20]}`;
+  if (code >= 100 && code < 100 + DEP_NAMES.length) return `Build next to ${DEP_NAMES[code - 100]}`;
   if (code >= 30 && code < 40) return `Not until the ${ERA_NAMES[code - 30]} era`;
   return { 10: "That queue is full", 11: "Select a building that can train this", 12: "Can't build there",
     13: "Nobody is free in the town square to train", 14: "Not yet: it needs every bed taken and all the goods it can use",
@@ -1716,6 +1718,43 @@ function lockedText(k) {
   let n = 0, q; while ((q = W.requires(k, n++)) >= 0) if (!W.has_built(q)) return explain(2000 + q);
   return "Can't build that yet";
 }
+// Keep the preview and click message in step with game::SiteBlock.
+function placementProblem(kind, spot) {
+  const block = W.placement_block(kind, spot.tx, spot.ty);
+  switch (block) {
+    case 0: return canAfford(kind) ? "" : explain(shortCode(kind));
+    case 1: return "Move inside the map";
+    case 2: return "Explore this ground first";
+    case 3: return "This space is occupied";
+    case 4: return kind === K.Dock ? "Place the dock on land beside water" : "Choose dry ground";
+    case 5: return W.kind_deposit(kind) >= 0 ? "Move beside the resource to leave it clear" : "Leave the resource clear";
+    case 6: return "Leave the town square clear";
+    case 7: return "Another building is planned here";
+    case 8: return "Move outside the crater";
+    case 9: return "Choose ground without ice";
+    case 10: return explain(100 + W.kind_deposit(kind));
+    default: return kind === K.Capitol ? "Clear a 5 × 5 space for the town square" : "Choose another site";
+  }
+}
+
+function showSiteHint(problem) {
+  const hint = $("hint");
+  const state = problem == null ? "" : problem ? "blocked" : "ready";
+  const text = problem || (state ? "Click to build" : "Choose a site");
+  if (hint.dataset.site === state && hint.dataset.message === text && hint.dataset.kind === String(placing)) return;
+  hint.dataset.site = state;
+  hint.dataset.message = text;
+  hint.dataset.kind = placing;
+  hint.textContent = "";
+  const name = document.createElement("b"), status = document.createElement("span");
+  name.textContent = NAMES[placing];
+  status.textContent = text;
+  hint.append(name, status);
+  const controls = document.createElement("span");
+  controls.className = "siteControls";
+  controls.textContent = "Shift-click for more · Esc cancels";
+  hint.append(controls);
+}
 function startPlacing(k) {
   if (isBld(k) && !W.unlocked(k)) { toast(lockedText(k), "bad"); Sfx.ui("error"); return; }
   if (!canAfford(k)) { toast(explain(shortCode(k)), "bad"); Sfx.ui("error"); return; }
@@ -1743,7 +1782,8 @@ function updateCursor() {
   // The minimap takes the click too: say so with the cursor.
   mini.style.cursor = amode ? "crosshair" : "";
   const h = $("hint");
-  if (placing != null) { h.hidden = false; h.textContent = `Place ${NAMES[placing]}: click to build, Shift-click for more, right-click to cancel`; }
+  if (placing == null) delete h.dataset.site;
+  if (placing != null) { h.hidden = false; showSiteHint(null); }
   else if (amode && aimSilo != null) {
     const n = armedOf(aimSilo).length;
     h.hidden = false; h.textContent = n > 1 ? `Launch a nuke (${n} armed): click where it should fall (map or minimap), Shift-click to launch the next too, right-click to cancel` : "Launch the nuke: click where it should fall (on the map or the minimap), right-click to cancel";
@@ -1959,11 +1999,8 @@ function marker(w, code) {
 function tryPlace(p, keep) {
   const spot = placementSpot(p.x, p.y);
   if (!spot) return;
-  if (!W.can_place(placing, spot.tx, spot.ty)) {
-    const dep = W.kind_deposit(placing);
-    toast(explain(dep >= 0 && W.can_place_ignoring_deposit(placing, spot.tx, spot.ty) ? 20 + dep : 12), "bad"); Sfx.ui("error"); return;
-  }
-  if (!canAfford(placing)) { toast(explain(shortCode(placing)), "bad"); Sfx.ui("error"); return; }
+  const problem = placementProblem(placing, spot);
+  if (problem) { toast(problem, "bad"); Sfx.ui("error"); return; }
   const code = issue({ c: 6, ids: myIds(false), x: spot.tx, y: spot.ty, a: placing });
   if (code) { toast(explain(code), "bad"); Sfx.ui("error"); return; }
   Sfx.ui("place");

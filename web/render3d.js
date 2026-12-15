@@ -4936,7 +4936,11 @@ function updateHospitalCoverage(sel) {
 
 // The see-through building that follows the mouse while placing.
 function updateGhost() {
-  if (placing == null || !mouse.inside) { if (R3.ghost) R3.ghost.visible = false; return; }
+  if (placing == null || !mouse.inside) {
+    if (R3.ghost) R3.ghost.visible = false;
+    if (placing != null) showSiteHint(null);
+    return;
+  }
   if (R3.ghostKind !== placing) {
     if (R3.ghost) R3.scene.remove(R3.ghost);
     R3.ghost = new THREE.Group();
@@ -4949,11 +4953,13 @@ function updateGhost() {
     R3.ghostKind = placing;
   }
   const spot = placementSpot(mouse.x, mouse.y);
-  if (!spot) { R3.ghost.visible = false; return; }
+  if (!spot) { R3.ghost.visible = false; showSiteHint(null); return; }
   const s = stat(placing, 6), cx = spot.tx + s / 2, cy = spot.ty + s / 2;
   R3.ghost.visible = true;
   R3.ghost.position.set(cx, Math.max(0.02, hAt(cx, cy)), cy);
-  R3.footprint.material.color.set(W.can_place(placing, spot.tx, spot.ty) ? "#7be864" : "#f05a3c");
+  const problem = placementProblem(placing, spot);
+  R3.footprint.material.color.set(problem ? "#f05a3c" : "#7be864");
+  showSiteHint(problem);
 }
 
 // Expanding rings on the ground where you clicked.

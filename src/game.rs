@@ -92,6 +92,23 @@ pub enum Ev {
     Starving = 27,   // the player has more people than beds: one starts starving at (x, y)
 }
 
+/// Local building preview codes. Only show precise reasons on visible tiles.
+#[repr(u32)]
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum SiteBlock {
+    Edge = 1,
+    Hidden,
+    Occupied,
+    Water,
+    Resource,
+    Square,
+    Planned,
+    Crater,
+    Ice,
+    MissingDeposit,
+    Reserved,
+}
+
 /// Why a command was refused. `code()` is the number JavaScript receives.
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum CmdError {
@@ -123,7 +140,7 @@ impl CmdError {
             CmdError::BadSpot => 12,
             CmdError::NoPeople => 13,
             CmdError::Era(e) => 30 + e as i32,
-            CmdError::NoDeposit(d) => 20 + d as i32,
+            CmdError::NoDeposit(d) => 100 + d as i32,
             CmdError::Locked(k) => 2000 + k as i32,
             CmdError::NotReady => 14,
             CmdError::NotAtDock => 15,
@@ -1543,22 +1560,31 @@ impl Game {
 
     /// `spot_free`, as if building `except` (an index into `ents`) were gone.
     pub(crate) fn spot_free_but(&self, kind: Kind, tx: i32, ty: i32, owner: u8, margin: i32, except: i32) -> bool {
+        self.site_block(kind, tx, ty, owner, margin, except).is_none()
+    }
+
+    fn site_block(&self, kind: Kind, tx: i32, ty: i32, owner: u8, margin: i32, except: i32) -> Option<SiteBlock> {
         let s = kind.stats().size;
         // A Capitol needs its whole town square: dry, clear and free.
         let sq = if kind == Kind::Capitol { SQUARE_HALF as i32 } else { 0 };
         for y in ty - margin - sq..ty + s + margin + sq {
             for x in tx - margin - sq..tx + s + margin + sq {
                 if !self.map.inside(x, y) {
-                    return false;
+                    return Some(SiteBlock::Edge);
                 }
                 let i = self.map.idx(x, y);
                 let inner = x >= tx - sq && y >= ty - sq && x < tx + s + sq && y < ty + s + sq;
                 // (Nothing is built on polar ice, nor across a pole.)
                 if inner && (self.map.terrain[i] == map::ICE || !(0..self.map.h).contains(&y)) {
-                    return false;
+                    return Some(SiteBlock::Ice);
                 }
-                if (self.map.bld_at[i] >= 0 && self.map.bld_at[i] != except) || (inner && (self.map.wet(x, y) || self.map.dep_at[i] >= 0)) {
-                    return false;
+                if self.map.bld_at[i] >= 0 && self.map.bld_at[i] != except {
+                    return Some(SiteBlock::Occupied);
+                }
+                if inner {
+                    if self.map.terrain[i] == map::CRATER { return Some(SiteBlock::Crater); }
+                    if self.map.wet(x, y) { return Some(SiteBlock::Water); }
+                    if self.map.dep_at[i] >= 0 { return Some(SiteBlock::Resource); }
                 }
             }
         }
@@ -1586,13 +1612,13 @@ impl Game {
                 let (cx, cy) = (mx + dx, my + dy);
                 let (nx, ny) = (cx.clamp(x0, x1), cy.clamp(y0, y1));
                 if (nx - cx).abs() < SQUARE_HALF && (ny - cy).abs() < SQUARE_HALF {
-                    return false;
+                    return Some(SiteBlock::Square);
                 }
             }
         }
         // Don't build on top of enemy soldiers.
         if self.enemy_on(kind, tx, ty, owner) {
-            return false;
+            return Some(SiteBlock::Occupied);
         }
         // Nor across your own plans not begun yet (others' you can't see).
         // (Only this owner's: a pass over every entity per spot was a good
@@ -1603,11 +1629,35 @@ impl Game {
                 let (dx, dy) = delta(tx as f32, ty as f32, e.tx as f32, e.ty as f32);
                 let (etx, ety) = (tx + dx.round() as i32, ty + dy.round() as i32);
                 if etx < tx + s + margin && tx - margin < etx + es && ety < ty + s + margin && ty - margin < ety + es {
-                    return false;
+                    return Some(SiteBlock::Planned);
                 }
             }
         }
-        true
+        None
+    }
+
+    /// Same site validation as placement. Don't identify hidden obstructions
+    /// on remembered ground or reveal tiles past the edge of exploration.
+    pub fn placement_block(&self, kind: Kind, tx: i32, ty: i32) -> Option<SiteBlock> {
+        if kind.retired() || !kind.is_building() { return Some(SiteBlock::Reserved); }
+        let (tx, ty) = self.map.tile_on(tx, ty);
+        let s = kind.stats().size;
+        let mut visible = true;
+        for y in ty..ty+s {
+            for x in tx..tx+s {
+                if !self.map.inside(x, y) { return Some(SiteBlock::Edge); }
+                match self.fog[self.map.idx(x,y)] {
+                    0 => return Some(SiteBlock::Hidden),
+                    1 => visible = false,
+                    _ => {}
+                }
+            }
+        }
+        if let Some(reason) = self.site_block(kind, tx, ty, self.local, 0, -1) {
+            return Some(if visible && kind != Kind::Capitol { reason } else { SiteBlock::Reserved });
+        }
+        if !self.near_deposit(kind, tx, ty) { return Some(SiteBlock::MissingDeposit); }
+        None
     }
 
     pub fn place(&mut self, owner: u8, kind: Kind, tx: i32, ty: i32, builders: &[u32]) -> Result<u32, CmdError> {
@@ -2456,7 +2506,7 @@ impl Game {
         }
         let a = &self.ents[i];
         let st = a.kind.stats();
-        let dmg = st.attack * damage_mult(a.kind, self.ents[target as usize].kind) * self.weapons(a);
+        let dmg = st.attack * damage_mult(a.kind, self.ents[target as usize].kind);
         let kind = a.kind as u32 as f32;
         if st.range > 1.5 {
             let (x, y, shooter) = (a.x, a.y, a.kind);
@@ -2491,11 +2541,6 @@ impl Game {
         }
     }
 
-    /// A Blacksmith's better weapons, for soldiers, warships and aircraft.
-    fn weapons(&self, a: &Entity) -> f32 {
-        if a.kind.is_military() && self.has_up(a.owner, Upgrade::Weapons) { WEAPONS_DAMAGE } else { 1.0 }
-    }
-
     /// Shells, rockets and bombs hurt everything hostile around where they
     /// land, not just their target: half their damage, less further out.
     fn splash(&mut self, shooter: Kind, owner: u8, attacker: u32, target: u32, x: f32, y: f32) {
@@ -2503,8 +2548,7 @@ impl Game {
         if r <= 0.0 {
             return;
         }
-        let smith = if self.has_up(owner, Upgrade::Weapons) { WEAPONS_DAMAGE } else { 1.0 };
-        let base = shooter.stats().attack * SPLASH_SHARE * smith;
+        let base = shooter.stats().attack * SPLASH_SHARE;
         let mut hit: Vec<(u32, f32)> = Vec::new();
         self.units_near(x, y, r + 0.5, |id| {
             let e = &self.ents[id as usize];
@@ -3204,7 +3248,9 @@ mod local_effect_tests {
     #[test]
     fn hospital_area_requires_staff_and_does_not_stack() {
         let mut g = Game::new(1, 1, 2);
-        for k in [Kind::RailDepot, Kind::DrillGround] {
+        for k in [Kind::Blacksmith, Kind::RailDepot, Kind::DrillGround] {
+            assert_eq!(k.stats().workers, 0);
+            assert_eq!(k.upgrade_of(), None);
             assert!(!g.unlocked(1, k) && !Kind::BUILDABLE.contains(&k));
             assert!(g.place(1, k, 50, 50, &[]).is_err());
         }
@@ -3234,6 +3280,25 @@ mod local_effect_tests {
         for kind in [Kind::Jet, Kind::Archer, Kind::Rifleman, Kind::Battleship, Kind::Tower] {
             check_volley(kind);
         }
+    }
+
+    #[test]
+    fn placement_preview_agrees_with_placement_and_keeps_fog_private() {
+        let mut g = Game::new(1, 1, 2);
+        let k = Kind::Hut;
+        let (x, y) = (4..100).flat_map(|x| (4..100).map(move |y| (x,y)))
+            .find(|&(x,y)| g.can_place(k, x, y, g.local, 0)).unwrap();
+        g.fog.fill(2);
+        assert_eq!(g.placement_block(k, x, y), None);
+        let i = g.map.idx(x,y);
+        g.map.terrain[i] = map::CRATER;
+        assert_eq!(g.placement_block(k, x, y), Some(SiteBlock::Crater));
+        assert_eq!(g.place(g.local, k, x, y, &[]), Err(CmdError::BadSpot));
+        g.fog[i] = 0;
+        assert_eq!(g.placement_block(k, x, y), Some(SiteBlock::Hidden));
+        g.fog[i] = 1;
+        assert_eq!(g.placement_block(k, x, y), Some(SiteBlock::Reserved));
+        assert_ne!(CmdError::NoDeposit(Dep::Coal).code(), CmdError::Era(0).code());
     }
 
     #[test]

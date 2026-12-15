@@ -141,6 +141,13 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--bronze
 .toast.good { border-left-color: var(--good); }
 @keyframes fade { 0%, 75% { opacity: 1 } 100% { opacity: 0 } }
 #hint { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); background: var(--float); border: 1px solid var(--line); padding: 4px 12px; border-radius: 3px; font-size: 13px; color: var(--ink); pointer-events: none; white-space: nowrap; }
+#hint[data-site] { padding: 8px 14px; border-radius: 8px; max-width: 95%; line-height: 1.4; font-size: 15px; white-space: normal; text-align: center; width: max-content; }
+#hint[data-site] b { color: var(--bronze); font-weight: 500; margin-right: 12px; }
+#hint[data-site="ready"] span:first-of-type { color: var(--good); }
+#hint[data-site="blocked"] span:first-of-type { color: var(--bad-text); }
+#hint .siteControls { color: var(--muted); font-size: 13px; padding-left: 12px; margin-left: 12px; border-left: 1px solid var(--line); }
+@media (max-width: 670px), (pointer: coarse) { #hint .siteControls { display: none; } }
+
 
 /* ---- HUD ---- */
 #hud { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: 160px; gap: 12px; padding-block: 10px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); background: linear-gradient(var(--panel-hi), var(--panel) 30%); border-top: 2px solid var(--line); box-shadow: 0 -2px 0 #0007; z-index: 3; }

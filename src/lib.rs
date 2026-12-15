@@ -628,12 +628,14 @@ pub extern "C" fn intent(n: u32, x: f32, y: f32) -> u32 {
 /// have been explored (the simulation itself doesn't check fog).
 #[unsafe(no_mangle)]
 pub extern "C" fn can_place(kind: u32, tx: i32, ty: i32) -> u32 {
-    let Some(kind) = Kind::from_u32(kind) else { return 0 };
-    game(|g| {
-        let s = kind.stats().size;
-        let explored = (ty..ty + s).all(|y| (tx..tx + s).all(|x| g.map.inside(x, y) && g.fog[g.map.idx(x, y)] > 0));
-        (explored && g.can_place(kind, tx, ty, g.local, 0)) as u32
-    })
+    (placement_block(kind, tx, ty) == 0) as u32
+}
+
+/// Why the local placement preview is blocked, or zero when valid.
+#[unsafe(no_mangle)]
+pub extern "C" fn placement_block(kind: u32, tx: i32, ty: i32) -> u32 {
+    let Some(kind) = Kind::from_u32(kind) else { return game::SiteBlock::Reserved as u32 };
+    game(|g| g.placement_block(kind, tx, ty).map_or(0, |b| b as u32))
 }
 
 /// Like `can_place`, but without the deposit check: tells "wrong spot" from
