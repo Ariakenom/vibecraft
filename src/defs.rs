@@ -295,24 +295,19 @@ pub enum Upgrade {
     Weapons = 1,
     /// Field hospital (Gunpowder): units out of a fight heal.
     Medicine = 2,
-    /// Rail depot (Industrial): everyone on land moves faster.
-    Rail = 4,
     /// Radar station (Modern): everything sees further, and enemy aircraft
     /// and ships near it show on the minimap (`RADAR_REACH`).
     Radar = 8,
     /// Satellite uplink (Atomic): the whole map in sight for a while,
     /// every so often (`SATELLITE_EVERY`).
     Satellite = 16,
-    /// Drill ground (Ancient): units train faster.
-    Drill = 32,
 }
 /// Weapons: damage (and splash) times this.
 pub const WEAPONS_DAMAGE: f32 = 1.25;
+pub const HOSPITAL_RADIUS: f32 = 10.0;
 /// Medicine: units not fighting, not hit for a moment and supplied heal
 /// this share of their maximum health a second.
 pub const MEDICINE_HEAL: f32 = 0.02;
-/// Rail: land units' speed times this.
-pub const RAIL_SPEED: f32 = 1.3;
 /// Radar: sight times this.
 pub const RADAR_SIGHT: f32 = 1.5;
 /// Radar: enemy aircraft and ships this close to a radar station show as
@@ -322,8 +317,6 @@ pub const RADAR_REACH: f32 = 40.0;
 /// the whole map for `SATELLITE_SHOWS` seconds.
 pub const SATELLITE_EVERY: f32 = 120.0;
 pub const SATELLITE_SHOWS: f32 = 12.0;
-/// Drill: training takes this share of its time.
-pub const DRILL_TIME: f32 = 0.6;
 
 /// Kinds numbered from here on are buildings.
 pub const BUILDINGS_FROM: u32 = 64;
@@ -844,25 +837,28 @@ impl Kind {
     /// Every buildable building, in tech-tree order (used by the UI and AI).
     /// Cottages aren't built: huts become cottages.
     #[allow(dead_code)]
-    pub const BUILDABLE: [Kind; 54] = {
+    pub const BUILDABLE: [Kind; 52] = {
         use Kind::*;
         [
             Capitol, Hut, Farm, LumberCamp, Quarry, Dock, HuntingLodge, Orchard, Pasture, Barracks, Range, Stable, Tower, SheepFarm, IronMine, Brickworks, Bakery, Weaver, Brewery, SiegeWorkshop, SaltpeterWorks, PowderMill,
             Carpenter, Printer, Circus, CoalMine, SteelMill, ExplosivesWorks, Cannery, CoalYard, Press, Factory, OilWell, BauxiteMine, PowerPlant, HaberBosch, RadioFactory, TankWorks, Airfield,
             UraniumMine, Reactor, CarPlant, TvPlant, MissileSilo, Sawmill, Stoneworks, Kiln, AirDefense,
-            Blacksmith, FieldHospital, RailDepot, RadarStation, DrillGround, SatelliteUplink,
+            Blacksmith, FieldHospital, RadarStation, SatelliteUplink,
         ]
     };
+
+    /// Keep old IDs readable in saves, but never offer or place these.
+    pub fn retired(self) -> bool {
+        matches!(self, Kind::RailDepot | Kind::DrillGround)
+    }
 
     /// The upgrade this facility gives, if it is one.
     pub fn upgrade_of(self) -> Option<Upgrade> {
         match self {
             Kind::Blacksmith => Some(Upgrade::Weapons),
             Kind::FieldHospital => Some(Upgrade::Medicine),
-            Kind::RailDepot => Some(Upgrade::Rail),
             Kind::RadarStation => Some(Upgrade::Radar),
             Kind::SatelliteUplink => Some(Upgrade::Satellite),
-            Kind::DrillGround => Some(Upgrade::Drill),
             _ => None,
         }
     }

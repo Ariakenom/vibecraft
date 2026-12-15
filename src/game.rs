@@ -995,6 +995,7 @@ impl Game {
 
     /// Has `owner` reached `kind`'s era, with every building it requires in place?
     pub fn unlocked(&self, owner: u8, kind: Kind) -> bool {
+        if kind.retired() { return false; }
         self.cheat(owner) || kind.era() <= self.players[owner as usize].era && kind.requires().iter().all(|&k| self.has_built(owner, k))
     }
 
@@ -1436,8 +1437,7 @@ impl Game {
         // needs no one: soldiers come from nowhere).
         if let Some(&unit) = self.ents[i].queue.first() {
             if self.ents[i].recruits > 0 || self.cheat(owner as u8) {
-                let drill = if self.has_up(owner as u8, Upgrade::Drill) { DRILL_TIME } else { 1.0 };
-                self.ents[i].progress += DT / (unit.stats().time * drill);
+                self.ents[i].progress += DT / unit.stats().time;
                 if self.ents[i].progress >= 1.0 {
                     self.ents[i].progress = 0.0;
                     self.ents[i].queue.remove(0);
@@ -1508,7 +1508,7 @@ impl Game {
     /// `margin` ring around it free of buildings, and an extractor must
     /// stand next to its deposit.
     pub fn can_place(&self, kind: Kind, tx: i32, ty: i32, owner: u8, margin: i32) -> bool {
-        self.spot_free(kind, tx, ty, owner, margin) && self.near_deposit(kind, tx, ty)
+        !kind.retired() && self.spot_free(kind, tx, ty, owner, margin) && self.near_deposit(kind, tx, ty)
     }
 
     /// Is any tile right around the footprint (corners included) of the
@@ -1610,7 +1610,7 @@ impl Game {
 
     pub fn place(&mut self, owner: u8, kind: Kind, tx: i32, ty: i32, builders: &[u32]) -> Result<u32, CmdError> {
         let (tx, ty) = self.map.tile_on(tx, ty);
-        if !kind.is_building() || !self.spot_free(kind, tx, ty, owner, 0) {
+        if kind.retired() || !kind.is_building() || !self.spot_free(kind, tx, ty, owner, 0) {
             return Err(CmdError::BadSpot);
         }
         if !self.near_deposit(kind, tx, ty) {
@@ -2422,7 +2422,33 @@ impl Game {
     }
 
     /// Deal damage: arrows for ranged attackers, instant hits for melee.
+    // Resolve a volley in firing order. Keep the requested target until
+    // friendly shots in flight cover its health, then look within its group.
+    fn volley_target(&self, i: usize, target: u32) -> u32 {
+        let a = &self.ents[i];
+        let first = &self.ents[target as usize];
+        if first.is_building() || a.kind.stats().range <= 1.5 || self.proj.is_empty() {
+            return target;
+        }
+        let covered = |e: &Entity| self.proj.iter()
+            .filter(|p| p.alive && p.target == e.id && self.ents[p.attacker as usize].owner == a.owner)
+            .map(|p| p.damage).sum::<f32>() >= e.hp;
+        if !covered(first) { return target; }
+        let reach = self.range_of(a) + if a.is_building() { a.kind.stats().size as f32 * 0.5 } else { a.kind.radius() };
+        let mut best = (f32::INFINITY, target);
+        self.units_near(first.x, first.y, 5.0, |id| {
+            let e = &self.ents[id as usize];
+            if id == target || !e.alive || e.owner != first.owner || e.aboard != 0
+                || !a.kind.can_hit(e.kind) || !Self::spotted_by(e, a.owner)
+                || e.edge_dist(a.x, a.y) > reach || !self.sees_ent(i, id as usize) { return; }
+            let d = pdist(first.x, first.y, e.x, e.y);
+            if d <= 5.0 && (d, id) < best && !covered(e) { best = (d, id); }
+        });
+        best.1
+    }
+
     fn fire(&mut self, i: usize, target: u32) {
+        let target = self.volley_target(i, target);
         if self.ents[i].kind.is_air() {
             self.ents[i].ammo = self.ents[i].ammo.saturating_sub(1);
         }
@@ -2451,10 +2477,13 @@ impl Game {
         if self.ups.iter().all(|&b| b & Upgrade::Medicine as u8 == 0) {
             return;
         }
-        let ups = &self.ups;
+        let hospitals: Vec<_> = self.blds.iter().map(|&id| &self.ents[id as usize])
+            .filter(|b| b.kind == Kind::FieldHospital && b.alive && b.built >= 1.0 && b.crewed)
+            .map(|b| (b.owner, b.x, b.y)).collect();
         for e in self.ents.iter_mut().filter(|e| e.alive && !e.is_building() && e.aboard == 0) {
-            if Self::up_in(ups, e.owner, Upgrade::Medicine) && e.anim != Anim::Fight && e.hit_flash <= 0.0 && !e.unsupplied {
-                let max = e.kind.stats().hp;
+            let max = e.kind.stats().hp;
+            if e.hp < max && e.anim != Anim::Fight && e.hit_flash <= 0.0 && !e.unsupplied
+                && hospitals.iter().any(|&(p, x, y)| p == e.owner && pdist(x, y, e.x, e.y) <= HOSPITAL_RADIUS) {
                 e.hp = (e.hp + max * MEDICINE_HEAL * DT).min(max);
             }
         }
@@ -2660,8 +2689,7 @@ impl Game {
             Some(&p) => p,
             None => goal.nearest_point(x, y),
         };
-        let rail = if self.has_up(self.ents[i].owner, Upgrade::Rail) && !self.ents[i].kind.is_naval() { RAIL_SPEED } else { 1.0 };
-        let speed = self.ents[i].kind.stats().speed * rail * DT * if self.uphill(i, target) { 0.5 } else { 1.0 };
+        let speed = self.ents[i].kind.stats().speed * DT * if self.uphill(i, target) { 0.5 } else { 1.0 };
         let moved = self.step_toward(i, target.0, target.1, speed);
         let e = &mut self.ents[i];
         if let Some(&(wx, wy)) = e.path.last() {
@@ -3148,5 +3176,62 @@ impl Game {
         self.map.set_rise();
         self.craters.push((x, y));
         self.push_event(Ev::NukeDetonated, x, y, owner as f32);
+    }
+}
+
+#[cfg(test)]
+mod local_effect_tests {
+    use super::*;
+
+    #[test]
+    fn hospital_area_requires_staff_and_does_not_stack() {
+        let mut g = Game::new(1, 1, 2);
+        for k in [Kind::RailDepot, Kind::DrillGround] {
+            assert!(!g.unlocked(1, k) && !Kind::BUILDABLE.contains(&k));
+            assert!(g.place(1, k, 50, 50, &[]).is_err());
+        }
+        let h = g.spawn_building(Kind::FieldHospital, 1, 49, 49, 1.0) as usize;
+        let h2 = g.spawn_building(Kind::FieldHospital, 1, 49, 53, 1.0) as usize;
+        g.ups[1] = Upgrade::Medicine as u8;
+        let unit = |g: &mut Game, p, x| {
+            let i = g.spawn_unit(Kind::Worker, p, x, 50.0) as usize;
+            g.ents[i].hp = 5.0;
+            i
+        };
+        let near = unit(&mut g, 1, 53.0);
+        let far = unit(&mut g, 1, 61.0);
+        let other = unit(&mut g, 2, 53.0);
+        g.heal();
+        assert_eq!(g.ents[near].hp, 5.0);
+        g.ents[h].crewed = true;
+        g.ents[h2].crewed = true;
+        g.heal();
+        assert_eq!(g.ents[near].hp, 5.0 + Kind::Worker.stats().hp * MEDICINE_HEAL * DT);
+        assert_eq!(g.ents[far].hp, 5.0);
+        assert_eq!(g.ents[other].hp, 5.0);
+    }
+
+    #[test]
+    fn ranged_units_share_a_group_only_after_incoming_damage_covers_the_target() {
+        for kind in [Kind::Jet, Kind::Archer, Kind::Rifleman, Kind::Battleship, Kind::Tower] {
+            check_volley(kind);
+        }
+    }
+
+    fn check_volley(kind: Kind) {
+        let mut g = Game::new(1, 1, 2);
+        let a = g.spawn_unit(kind, 1, 50.0, 50.0) as usize;
+        let b = g.spawn_unit(kind, 1, 50.0, 50.0) as usize;
+        let t = g.spawn_unit(Kind::Spearman, 2, 51.0, 50.0);
+        let other = g.spawn_unit(Kind::Spearman, 2, 52.0, 50.0);
+        g.rebuild_grid();
+        g.fire(a, t);
+        g.ents[t as usize].hp = g.proj[0].damage + 1.0;
+        assert_eq!(g.volley_target(b, t), t);
+        g.ents[t as usize].hp = 1.0;
+        g.fire(b, t);
+        assert_eq!(g.proj[1].target, other, "{kind:?}");
+        g.ents[other as usize].alive = false;
+        assert_eq!(g.volley_target(b, t), t);
     }
 }

@@ -474,7 +474,7 @@ function withFow(mat, extra) {
       float fowOut = uRound > 0.0 ? length(vFowW - uMapSize * 0.5) - uRound : uGlobe.x > 0.0 ? max(-vFowW.y, vFowW.y - uMapSize.y) : max(max(-vFowW.x, vFowW.x - uMapSize.x), max(-vFowW.y, vFowW.y - uMapSize.y));
       float visibility = mix(texture2D(uFow, fowAt / uMapSize).r, 1.0, smoothstep(0.0, 2.5, fowOut));
       // Unseen ground stays opaque. Remembered terrain fades into blue-grey.
-      vec3 ink = vec3(0.032, 0.066, 0.092);
+      vec3 ink = vec3(0.0);
       vec3 memory = vec3(dot(gl_FragColor.rgb, vec3(0.22, 0.68, 0.1))) * vec3(0.77, 0.94, 1.04);
       gl_FragColor.rgb = mix(ink, mix(memory, gl_FragColor.rgb, visibility), visibility);`);
     if (fs.includes("#include <lights_fragment_begin>")) {
@@ -1978,19 +1978,47 @@ function initRenderer() {
   R3.ringMats = [null, new THREE.MeshBasicMaterial({ color: "#85ffd4", transparent: true, opacity: 0.9, depthWrite: false }), new THREE.MeshBasicMaterial({ color: "#ff8a6e", transparent: true, opacity: 0.9, depthWrite: false })];
 
   // Arrows: one instanced mesh, up to 256 in flight.
-  const ag = new THREE.BoxGeometry(0.42, 0.025, 0.025);
-  R3.arrows = new THREE.InstancedMesh(ag, withFow(new THREE.MeshLambertMaterial({ color: "#e9dfc6" })), 256);
+  const arrow = new Model();
+  arrow.add(cyl(0.022, 0.022, 0.65, 6), "#e8b971", 0, 0, 0);
+  arrow.add(cone(0.081, 0.2, 4), "#e1f6ff", 0, 0.4, 0);
+  arrow.add(cyl(0.036, 0.036, 0.065, 6), "#483029", 0, 0.275, 0);
+  for (let k = 0; k < 3; k++) {
+    const turn = k * Math.PI * 2 / 3;
+    arrow.add(box(0.072, 0.16, 0.018).rotateZ(0.29).rotateY(turn),
+      k ? "#fff3c8" : "#df492b", 0.045 * Math.cos(turn), -0.26, -0.045 * Math.sin(turn));
+  }
+  R3.arrows = new THREE.InstancedMesh(arrow.build().rotateZ(-Math.PI / 2),
+    withFow(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: "#281c0e" })), 256);
+  // Three fading sections per shot follow its arc in one draw call.
+  const trail = new THREE.CylinderGeometry(1, 0.44, 1, 5, 1, true).rotateZ(-Math.PI / 2);
+  R3.flightTrails = new THREE.InstancedMesh(trail, new THREE.MeshBasicMaterial({
+    transparent: true, blending: THREE.AdditiveBlending, opacity: 0.76, depthWrite: false
+  }), 256 * 3);
+  R3.flightTrails.count = 0;
+  R3.flightTrails.frustumCulled = false;
+  scene.add(R3.flightTrails);
   R3.arrows.frustumCulled = false;
   scene.add(R3.arrows);
   // Stones from trebuchets: the same flight, a boulder instead of an arrow.
   R3.stones = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.13, 0), withFow(new THREE.MeshLambertMaterial({ color: "#7d766c" })), 64);
   R3.stones.frustumCulled = false;
   scene.add(R3.stones);
-  // Missiles from air defenses: a white body with a dark nose.
-  const mg = new THREE.CylinderGeometry(0.05, 0.05, 0.55, 8).rotateZ(Math.PI / 2);
-  R3.missiles = new THREE.InstancedMesh(mg, withFow(new THREE.MeshLambertMaterial({ color: "#f2f1ea", emissive: "#3a3020" })), 64);
-  R3.missiles.frustumCulled = false;
-  scene.add(R3.missiles);
+  // Distinct silhouettes for deck fire, surface wakes and airborne trails.
+  function shotMesh(body, nose, tail, radius, length) {
+    const m = new Model();
+    m.add(cyl(radius, radius, length, 8), body, 0, 0, 0);
+    m.add(cone(radius, 0.15, 8), nose, 0, length / 2 + 0.075, 0);
+    m.add(cyl(radius * 1.1, radius * 1.1, 0.07, 8), tail, 0, -length / 2, 0);
+    const mesh = new THREE.InstancedMesh(m.build().rotateZ(-Math.PI / 2),
+      withFow(new THREE.MeshLambertMaterial({ vertexColors: true, emissive: "#231806" })), 64);
+    mesh.frustumCulled = false;
+    mesh.count = 0;
+    scene.add(mesh);
+    return mesh;
+  }
+  R3.shells = shotMesh("#f5b039", "#fff4b5", "#ff6924", 0.068, 0.19);
+  R3.torpedoes = shotMesh("#435e6c", "#e05739", "#d4ffff", 0.074, 0.48);
+  R3.missiles = shotMesh("#f5f4ed", "#b23932", "#ffaf48", 0.055, 0.56);
   // Rockets from rocket artillery: an olive body, a red nose, fins and a
   // burning tail, nose first along +x like the arrows.
   const rk = new Model();
@@ -2279,6 +2307,7 @@ function resMesh(k, b, n) {
   m = new THREE.InstancedMesh(R3.resGeo[kind], l.mat, Math.max(4, 2 ** Math.ceil(Math.log2(n))));
   m.customDepthMaterial = l.depth;
   m.castShadow = true; m.receiveShadow = true; m.count = 0;
+  m.userData.span = new Uint8Array(m.instanceMatrix.count);
   m.userData.res = new Int32Array(m.instanceMatrix.count * 2); // each instance's tile x, y, for picking
   R3.scene.add(m);
   R3.res.set(key, m);
@@ -3030,7 +3059,10 @@ function pickAt(sx, sy) {
   }
   if (hit.object.isInstancedMesh) {
     const r = hit.object.userData.res, i = hit.instanceId * 2; // tile x, y per instance
-    return { x: r[i] + 0.5, y: r[i + 1] + 0.5, what: "res" };
+    const span = hit.object.userData.span[hit.instanceId];
+    const x = r[i] + (span & 1 && hit.point.x >= r[i] + 1 ? 1 : 0);
+    const y = r[i + 1] + (span & 2 && hit.point.z >= r[i + 1] + 1 ? 1 : 0);
+    return { x: x + 0.5, y: y + 0.5, what: "res" };
   }
   const o = hit.object.userData.obj;
   return { x: o.x, y: o.y, id: o.id, what: "building" };
@@ -3556,6 +3588,7 @@ function render3d(alpha, now, dt) {
       // Placed, but no builder there yet: only its owner sees where it will go.
       const planned = !!(flags & 512);
       o.body.visible = !planned;
+      if (o.dish) o.dish.visible = !planned && !building;
       if (planned && !o.plan && E(i, F.owner) === ME) {
         const s = groundSize(kind);
         o.plan = new THREE.Mesh(new THREE.PlaneGeometry(s, s).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: PCOL[ME], transparent: true, opacity: 0.28, depthWrite: false }));
@@ -4218,6 +4251,14 @@ function fxBlast(x, y, kind) {
   if (!fxSeen(x, y)) return;
   const big = kind === K.RocketArtillery ? 1.4 : kind === K.Trebuchet ? 0.8 : kind === K.Battleship ? 2.0 : kind === K.Ironclad ? 1.6 : kind === K.Galleon || kind === K.Destroyer ? 1.25 : 1;
   const h = groundAt(x, y);
+  if (kind !== K.Trebuchet) {
+    Fx.add(2, x, h + 0.32, y, 0, 0, 0, 110, big * 0.86, 0.04, FX_SPARK);
+    for (let k = 0; k < 6; k++) {
+      const a = k * 1.047 + fxRnd(-0.2, 0.2), speed = fxRnd(2.6, 5.2) * big;
+      Fx.add(2, x, h + 0.18, y, Math.cos(a) * speed, fxRnd(1, 4), Math.sin(a) * speed,
+        fxRnd(120, 310), 0.09 * big, 0.01, FX_SPARK, 8, 2);
+    }
+  }
   if (fxOnWater(x, y)) {
     for (let k = 0; k < 16; k++) Fx.add(0, x + fxRnd(-0.25, 0.25) * big, WATER_Y + 0.05, y + fxRnd(-0.25, 0.25) * big, fxRnd(-0.8, 0.8), fxRnd(3, 5.5) * big, fxRnd(-0.8, 0.8), fxRnd(700, 1100), 0.1 * big, 0.06, FX_FOAM, 9.8, 0.3);
     fxDustRing(x, y, 0.3 * big, 10, FX_FOAM);
@@ -4347,9 +4388,16 @@ function updateResources() {
   const place = R3.resPlace, need = R3.resNeed ??= new Map();
   need.clear();
   R3.res.forEach(resetCount);
+  // Only combine known mineral tiles. Keep the simulation's footprint,
+  // adjacency rules and per-tile picking even for a single large outcrop.
+  if (R3.oreTiles?.length !== MW * MH) R3.oreTiles = new Uint8Array(MW * MH);
+  const ore = R3.oreTiles;
+  ore.fill(0);
   for (let i = 0; i < resCount; i++) {
     const tx = resBuf[i * 5], ty = resBuf[i * 5 + 1];
-    const key = resKindOf(resBuf[i * 5 + 2], tx, ty) * 65536 + Math.floor(ty / BLOCK) * bw + Math.floor(tx / BLOCK);
+    const dep = resBuf[i * 5 + 2];
+    if (dep === 2 || dep === 6 || dep === 7 || dep === 9 || dep === 10 || dep === 12 || dep === 13) ore[ty * MW + tx] = dep;
+    const key = resKindOf(dep, tx, ty) * 65536 + Math.floor(ty / BLOCK) * bw + Math.floor(tx / BLOCK);
     place[i] = key;
     need.set(key, (need.get(key) || 0) + 1);
   }
@@ -4378,13 +4426,38 @@ function updateResources() {
     else { mesh = "stone"; scale = 0.8 + 0.3 * frac * h2; }
     const m = R3.res.get(place[i]);
     if (!m) continue;
-    const x = tx + 0.5 + (h - 0.5) * 0.25, y = ty + 0.5 + (h2 - 0.5) * 0.25;
+    let span = 0;
+    const tile = ty * MW + tx;
+    if (ore[tile] === 255) continue;
+    if (ore[tile]) {
+      const height = groundAt(tx + 0.5, ty + 0.5);
+      const fits = (dx, dy) => ore[tile + dy * MW + dx] === kind &&
+        Math.abs(groundAt(tx + dx + 0.5, ty + dy + 0.5) - height) < 0.16;
+      const right = tx + 1 < MW && fits(1, 0), down = ty + 1 < MH && fits(0, 1);
+      if (right && down && fits(1, 1)) span = 3;
+      else if (right) span = 1;
+      else if (down) span = 2;
+      ore[tile] = 255;
+      if (span & 1) ore[tile + 1] = 255;
+      if (span & 2) ore[tile + MW] = 255;
+      if (span === 3) ore[tile + MW + 1] = 255;
+    }
+    const x = tx + (span ? (span & 1 ? 1 : 0.5) : 0.5 + (h - 0.5) * 0.25);
+    const y = ty + (span ? (span & 2 ? 1 : 0.5) : 0.5 + (h2 - 0.5) * 0.25);
+    m.userData.span[m.count] = span;
     // Turned round the vertical by h and scaled, written straight into the
     // instance arrays (passing numbers to three.js's setters boxes each).
     const c = Math.cos(h * 6.28) * scale, sn = Math.sin(h * 6.28) * scale, a = m.instanceMatrix.array, o = m.count * 16;
     a[o] = c; a[o + 1] = 0; a[o + 2] = -sn; a[o + 3] = 0;
     a[o + 4] = 0; a[o + 5] = scale; a[o + 6] = 0; a[o + 7] = 0;
     a[o + 8] = sn; a[o + 9] = 0; a[o + 10] = c; a[o + 11] = 0;
+    if (span) {
+      // Stretch in map space so the long axis always follows the vein.
+      const wide = span & 1 ? 1.94 : 1, deep = span & 2 ? 1.94 : 1;
+      a[o] *= wide; a[o + 8] *= wide;
+      a[o + 2] *= deep; a[o + 10] *= deep;
+      a[o + 5] *= span === 3 ? 1.65 : 1.25;
+    }
     a[o + 12] = x; a[o + 13] = groundAt(x, y) - 0.02; a[o + 14] = y; a[o + 15] = 1;
     const v = 0.85 + h2 * 0.3;
     if (!m.instanceColor) m.setColorAt(m.count, _c.setRGB(v, v, v)); // (makes the colour array, once)
@@ -4412,7 +4485,9 @@ const _e = new THREE.Euler();
 const burstOf = k => k === K.MachineGunner || k === K.Infantry || k === K.Fighter ? 3 : 1;
 function updateArrows(alpha) {
   const a = R3.arrows, st = R3.stones, ms = R3.missiles, rk = R3.rockets, tr = R3.tracers, bm = R3.bombs, S = PROJ_STRIDE;
-  let na = 0, ns = 0, nm = 0, nr = 0, nt = 0, nb = 0;
+  const shells = R3.shells, torpedoes = R3.torpedoes, trails = R3.flightTrails;
+  let trailCount = 0;
+  let na = 0, ns = 0, nm = 0, nr = 0, nt = 0, nb = 0, nsh = 0, nto = 0;
   for (let i = 0; i < Math.min(projCount, 256); i++) {
     const b = i * S, x = projBuf[b], y = projBuf[b + 1], px = projBuf[b + 2], py = projBuf[b + 3];
     const sx = projBuf[b + 4], sy = projBuf[b + 5], shooter = projBuf[b + 6], at = projBuf[b + 7];
@@ -4439,17 +4514,26 @@ function updateArrows(alpha) {
       continue;
     }
     // The bow: ahead of the shooter, at the height it holds it.
-    const stone = shooter === K.Trebuchet || shooter === K.Cannon || shooter === K.FieldGun || shooter === K.Tank || shooter === K.Galleon || shooter === K.Ironclad || shooter === K.Destroyer || shooter === K.Battleship;
-    // A torpedo runs along the water, drawn like a rocket without the smoke.
-    const torpedo = shooter === K.Submarine;
-    const rocket = shooter === K.RocketArtillery || torpedo;
+    const stone = shooter === K.Trebuchet;
+    const torpedo = shooter === K.Submarine || shooter === K.NuclearSub;
+    const missile = shooter === K.AirDefense || shooter === K.Jet || shooter === K.Destroyer;
+    const shell = shooter === K.Cannon || shooter === K.FieldGun || shooter === K.Tank ||
+      shooter === K.Galleon || shooter === K.Ironclad || shooter === K.Battleship;
+    const rocket = shooter === K.RocketArtillery;
     const bullet = shooter === K.Musketeer || shooter === K.Dragoon || shooter === K.Rifleman || shooter === K.MachineGunner || shooter === K.Infantry || shooter === K.Fighter;
     if (bullet) {
       // Tracers: bright streaks from the gun towards the target, growing as
       // they fly, a few at a time from automatic weapons.
       const air = isAir(shooter);
+      // Show only a short flash (~65 ms at normal speed), independent
+      // of range. Keep the simulation and its hit timing unchanged.
+      const [vx, vy] = GLOBE.on ? cubeDelta(sx, sy, tx, ty) : [tx - sx, ty - sy];
+      const length = Math.hypot(vx, vy) || 0.001;
+      const progress = (length - d) / 0.78;
+      if (progress < 0 || progress > 1) continue;
+      dx = vx / length; dy = vy / length;
       const ox = sx + dx * 0.3, oy = sy + dy * 0.3;
-      const flown = Math.hypot(ix - ox, iy - oy), total = Math.max(0.3, flown + Math.hypot(tx - ix, ty - iy));
+      const total = Math.max(0.3, length - 0.3), flown = total * progress;
       const h0 = groundAt(ox, oy) + (air ? AIR_ALT : shooter === K.Dragoon ? 0.72 : 0.5), h1 = toAt(groundAt(tx, ty) + (atBuilding ? 0.8 : 0.45));
       const pitch = Math.atan2(h1 - h0, total);
       const burst = burstOf(shooter);
@@ -4457,7 +4541,7 @@ function updateArrows(alpha) {
         const back = k * 0.55, along = flown - back;
         if (along < 0.05) break;
         const t = Math.min(1, along / total);
-        _p.set(ix - dx * back, h0 + (h1 - h0) * t, iy - dy * back);
+        _p.set(ox + dx * along, h0 + (h1 - h0) * t, oy + dy * along);
         _q.setFromEuler(_e.set(0, -Math.atan2(dy, dx), pitch, "YZX"));
         _s.set(Math.min(along, air ? 2.2 : 1.5) * (k ? 0.6 : 1), k ? 0.8 : 1.15, k ? 0.8 : 1.15);
         _m4.compose(_p, _q, _s);
@@ -4465,41 +4549,70 @@ function updateArrows(alpha) {
       }
       continue;
     }
-    const missile = shooter === K.AirDefense || shooter === K.Jet;
     const fromH = torpedo ? 0.02 : shooter === K.Jet ? AIR_ALT - 0.15 : missile ? 1.1 : rocket ? 0.85 : shooter === K.Tower ? 2.5 : shooter === K.Capitol ? 1.9 : shooter === K.Trebuchet ? 1.2 : shooter === K.Cannon || shooter === K.FieldGun ? 0.45 : shooter === K.Tank ? 0.6 : 0.62;
     const ahead = isBld(shooter) ? 0 : 0.3;
     const ox = sx + dx * ahead, oy = sy + dy * ahead;
     const toH = torpedo ? 0.03 : shooter === K.AirDefense ? AIR_ALT + 0.3 : atAir ? AIR_ALT : atBuilding ? 0.9 : 0.55;
     // How far along: distance flown over that plus the distance still to go.
-    const flown = Math.hypot(ix - ox, iy - oy);
-    const total = Math.max(0.3, flown + Math.hypot(tx - ix, ty - iy));
+    const flown = GLOBE.on ? Math.hypot(...cubeDelta(ox, oy, ix, iy)) : Math.hypot(ix - ox, iy - oy);
+    const total = Math.max(0.3, flown + d);
+    const arrow = !stone && !shell && !rocket && !torpedo && !missile;
     const t = Math.min(1, flown / total);
     // (A jet's missile drops off its rail before the motor lights: a dip.)
-    const arc = torpedo ? 0 : shooter === K.Jet ? -Math.min(0.35, total * 0.05) : missile ? total * 0.25 : rocket ? total * 0.22 : shooter === K.Trebuchet ? total * 0.3 : shooter === K.Cannon || shooter === K.Tank ? total * 0.05 : shooter === K.FieldGun ? total * 0.15 : Math.min(1.2, total * 0.12);
-    const h0 = groundAt(ox, oy) + fromH, h1 = groundAt(ix, iy) + toH;
+    const arc = arrow ? Math.min(2.2, total * (shooter === K.Crossbowman ? 0.085 : 0.19))
+      : torpedo ? 0 : shooter === K.Jet ? -Math.min(0.35, total * 0.05) : missile ? total * 0.25 : rocket ? total * 0.22 : shooter === K.Trebuchet ? total * 0.3 : shooter === K.Cannon || shooter === K.Tank ? total * 0.05 : shooter === K.FieldGun ? total * 0.15 : Math.min(1.2, total * 0.12);
+    const h0 = groundAt(sx, sy) + fromH, h1 = groundAt(tx, ty) + toH;
     _p.set(ix, h0 + (h1 - h0) * t + arc * 4 * t * (1 - t), iy);
     // Pointing along its path: up as it leaves, down as it lands.
     const pitch = Math.atan2((h1 - h0) / total + arc * 4 * (1 - 2 * t) / total, 1);
     _q.setFromEuler(_e.set(0, -Math.atan2(dy, dx), pitch, "YZX"));
-    _s.setScalar(rocket ? 1.3 : shooter === K.Jet ? 0.85 : shooter === K.Battleship ? 1.8 : stone && isNaval(shooter) ? 1.35 : 1);
+    _s.setScalar(rocket || torpedo ? 1.3 : shooter === K.Jet ? 0.85 : shooter === K.Battleship ? 1.8 : shell && isNaval(shooter) ? 1.35 : 1);
     _m4.compose(_p, _q, _s);
     if (missile) {
       if (nm < 64) ms.setMatrixAt(nm++, _m4);
       // A trail of smoke behind it, and a jet's missile a glowing motor.
       if (GFX.smoke && Math.random() < (shooter === K.Jet ? 0.8 : 0.5) && R3.puffs.length < 150) R3.puffs.push({ x: _p.x - dx * 0.3, y: _p.z - dy * 0.3, h: _p.y, t0: performance.now(), big: false, seed: Math.random() * 6.28 });
       if (shooter === K.Jet && GFX.effects) Fx.add(2, _p.x - dx * 0.3, _p.y, _p.z - dy * 0.3, 0, 0, 0, 90, 0.09, 0.03, FX_SPARK);
+    } else if (torpedo) {
+      if (nto < 64) torpedoes.setMatrixAt(nto++, _m4);
+      if (GFX.effects) Fx.add(2, ix - dx * 0.38, _p.y, iy - dy * 0.38, 0, 0, 0, 240, 0.085, 0.02, FX_FOAM);
     } else if (rocket) {
       if (nr < 64) rk.setMatrixAt(nr++, _m4);
       // Smoke behind it: a rocket's trail is thicker than a missile's.
-      if (!torpedo && GFX.smoke && Math.random() < 0.7 && R3.puffs.length < 150) R3.puffs.push({ x: _p.x - dx * 0.35, y: _p.z - dy * 0.35, h: _p.y, t0: performance.now(), big: false, seed: Math.random() * 6.28 });
+      if (GFX.smoke && Math.random() < 0.7 && R3.puffs.length < 150) R3.puffs.push({ x: _p.x - dx * 0.35, y: _p.z - dy * 0.35, h: _p.y, t0: performance.now(), big: false, seed: Math.random() * 6.28 });
     } else if (stone) {
       if (ns < 64) st.setMatrixAt(ns++, _m4);
-      // Shells from guns (not stones) glow hot and leave a thin trail.
-      if (shooter !== K.Trebuchet && GFX.effects && Math.random() < 0.6) Fx.add(2, _p.x - dx * 0.15, _p.y, _p.z - dy * 0.15, 0, 0, 0, 160, isNaval(shooter) ? 0.07 : 0.05, 0.015, FX_SPARK);
+    } else if (shell) {
+      if (nsh < 64) shells.setMatrixAt(nsh++, _m4);
+      if (GFX.effects && Math.random() < 0.6) Fx.add(2, _p.x - dx * 0.15, _p.y, _p.z - dy * 0.15, 0, 0, 0, 160, isNaval(shooter) ? 0.07 : 0.05, 0.015, FX_SPARK);
     }
     else a.setMatrixAt(na++, _m4);
+
+    if (GFX.effects && (arrow || shell) && fxSeen(ix, iy)) {
+      const offset = arrow ? 0.32 : 0.12;
+      const length = Math.min(flown - offset, arrow ? 0.95 : shooter === K.Battleship ? 2.4 : 1.65);
+      const width = arrow ? 0.022 : shooter === K.Battleship ? 0.115 : 0.075;
+      const yaw = -Math.atan2(dy, dx);
+      for (let j = 0; j < 3 && length > 0.04; j++) {
+        const back = offset + length * (j + 0.5) / 3;
+        const u = (flown - back) / total;
+        const slope = (h1 - h0 + arc * 4 * (1 - 2 * u)) / total;
+        _p.set(ix - dx * back, h0 + (h1 - h0) * u + arc * 4 * u * (1 - u), iy - dy * back);
+        _q.setFromEuler(_e.set(0, yaw, Math.atan(slope), "YZX"));
+        const size = width * (1 - j * 0.29);
+        _s.set(length / 3 * Math.hypot(1, slope), size, size);
+        trails.setMatrixAt(trailCount, _m4.compose(_p, _q, _s));
+        if (arrow) _c.setRGB(0.67, 0.78, 0.83);
+        else _c.setRGB(1.7, j ? 0.29 : 0.94, j ? 0.04 : 0.35);
+        trails.setColorAt(trailCount++, _c.multiplyScalar(1 - 0.4 * j));
+      }
+    }
   }
   a.count = na; st.count = ns; ms.count = nm; rk.count = nr; tr.count = nt; bm.count = nb;
+  trails.count = trailCount;
+  if (trailCount) trails.instanceColor.needsUpdate = trails.instanceMatrix.needsUpdate = true;
+  shells.count = nsh; torpedoes.count = nto;
+  shells.instanceMatrix.needsUpdate = torpedoes.instanceMatrix.needsUpdate = true;
   tr.instanceMatrix.needsUpdate = true;
   ms.instanceMatrix.needsUpdate = true;
   rk.instanceMatrix.needsUpdate = true;

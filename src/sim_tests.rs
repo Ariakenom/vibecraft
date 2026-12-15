@@ -2595,17 +2595,17 @@ fn a_bomber_drops_its_one_bomb_and_heads_home() {
 fn an_upgrade_works_only_with_its_crew() {
     let mut g = town(5, 1, 2);
     g.set_ai(1, false);
-    let (x, y) = spot(&g, Kind::RailDepot);
-    let b = g.spawn_building(Kind::RailDepot, 1, x, y, 1.0);
+    let (x, y) = spot(&g, Kind::RadarStation);
+    let b = g.spawn_building(Kind::RadarStation, 1, x, y, 1.0);
     g.tick();
-    assert!(!g.has_up(1, Upgrade::Rail), "no crew, no upgrade");
+    assert!(!g.has_up(1, Upgrade::Radar), "no crew, no upgrade");
     let (bx, by) = (g.ents[b as usize].x, g.ents[b as usize].y + 1.8);
     let crew: Vec<u32> = (0..3).map(|_| g.spawn_unit(Kind::Worker, 1, bx, by)).collect();
     for &w in &crew {
         g.ents[w as usize].order = Order::Work(b);
     }
     g.tick();
-    assert!(g.has_up(1, Upgrade::Rail) && !g.has_up(2, Upgrade::Rail), "crewed: its owner's, nobody else's");
+    assert!(g.has_up(1, Upgrade::Radar) && !g.has_up(2, Upgrade::Radar), "crewed: its owner's, nobody else's");
     // A loaded game works it out again from the crews: the next tick is the same.
     let mut h = Game::load(&g.save()).unwrap();
     h.tick();
@@ -2614,7 +2614,7 @@ fn an_upgrade_works_only_with_its_crew() {
     assert_eq!(h.checksum(), g.checksum());
     g.ents[crew[0] as usize].hp = 0.0;
     run(&mut g, 0.2);
-    assert!(!g.has_up(1, Upgrade::Rail), "short of crew: off");
+    assert!(!g.has_up(1, Upgrade::Radar), "short of crew: off");
 }
 
 #[test]

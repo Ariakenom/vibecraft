@@ -96,7 +96,7 @@ const DESC = {
   [K.Galleon]: "A gun ship: broadsides that smash boats and bombard the coast, hurting everything around where they land. Costs iron and gunpowder.",
   [K.Ironclad]: "A steam-driven armoured ship with huge guns: each shell hits hard and wrecks a wide area. Long reach; flattens the waterfront.",
   [K.Battleship]: "The biggest guns afloat: every 5 seconds a broadside that hits very hard and wrecks a wide area, 14 tiles off. Slow and heavily armoured; it can't hit aircraft or see submarines far off, so bring destroyers. Costs steel, oil and explosives.",
-  [K.Destroyer]: "Fast and tough, with heavy rapid guns whose shells burst among their targets, and that also shoot at aircraft. The submarine hunter: it sees them from its full sight, and does double and a half damage to them. Costs steel, oil and explosives.",
+  [K.Destroyer]: "Fast and tough, with missiles that burst among their targets and can also hit aircraft. The submarine hunter: it sees them from its full sight, and does double and a half damage to them. Costs steel, oil and explosives.",
   [K.Carrier]: "A floating airfield: your aircraft refuel and rearm next to it, so they can strike far from home. No guns of its own: it fights only through its aircraft, so escort it. Costs steel, oil and aluminum.",
   [K.NuclearSub]: "A submarine that carries a nuke. Arm it (V) while it lies at one of your docks (2 uranium and 2 explosives, 2 minutes; it waits while the submarine is away), then launch it (C) from anywhere at sea. Hidden like any submarine, but everyone sees where a nuke comes from. Torpedoes for boats too.",
   [K.Submarine]: "Sails under the water: enemies see it only when something of theirs is within 3 tiles of it, or a destroyer has it in sight. Its torpedoes hit boats hard, and nothing else; only warships can hit it. Costs steel and explosives.",
@@ -137,10 +137,8 @@ const DESC = {
   [K.Stoneworks]: "Cuts stone in bulk from rock next to it: more than two quarries, with two workers. Costs only wood, so stone is never out of reach.",
   [K.Kiln]: "Fires bricks in bulk from the clay next to it: more than three brickworks, with two workers. Needs no wood.",
   [K.Blacksmith]: "Upgrade: while it has its 2 smiths, all your soldiers, warships and aircraft hit 25% harder. One is enough. Costs iron.",
-  [K.FieldHospital]: "Upgrade: while it has its 2 nurses, all your units heal 2% of their health a second when they aren't fighting. One is enough.",
-  [K.RailDepot]: "Upgrade: while it has its 3 railwaymen, everyone of yours on land, workers too, moves 30% faster. One is enough.",
+  [K.FieldHospital]: "Two nurses heal your supplied units within 10 tiles for 2% of their maximum health per second outside combat. Overlapping hospitals do not stack.",
   [K.RadarStation]: "Upgrade: while it has its 3 operators, everything of yours sees half as far again, the station itself watches 22 tiles around, and enemy aircraft and ships within 40 tiles of it show on the minimap through the fog. Uses electricity.",
-  [K.DrillGround]: "Upgrade: while its drill sergeant is there, every unit you train is ready 40% sooner. One is enough. Needs a barracks.",
   [K.SatelliteUplink]: "Upgrade: while it has its 4 controllers, a satellite passes over every 2 minutes and shows you the whole map for 12 seconds. One is enough. Needs a radar station.",
   [K.AirDefense]: "A surface-to-air missile battery. Every 5 seconds it fires a missile that brings down any aircraft in one hit, out to 10 tiles. It shoots down any nuke falling within 10 tiles of it, then needs 90 seconds to reload. It can't hit anything on the ground.",
   [K.MissileSilo]: "Arms a nuke (V) (2 uranium and 2 explosives, held until it's launched; 2 minutes), then launches it (C) anywhere on the map. Everyone sees it coming, and is told when a silo is built and when it starts arming: 20 seconds after launch everything within 15 tiles of where it lands is destroyed, and a crater stays. An enemy Air Defense near the target shoots it down.",
@@ -222,10 +220,10 @@ function setNames(o) {
 // The build menu has a page per era: Tab goes to the next page, Shift+Tab
 // back. Each page hands out the same hotkeys in order (`PAGE_KEYS`, which
 // avoid W, A, S and D, the camera keys). Buildings in tech-tree order:
-const BUILD_ORDER = [K.Hut, K.Farm, K.LumberCamp, K.Quarry, K.Dock, K.HuntingLodge, K.Orchard, K.Pasture, K.Barracks, K.Range, K.Stable, K.Tower, K.DrillGround,
+const BUILD_ORDER = [K.Hut, K.Farm, K.LumberCamp, K.Quarry, K.Dock, K.HuntingLodge, K.Orchard, K.Pasture, K.Barracks, K.Range, K.Stable, K.Tower,
   K.Sawmill, K.SheepFarm, K.Weaver, K.IronMine, K.Brickworks, K.Bakery, K.Brewery, K.SiegeWorkshop, K.Capitol, K.Blacksmith,
   K.Stoneworks, K.Kiln, K.SaltpeterWorks, K.PowderMill, K.Carpenter, K.Printer, K.Circus, K.FieldHospital,
-  K.CoalMine, K.SteelMill, K.ExplosivesWorks, K.Cannery, K.CoalYard, K.Press, K.Factory, K.RailDepot,
+  K.CoalMine, K.SteelMill, K.ExplosivesWorks, K.Cannery, K.CoalYard, K.Press, K.Factory,
   K.OilWell, K.BauxiteMine, K.PowerPlant, K.HaberBosch, K.RadioFactory, K.TankWorks, K.Airfield, K.AirDefense, K.RadarStation,
   K.UraniumMine, K.Reactor, K.CarPlant, K.TvPlant, K.MissileSilo, K.SatelliteUplink]; // (the dock has the fishing hut's old place: F)
 const PAGE_KEYS = "QERTFGCVBYUIOJLN"; // the left hand's keys first (Y is a stretch)
@@ -602,7 +600,7 @@ function updateFog() {
   const fog = u8(W.fog_ptr(), MW * MH);
   const d = fogImg.data;
   for (let i = 0; i < MW * MH; i++) {
-    d[i * 4] = 8; d[i * 4 + 1] = 22; d[i * 4 + 2] = 30;
+    d[i * 4] = fog[i] ? 8 : 0; d[i * 4 + 1] = fog[i] ? 22 : 0; d[i * 4 + 2] = fog[i] ? 30 : 0;
     d[i * 4 + 3] = fog[i] === 0 ? 255 : fog[i] === 1 ? 120 : 0;
   }
   fogCtx.putImageData(fogImg, 0, 0);
@@ -1237,9 +1235,9 @@ function renderSelection(force) {
 }
 
 // The upgrade facilities: their bit in W.upgrades(p), and what they do.
-const UPGRADE_OF = { [K.Blacksmith]: [1, "all your soldiers, warships and aircraft hit 25% harder"], [K.FieldHospital]: [2, "your units heal when they aren't fighting"],
-  [K.RailDepot]: [4, "everyone of yours on land moves 30% faster"], [K.RadarStation]: [8, "everything of yours sees half as far again; enemy aircraft and ships near it show on the minimap"],
-  [K.SatelliteUplink]: [16, "a satellite shows you the whole map for 12 seconds every 2 minutes"], [K.DrillGround]: [32, "units train 40% faster"] };
+const UPGRADE_OF = { [K.Blacksmith]: [1, "all your soldiers, warships and aircraft hit 25% harder"], [K.FieldHospital]: [2, "your supplied units within 10 tiles heal outside combat"],
+  [K.RadarStation]: [8, "everything of yours sees half as far again; enemy aircraft and ships near it show on the minimap"],
+  [K.SatelliteUplink]: [16, "a satellite shows you the whole map for 12 seconds every 2 minutes"] };
 // A unit's line of upgrades at work for it ("" if none).
 function upgradeNotes(k, ups) {
   const n = [];
@@ -1307,7 +1305,7 @@ function singleInfo(panel, i) {
   } else if (UPGRADE_OF[k]) {
     const need = stat(k, 7), here = E(i, F.residents), [bit, what] = UPGRADE_OF[k];
     html += `<div class="statline">Workers <b>${here}</b> of ${need}</div>`;
-    if (owner === ME || observe) html += (W.upgrades(owner) & bit)
+    if (owner === ME || observe) html += (k === K.FieldHospital ? here >= need : W.upgrades(owner) & bit)
       ? `<div class="statline good">Working: ${what}.</div>`
       : `<div class="statline bad">Not working until its crew of ${need} is here: free workers in the town square come by themselves.</div>`;
   } else if (k === K.MissileSilo) {
@@ -2197,15 +2195,19 @@ function handleEvents() {
         if (d === K.Bomber) Sfx.at("whistle", x, y, 60);
         else if (d === K.Jet) Sfx.at("missile", x, y, 60);
         else if (isGun(d)) { Sfx.at(isBigGun(d) ? "cannon" : d === K.MachineGunner || d === K.Infantry || d === K.Fighter ? "mg" : "musket", x, y, 40); if (!isAir(d)) gunSmoke(x, y, d); }
-        else if (d === K.Submarine) Sfx.at("cannon", x, y, 25); // a muffled thump under the water
+        else if (d === K.Submarine || d === K.NuclearSub) Sfx.at("cannon", x, y, 25); // a muffled thump under the water
         else Sfx.at("bow", x, y, 60, isBld(d));
         break;
       case EV.ArrowHit: { // (data: 1 if it hit a building, + 2 x the kind that fired)
         const bld = (d & 1) === 1, by = d >> 1;
-        Sfx.at("arrowHit", x, y, 50, bld);
+        const sub = by === K.Submarine || by === K.NuclearSub;
+        if (sub || (isBigGun(by) && by !== K.AirDefense) || by === K.Trebuchet) Sfx.at("shellHit", x, y, 95);
+        else if (!isGun(by) && by !== K.Bomber) Sfx.at("shaftHit", x, y, 55);
+        else Sfx.at("arrowHit", x, y, 50, bld);
         if (by === K.Bomber) { Sfx.at("bomb", x, y, 40); fxBomb(x, y); }
         else if (by === K.Jet) { Sfx.at("cannon", x, y, 40); fxBlast(x, y, by); }
-        else if (by !== K.AirDefense && (isBigGun(by) || by === K.Trebuchet)) fxBlast(x, y, by); else fxHit(x, y, bld, false);
+        else if (sub || (by !== K.AirDefense && (isBigGun(by) || by === K.Trebuchet))) fxBlast(x, y, by);
+        else fxHit(x, y, bld, !isGun(by));
         break; }
       case EV.Hammer: Sfx.at("hammer", x, y, 90); fxHammer(x, y); break;
       case EV.Eliminated:
