@@ -29,6 +29,7 @@ const isMounted = k => k === K.Horseman || k === K.Knight || k === K.Dragoon;
 const isGun = k => k === K.AirDefense || k === K.Musketeer || k === K.Dragoon || k === K.Cannon || k === K.Rifleman || k === K.MachineGunner || k === K.FieldGun ||
   k === K.Infantry || k === K.Tank || k === K.Fighter || k === K.Jet || k === K.RocketArtillery || k === K.Galleon || k === K.Ironclad || k === K.Destroyer || k === K.Battleship;
 // Big guns: a boom, a big puff, a shell you can see.
+const isTracer = k => k === K.Musketeer || k === K.Dragoon || k === K.Rifleman || k === K.MachineGunner || k === K.Infantry || k === K.Fighter;
 const isBigGun = k => k === K.AirDefense || k === K.Cannon || k === K.FieldGun || k === K.Tank || k === K.RocketArtillery || k === K.Galleon || k === K.Ironclad || k === K.Destroyer || k === K.Battleship;
 const isBld = k => k >= 64;
 const NAMES = { [K.Worker]: "Worker", [K.Hut]: "Hut", [K.Spearman]: "Spearman", [K.Archer]: "Archer", [K.Horseman]: "Horseman", [K.Capitol]: "Town Square", [K.Barracks]: "Barracks",
@@ -2198,8 +2199,8 @@ function handleEvents() {
         else if (d === K.Submarine || d === K.NuclearSub) Sfx.at("cannon", x, y, 25); // a muffled thump under the water
         else Sfx.at("bow", x, y, 60, isBld(d));
         break;
-      case EV.ArrowHit: { // (data: 1 if it hit a building, + 2 x the kind that fired)
-        const bld = (d & 1) === 1, by = d >> 1;
+      case EV.ArrowHit: {
+        const bld = (d & 1) === 1, by = (d & 255) >> 1, air = !!(d & 256);
         const sub = by === K.Submarine || by === K.NuclearSub;
         if (sub || (isBigGun(by) && by !== K.AirDefense) || by === K.Trebuchet) Sfx.at("shellHit", x, y, 95);
         else if (!isGun(by) && by !== K.Bomber) Sfx.at("shaftHit", x, y, 55);
@@ -2207,6 +2208,7 @@ function handleEvents() {
         if (by === K.Bomber) { Sfx.at("bomb", x, y, 40); fxBomb(x, y); }
         else if (by === K.Jet) { Sfx.at("cannon", x, y, 40); fxBlast(x, y, by); }
         else if (sub || (by !== K.AirDefense && (isBigGun(by) || by === K.Trebuchet))) fxBlast(x, y, by);
+        else if (isTracer(by)) fxTracerHit(x, y, bld, air);
         else fxHit(x, y, bld, !isGun(by));
         break; }
       case EV.Hammer: Sfx.at("hammer", x, y, 90); fxHammer(x, y); break;

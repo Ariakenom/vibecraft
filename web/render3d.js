@@ -2000,7 +2000,12 @@ function initRenderer() {
   R3.arrows.frustumCulled = false;
   scene.add(R3.arrows);
   // Stones from trebuchets: the same flight, a boulder instead of an arrow.
-  R3.stones = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.13, 0), withFow(new THREE.MeshLambertMaterial({ color: "#7d766c" })), 64);
+  R3.cannonballs = new THREE.InstancedMesh(new THREE.SphereGeometry(0.165, 12, 8),
+    withFow(new THREE.MeshPhongMaterial({ color: "#353b45", specular: "#b1bfce", shininess: 12 })), 64);
+  R3.cannonballs.count = 0;
+  R3.cannonballs.frustumCulled = false;
+  scene.add(R3.cannonballs);
+  R3.stones = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(0.26, 0), withFow(new THREE.MeshLambertMaterial({ color: "#7d766c" })), 64);
   R3.stones.frustumCulled = false;
   scene.add(R3.stones);
   // Distinct silhouettes for deck fire, surface wakes and airborne trails.
@@ -2029,7 +2034,7 @@ function initRenderer() {
   R3.rockets.frustumCulled = false;
   scene.add(R3.rockets);
   // Powder smoke: white puffs that swell, drift up and shrink away.
-  R3.puffMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), withFow(new THREE.MeshLambertMaterial({ color: "#e8e6e0" })), 192);
+  R3.puffMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), withFow(new THREE.MeshLambertMaterial({ color: "#ffffff", emissive: "#656565" })), 192);
   R3.puffMesh.frustumCulled = false; R3.puffMesh.count = 0;
   scene.add(R3.puffMesh);
   R3.puffs = [];
@@ -4190,6 +4195,7 @@ const Fx = {
 };
 const _fxEul = new THREE.Euler();
 const fxRnd = (a, b) => a + Math.random() * (b - a);
+const FX_SMOKE = [1.12, 1.12, 1.12];
 const FX_DUST = [0.62, 0.53, 0.40], FX_DUST2 = [0.40, 0.35, 0.29], FX_WOOD = [0.62, 0.45, 0.25], FX_FOAM = [0.92, 0.96, 0.97], FX_SPARK = [3.0, 2.1, 0.8];
 // Is (x, y) in sight of the player now? Effects only happen where you can see.
 function fxSeen(x, y) {
@@ -4233,6 +4239,20 @@ function fxHammer(x, y, size = 2) {
   for (let k = 0; k < 3; k++) Fx.add(1, cx, h, cy, Math.cos(a) * fxRnd(0.4, 1.4) + fxRnd(-0.5, 0.5), fxRnd(1.5, 3), Math.sin(a) * fxRnd(0.4, 1.4) + fxRnd(-0.5, 0.5), fxRnd(700, 1100), 0.06, 0.05, FX_WOOD, 9.8, 0.5);
   Fx.add(0, cx, h - 0.1, cy, 0, 0.3, 0, 600, 0.08, 0.2, FX_DUST, 0, 2);
 }
+function tracerHeight(x, y, building, air) {
+  return groundAt(x, y) + (air ? AIR_ALT : building ? 0.8 : 0.45);
+}
+
+function fxTracerHit(x, y, building, air) {
+  if (!fxSeen(x, y)) return;
+  const h = tracerHeight(x, y, building, air);
+  Fx.add(2, x, h, y, 0, 0, 0, 85, 0.16, 0.015, FX_SPARK);
+  for (let k = 0; k < 3; k++) {
+    Fx.add(2, x, h, y, fxRnd(-1.6, 1.6), fxRnd(0.5, 1.7), fxRnd(-1.6, 1.6), 130, 0.045, 0.003, FX_SPARK, 8);
+  }
+  if (!air && (building || fxOnWater(x, y))) fxHit(x, y, building, false);
+}
+
 // Something was hit: a splash on water, chips off a building, sparks and a little dust on the ground.
 function fxHit(x, y, building, metal) {
   if (!fxSeen(x, y)) return;
@@ -4245,7 +4265,7 @@ function fxHit(x, y, building, metal) {
   if (metal) for (let k = 0; k < 3; k++) Fx.add(2, x + fxRnd(-0.1, 0.1), h + 0.1, y + fxRnd(-0.1, 0.1), fxRnd(-2, 2), fxRnd(0.8, 2.5), fxRnd(-2, 2), fxRnd(150, 280), 0.035, 0.015, FX_SPARK, 6, 1);
   Fx.add(0, x, groundAt(x, y) + 0.1, y, fxRnd(-0.2, 0.2), 0.3, fxRnd(-0.2, 0.2), 500, 0.06, 0.18, FX_DUST, 0, 2);
 }
-// A shell, cannonball or rocket lands: a flash, a burst of dark smoke and
+// A shell, cannonball or rocket lands: a flash, a burst of white smoke and
 // earth (or a tall splash on water), clods flying out. Rockets are biggest.
 function fxBlast(x, y, kind) {
   if (!fxSeen(x, y)) return;
@@ -4265,9 +4285,9 @@ function fxBlast(x, y, kind) {
     return;
   }
   if (kind !== K.Trebuchet) for (let k = 0; k < 5; k++) Fx.add(2, x + fxRnd(-0.2, 0.2), h + fxRnd(0.1, 0.4), y + fxRnd(-0.2, 0.2), fxRnd(-1, 1), fxRnd(0.5, 1.5), fxRnd(-1, 1), fxRnd(120, 220), 0.35 * big, 0.6 * big, FX_SPARK, 0, 4);
-  for (let k = 0; k < 9; k++) {
+  if (GFX.smoke) for (let k = 0; k < 7; k++) {
     const a = fxRnd(0, 6.283), sp = fxRnd(0.3, 1.1) * big;
-    Fx.add(0, x + Math.cos(a) * 0.15, h + fxRnd(0.1, 0.4), y + Math.sin(a) * 0.15, Math.cos(a) * sp, fxRnd(1, 2.2) * big, Math.sin(a) * sp, fxRnd(900, 1500), 0.12 * big, fxRnd(0.3, 0.5) * big, k < 5 ? FX_DUST2 : [0.3, 0.29, 0.28], -0.3, 2.2);
+    Fx.add(0, x + Math.cos(a) * 0.15, h + fxRnd(0.1, 0.4), y + Math.sin(a) * 0.15, Math.cos(a) * sp, fxRnd(1, 2.2) * big, Math.sin(a) * sp, fxRnd(900, 1500), 0.12 * big, fxRnd(0.3, 0.5) * big, FX_SMOKE, -0.3, 2.2);
   }
   for (let k = 0; k < 8; k++) {
     const a = fxRnd(0, 6.283), sp = fxRnd(1.5, 3.5) * big;
@@ -4277,7 +4297,7 @@ function fxBlast(x, y, kind) {
 }
 
 // A bomber's bomb goes off: a fireball, a ring of dust rolling out over the
-// splash, debris thrown high, and a column of black smoke.
+// splash, debris thrown high, and a column of white smoke.
 function fxBomb(x, y) {
   if (!fxSeen(x, y)) return;
   const h = groundAt(x, y);
@@ -4293,7 +4313,7 @@ function fxBomb(x, y) {
   }
   fxBlast(x, y, K.RocketArtillery);
   fxDustRing(x, y, 1.3, 14, FX_DUST2);
-  for (let k = 0; k < 12; k++) Fx.add(0, x + fxRnd(-0.35, 0.35), h + fxRnd(0.2, 0.6), y + fxRnd(-0.35, 0.35), fxRnd(-0.15, 0.15), fxRnd(0.6, 1.4), fxRnd(-0.15, 0.15), fxRnd(2200, 3200), fxRnd(0.25, 0.35), fxRnd(0.7, 1.0), [0.13, 0.12, 0.12], -0.1, 0.4);
+  if (GFX.smoke) for (let k = 0; k < 12; k++) Fx.add(0, x + fxRnd(-0.35, 0.35), h + fxRnd(0.2, 0.6), y + fxRnd(-0.35, 0.35), fxRnd(-0.15, 0.15), fxRnd(0.6, 1.4), fxRnd(-0.15, 0.15), fxRnd(2200, 3200), fxRnd(0.25, 0.35), fxRnd(0.7, 1.0), FX_SMOKE, -0.1, 0.4);
 }
 
 // Contrails: white trails from an aircraft's wingtips (a jet's and a
@@ -4486,7 +4506,7 @@ const burstOf = k => k === K.MachineGunner || k === K.Infantry || k === K.Fighte
 function updateArrows(alpha) {
   const a = R3.arrows, st = R3.stones, ms = R3.missiles, rk = R3.rockets, tr = R3.tracers, bm = R3.bombs, S = PROJ_STRIDE;
   const shells = R3.shells, torpedoes = R3.torpedoes, trails = R3.flightTrails;
-  let trailCount = 0;
+  let trailCount = 0, ballCount = 0;
   let na = 0, ns = 0, nm = 0, nr = 0, nt = 0, nb = 0, nsh = 0, nto = 0;
   for (let i = 0; i < Math.min(projCount, 256); i++) {
     const b = i * S, x = projBuf[b], y = projBuf[b + 1], px = projBuf[b + 2], py = projBuf[b + 3];
@@ -4499,7 +4519,7 @@ function updateArrows(alpha) {
     if (d < 1e-3) { dx = x - px; dy = y - py; d = Math.hypot(dx, dy) || 1; }
     dx /= d; dy /= d;
     // What it hits: a plane up in the air, a building's walls, or a unit's chest.
-    const toAt = (h) => atAir ? groundAt(tx, ty) + AIR_ALT : h;
+
     // A bomb: let go just short of its target, it falls faster and faster,
     // tipping nose down as it goes.
     if (shooter === K.Bomber) {
@@ -4517,33 +4537,33 @@ function updateArrows(alpha) {
     const stone = shooter === K.Trebuchet;
     const torpedo = shooter === K.Submarine || shooter === K.NuclearSub;
     const missile = shooter === K.AirDefense || shooter === K.Jet || shooter === K.Destroyer;
-    const shell = shooter === K.Cannon || shooter === K.FieldGun || shooter === K.Tank ||
+    const cannonball = shooter === K.Cannon;
+    const shell = shooter === K.FieldGun || shooter === K.Tank ||
       shooter === K.Galleon || shooter === K.Ironclad || shooter === K.Battleship;
     const rocket = shooter === K.RocketArtillery;
-    const bullet = shooter === K.Musketeer || shooter === K.Dragoon || shooter === K.Rifleman || shooter === K.MachineGunner || shooter === K.Infantry || shooter === K.Fighter;
-    if (bullet) {
-      // Tracers: bright streaks from the gun towards the target, growing as
-      // they fly, a few at a time from automatic weapons.
+    if (isTracer(shooter)) {
       const air = isAir(shooter);
-      // Show only a short flash (~65 ms at normal speed), independent
-      // of range. Keep the simulation and its hit timing unchanged.
+      // The simulation exposes two intervals before the impact event.
+      // Follow the moving target, ending right where its flash will appear.
+      const progress = ((px === sx && py === sy ? 0 : 1) + alpha) * 0.5;
       const [vx, vy] = GLOBE.on ? cubeDelta(sx, sy, tx, ty) : [tx - sx, ty - sy];
       const length = Math.hypot(vx, vy) || 0.001;
-      const progress = (length - d) / 0.78;
-      if (progress < 0 || progress > 1) continue;
       dx = vx / length; dy = vy / length;
-      const ox = sx + dx * 0.3, oy = sy + dy * 0.3;
-      const total = Math.max(0.3, length - 0.3), flown = total * progress;
-      const h0 = groundAt(ox, oy) + (air ? AIR_ALT : shooter === K.Dragoon ? 0.72 : 0.5), h1 = toAt(groundAt(tx, ty) + (atBuilding ? 0.8 : 0.45));
+      const ahead = Math.min(0.3, length * 0.25);
+      const ox = sx + dx * ahead, oy = sy + dy * ahead;
+      const total = length - ahead, flown = total * progress;
+      const h0 = groundAt(ox, oy) + (air ? AIR_ALT : shooter === K.Dragoon ? 0.72 : 0.5), h1 = tracerHeight(tx, ty, atBuilding, atAir);
       const pitch = Math.atan2(h1 - h0, total);
       const burst = burstOf(shooter);
       for (let k = 0; k < burst && nt < 320; k++) {
         const back = k * 0.55, along = flown - back;
         if (along < 0.05) break;
         const t = Math.min(1, along / total);
-        _p.set(ox + dx * along, h0 + (h1 - h0) * t, oy + dy * along);
-        _q.setFromEuler(_e.set(0, -Math.atan2(dy, dx), pitch, "YZX"));
-        _s.set(Math.min(along, air ? 2.2 : 1.5) * (k ? 0.6 : 1), k ? 0.8 : 1.15, k ? 0.8 : 1.15);
+        let x = ox + dx * along, z = oy + dy * along, turn = 0;
+        if (GLOBE.on) [x, z, turn] = cubeResolve(x, z);
+        _p.set(x, h0 + (h1 - h0) * t, z);
+        _q.setFromEuler(_e.set(0, -Math.atan2(dy, dx) - turn * Math.PI / 2, pitch, "YZX"));
+        _s.set(Math.min(along, air ? 2.6 : 1.85) / Math.cos(pitch) * (k ? 0.6 : 1), k ? 0.8 : 1.15, k ? 0.8 : 1.15);
         _m4.compose(_p, _q, _s);
         tr.setMatrixAt(nt++, _m4);
       }
@@ -4556,11 +4576,11 @@ function updateArrows(alpha) {
     // How far along: distance flown over that plus the distance still to go.
     const flown = GLOBE.on ? Math.hypot(...cubeDelta(ox, oy, ix, iy)) : Math.hypot(ix - ox, iy - oy);
     const total = Math.max(0.3, flown + d);
-    const arrow = !stone && !shell && !rocket && !torpedo && !missile;
+    const arrow = !stone && !cannonball && !shell && !rocket && !torpedo && !missile;
     const t = Math.min(1, flown / total);
     // (A jet's missile drops off its rail before the motor lights: a dip.)
     const arc = arrow ? Math.min(2.2, total * (shooter === K.Crossbowman ? 0.085 : 0.19))
-      : torpedo ? 0 : shooter === K.Jet ? -Math.min(0.35, total * 0.05) : missile ? total * 0.25 : rocket ? total * 0.22 : shooter === K.Trebuchet ? total * 0.3 : shooter === K.Cannon || shooter === K.Tank ? total * 0.05 : shooter === K.FieldGun ? total * 0.15 : Math.min(1.2, total * 0.12);
+      : torpedo ? 0 : shooter === K.Jet ? -Math.min(0.35, total * 0.05) : missile ? total * 0.25 : rocket ? total * 0.22 : shooter === K.Trebuchet ? total * 0.3 : cannonball ? Math.min(1.5, total * 0.14) : shooter === K.Tank ? total * 0.05 : shooter === K.FieldGun ? total * 0.15 : Math.min(1.2, total * 0.12);
     const h0 = groundAt(sx, sy) + fromH, h1 = groundAt(tx, ty) + toH;
     _p.set(ix, h0 + (h1 - h0) * t + arc * 4 * t * (1 - t), iy);
     // Pointing along its path: up as it leaves, down as it lands.
@@ -4580,6 +4600,8 @@ function updateArrows(alpha) {
       if (nr < 64) rk.setMatrixAt(nr++, _m4);
       // Smoke behind it: a rocket's trail is thicker than a missile's.
       if (GFX.smoke && Math.random() < 0.7 && R3.puffs.length < 150) R3.puffs.push({ x: _p.x - dx * 0.35, y: _p.z - dy * 0.35, h: _p.y, t0: performance.now(), big: false, seed: Math.random() * 6.28 });
+    } else if (cannonball) {
+      if (ballCount < 64) R3.cannonballs.setMatrixAt(ballCount++, _m4);
     } else if (stone) {
       if (ns < 64) st.setMatrixAt(ns++, _m4);
     } else if (shell) {
@@ -4609,6 +4631,8 @@ function updateArrows(alpha) {
     }
   }
   a.count = na; st.count = ns; ms.count = nm; rk.count = nr; tr.count = nt; bm.count = nb;
+  R3.cannonballs.count = ballCount;
+  if (ballCount) R3.cannonballs.instanceMatrix.needsUpdate = true;
   trails.count = trailCount;
   if (trailCount) trails.instanceColor.needsUpdate = trails.instanceMatrix.needsUpdate = true;
   shells.count = nsh; torpedoes.count = nto;
@@ -4949,7 +4973,7 @@ function buildSmoke() {
         gl_PointSize = aKind < 0.5 ? 0.0 : size * uScale / -mv.z;
         float seen = texture2D(uFow, position.xz / uMapSize).r;
         vAlpha = sin(life * 3.14159) * (fire > 0.5 ? 0.5 : 0.3) * step(0.5, seen) * seen;
-        vCol = fire > 0.5 ? mix(vec3(0.95, 0.45, 0.15), vec3(0.16, 0.15, 0.14), smoothstep(0.0, 0.25, life)) : mix(vec3(0.82, 0.8, 0.78), vec3(0.6, 0.6, 0.62), life);
+        vCol = fire > 0.5 ? mix(vec3(0.95, 0.45, 0.15), vec3(0.16, 0.15, 0.14), smoothstep(0.0, 0.25, life)) : vec3(1.0);
         vFogDepth = -mv.z;
       }`,
     fragmentShader: `

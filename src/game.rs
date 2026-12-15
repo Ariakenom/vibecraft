@@ -73,7 +73,7 @@ pub enum Ev {
     Melee = 6,    // a melee blow landed (data = attacker kind)
     Shoot = 7,    // an arrow was loosed (data = shooter kind)
     Hammer = 9,   // a construction stroke
-    ArrowHit = 11, // a shot struck (data = 1 if it hit a building, + 2 x the shooter's kind)
+    ArrowHit = 11, // a shot struck (data = 1 if it hit a building, + 2 x the shooter's kind, + 256 for a tracer hitting aircraft)
     Short = 12,   // the player holds more than they make, and units suffer (data = resource)
     // 13 was WonderBegun (the Wonder is gone).
     Eliminated = 14, // a player lost their Capitol and is out (data = player)
@@ -1335,7 +1335,9 @@ impl Game {
             for p in self.proj.iter_mut() {
                 let (x, y, k) = wrap_pos(p.x, p.y);
                 (p.x, p.y) = (x, y);
-                if k != 0 || (x, y) != (p.x, p.y) {
+                // The tracer renderer interpolates from the original shot
+                // across faces and uses the previous position for its phase.
+                if !Self::is_tracer(p.shooter) && (k != 0 || (x, y) != (p.x, p.y)) {
                     (p.px, p.py) = (x, y);
                 }
             }
@@ -2565,6 +2567,10 @@ impl Game {
         }
     }
 
+    fn is_tracer(k: Kind) -> bool {
+        matches!(k, Kind::Musketeer | Kind::Dragoon | Kind::Rifleman | Kind::MachineGunner | Kind::Infantry | Kind::Fighter)
+    }
+
     fn update_projectiles(&mut self) {
         // Iterate by index again: `damage` needs `&mut self`.
         for k in 0..self.proj.len() {
@@ -2576,19 +2582,31 @@ impl Game {
             let t = &self.ents[p.target as usize];
             let (dx, dy) = delta(p.x, p.y, t.x, t.y);
             let d = (dx * dx + dy * dy).sqrt();
-            let step = proj_speed(p.shooter) * DT;
+            // The firing tick already advances projectiles. Give tracers two
+            // visible intervals (100 ms) before damage, even at short range.
+            // Source and previous position survive a save between ticks.
+            let bullet = Self::is_tracer(p.shooter);
+            let step = if !bullet {
+                proj_speed(p.shooter) * DT
+            } else if (p.x, p.y) == (p.sx, p.sy) {
+                d / 3.0
+            } else if (p.px, p.py) == (p.sx, p.sy) {
+                d / 2.0
+            } else {
+                d
+            };
             let p = &mut self.proj[k];
             p.px = p.x;
             p.py = p.y;
-            if d <= step + 0.2 {
+            if d <= step + if bullet { 0.0 } else { 0.2 } {
                 p.alive = false;
                 let (tg, dm, at, shooter) = (p.target, p.damage, p.attacker, p.shooter);
                 let t = &self.ents[tg as usize];
-                let (tx, ty, bld) = (t.x, t.y, t.is_building());
+                let (tx, ty, bld, air) = (t.x, t.y, t.is_building(), bullet && t.kind.is_air());
                 let owner = self.ents[at as usize].owner;
                 self.damage(tg, dm, at);
                 self.splash(shooter, owner, at, tg, tx, ty);
-                self.push_event(Ev::ArrowHit, tx, ty, (bld as u32 + 2 * shooter as u32) as f32);
+                self.push_event(Ev::ArrowHit, tx, ty, (bld as u32 + 2 * shooter as u32 + 256 * air as u32) as f32);
             } else {
                 p.x += dx / d * step;
                 p.y += dy / d * step;
@@ -3215,6 +3233,24 @@ mod local_effect_tests {
     fn ranged_units_share_a_group_only_after_incoming_damage_covers_the_target() {
         for kind in [Kind::Jet, Kind::Archer, Kind::Rifleman, Kind::Battleship, Kind::Tower] {
             check_volley(kind);
+        }
+    }
+
+    #[test]
+    fn tracers_hit_after_two_visible_intervals() {
+        for distance in [0.5, 6.0, 9.0] {
+            let mut g = Game::new(1, 1, 2);
+            let a = g.spawn_unit(Kind::Rifleman, 1, 50.0, 50.0);
+            let b = g.spawn_unit(Kind::Spearman, 2, 50.0 + distance, 50.0);
+            let hp = g.ents[b as usize].hp;
+            g.fire(a as usize, b);
+            for _ in 0..2 {
+                g.update_projectiles();
+                assert_eq!(g.ents[b as usize].hp, hp);
+                assert_eq!(g.proj.len(), 1);
+            }
+            g.update_projectiles();
+            assert!(g.proj.is_empty() && g.ents[b as usize].hp < hp);
         }
     }
 
