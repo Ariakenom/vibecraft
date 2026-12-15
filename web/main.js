@@ -138,7 +138,7 @@ const DESC = {
   [K.Stoneworks]: "Cuts stone in bulk from rock next to it: more than two quarries, with two workers. Costs only wood, so stone is never out of reach.",
   [K.Kiln]: "Fires bricks in bulk from the clay next to it: more than three brickworks, with two workers. Needs no wood.",
   [K.Blacksmith]: "Upgrade: while it has its 2 smiths, all your soldiers, warships and aircraft hit 25% harder. One is enough. Costs iron.",
-  [K.FieldHospital]: "Two nurses heal your supplied units within 10 tiles for 2% of their maximum health per second outside combat. Overlapping hospitals do not stack.",
+  [K.FieldHospital]: "Two nurses heal supplied units within 10 tiles for 2% of maximum health per second outside combat. Green shows active coverage, amber shows inactive coverage. Healing does not stack.",
   [K.RadarStation]: "Upgrade: while it has its 3 operators, everything of yours sees half as far again, the station itself watches 22 tiles around, and enemy aircraft and ships within 40 tiles of it show on the minimap through the fog. Uses electricity.",
   [K.SatelliteUplink]: "Upgrade: while it has its 4 controllers, a satellite passes over every 2 minutes and shows you the whole map for 12 seconds. One is enough. Needs a radar station.",
   [K.AirDefense]: "A surface-to-air missile battery. Every 5 seconds it fires a missile that brings down any aircraft in one hit, out to 10 tiles. It shoots down any nuke falling within 10 tiles of it, then needs 90 seconds to reload. It can't hit anything on the ground.",
@@ -1236,6 +1236,10 @@ function renderSelection(force) {
 }
 
 // The upgrade facilities: their bit in W.upgrades(p), and what they do.
+function hospitalActive(i) {
+  return !(E(i, F.flags) & (2 | 32 | 512)) && E(i, F.residents) >= stat(K.FieldHospital, 7);
+}
+
 const UPGRADE_OF = { [K.Blacksmith]: [1, "all your soldiers, warships and aircraft hit 25% harder"], [K.FieldHospital]: [2, "your supplied units within 10 tiles heal outside combat"],
   [K.RadarStation]: [8, "everything of yours sees half as far again; enemy aircraft and ships near it show on the minimap"],
   [K.SatelliteUplink]: [16, "a satellite shows you the whole map for 12 seconds every 2 minutes"] };
@@ -1306,7 +1310,7 @@ function singleInfo(panel, i) {
   } else if (UPGRADE_OF[k]) {
     const need = stat(k, 7), here = E(i, F.residents), [bit, what] = UPGRADE_OF[k];
     html += `<div class="statline">Workers <b>${here}</b> of ${need}</div>`;
-    if (owner === ME || observe) html += (k === K.FieldHospital ? here >= need : W.upgrades(owner) & bit)
+    if (owner === ME || observe) html += (k === K.FieldHospital ? hospitalActive(i) : W.upgrades(owner) & bit)
       ? `<div class="statline good">Working: ${what}.</div>`
       : `<div class="statline bad">Not working until its crew of ${need} is here: free workers in the town square come by themselves.</div>`;
   } else if (k === K.MissileSilo) {

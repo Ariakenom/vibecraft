@@ -3762,8 +3762,10 @@ function render3d(alpha, now, dt) {
   updateResources();
   pt = Prof.add("draw: resources", pt);
   updateArrows(alpha);
-  updateRally();
+  const selected = selection();
+  updateRally(selected);
   updateGhost();
+  updateHospitalCoverage(selected);
   updateMarkers(now);
   updateSmoke();
   updateCampfires(performance.now());
@@ -4645,8 +4647,7 @@ function updateArrows(alpha) {
   bm.instanceMatrix.needsUpdate = true;
 }
 
-function updateRally() {
-  const sel = selection();
+function updateRally(sel) {
   const r = R3.rally;
   r.visible = false;
   if (sel.length !== 1) return;
@@ -4654,6 +4655,52 @@ function updateRally() {
   if (E(i, F.owner) !== ME || Number.isNaN(rx)) return;
   r.visible = true;
   r.position.set(rx, groundAt(rx, ry), ry);
+}
+
+// Follow the terrain with world-space vertices so the globe shader bends
+// the boundary across faces. The radius matches HOSPITAL_RADIUS in defs.rs.
+const HOSPITAL_RADIUS = 10;
+function updateHospitalCoverage(sel) {
+  let x, y, color;
+  if (placing === K.FieldHospital && R3.ghost?.visible) {
+    x = R3.ghost.position.x;
+    y = R3.ghost.position.z;
+    color = 0x9ce8ff;
+  } else if (placing == null) {
+    if (sel.length === 1 && E(sel[0], F.kind) === K.FieldHospital && E(sel[0], F.owner) === ME) {
+      const i = sel[0];
+      x = E(i, F.x);
+      y = E(i, F.y);
+      color = hospitalActive(i) ? 0x62ffc4 : 0xffbb52;
+    }
+  }
+  if (x == null) {
+    if (R3.hospitalRing) R3.hospitalRing.visible = false;
+    return;
+  }
+  const steps = 160;
+  if (!R3.hospitalRing) {
+    const geo = new THREE.RingGeometry(1, 2, steps);
+    const mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, transparent: true, opacity: 0.88, depthWrite: false });
+    const ring = R3.hospitalRing = new THREE.Mesh(geo, mat);
+    ring.frustumCulled = false;
+    ring.renderOrder = 3;
+    R3.scene.add(ring);
+  }
+  const ring = R3.hospitalRing;
+  ring.visible = true;
+  ring.material.color.setHex(color);
+  const pos = ring.geometry.attributes.position;
+  for (let i = 0; i <= steps; i++) {
+    const a = i * Math.PI * 2 / steps, dx = Math.cos(a), dy = Math.sin(a);
+    for (let j = 0; j < 2; j++) {
+      const r = HOSPITAL_RADIUS - (j ? 0 : 0.16);
+      let tx = x + r * dx, ty = y + r * dy;
+      if (GLOBE.on) [tx, ty] = cubeResolve(tx, ty);
+      pos.setXYZ(i + j * (steps + 1), tx, groundAt(tx, ty) + 0.1, ty);
+    }
+  }
+  pos.needsUpdate = true;
 }
 
 // The see-through building that follows the mouse while placing.
