@@ -638,6 +638,7 @@ pub fn proj_speed(k: Kind) -> f32 {
     match k {
         Kind::Bomber => 3.2,
         Kind::Jet => 15.0,
+        Kind::Archer | Kind::Crossbowman | Kind::Galley | Kind::Cog | Kind::Tower | Kind::Capitol => 18.0,
         _ => 12.0,
     }
 }
