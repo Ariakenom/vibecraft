@@ -1613,10 +1613,18 @@ function renderCommands(sel) {
   }
 }
 
-function toast(msg, cls = "") {
+// `at` (a map point) adds a View button that takes the camera there; `ms`
+// keeps the message up longer (the fade is its last quarter).
+function toast(msg, cls = "", at = null, ms = 3300) {
   const t = document.createElement("div"); t.className = "toast " + cls; t.textContent = msg;
+  if (at) {
+    const b = document.createElement("button"); b.className = "ghost view"; b.textContent = "View";
+    b.onclick = () => centerOn(at[0], at[1]);
+    t.append(" ", b);
+  }
+  if (ms !== 3300) t.style.animationDuration = (ms - 100) / 1000 + "s";
   $("toasts").append(t);
-  setTimeout(() => t.remove(), 3300);
+  setTimeout(() => t.remove(), ms);
   while ($("toasts").children.length > 4) $("toasts").firstChild.remove();
 }
 // Error codes from Rust (`CmdError::code` in game.rs).
@@ -2326,14 +2334,14 @@ function handleEvents() {
       case EV.Cheats: if (!mp) cheatsToast(d); break; // (online: when the host's command is confirmed)
       // Silos and nukes: everyone is told about everyone's.
       case EV.SiloBuilt:
-        if (d !== ME) { toast(`Warning: ${pnc(d)} has built a missile silo.`, "bad"); Sfx.ui("horn"); alertAt(x, y); }
+        if (d !== ME) { toast(`Warning: ${pnc(d)} has built a missile silo.`, "bad", [x, y]); Sfx.ui("horn"); alertAt(x, y); }
         break;
       case EV.NukeArming:
-        if (d !== ME) { toast(`Warning: ${pnc(d)} has started arming a nuke. It takes ${W.nuke_numbers(0) / 60} minutes. An Air Defense shoots one down.`, "bad"); Sfx.ui("horn"); alertAt(x, y); }
+        if (d !== ME) { toast(`Warning: ${pnc(d)} has started arming a nuke. It takes ${W.nuke_numbers(0) / 60} minutes. An Air Defense shoots one down.`, "bad", [x, y], 6000); Sfx.ui("horn"); alertAt(x, y); }
         break;
       case EV.NukeArmed:
         if (d === ME) { toast("A nuke is armed. Select it and press C to launch.", "good"); Sfx.ui("trained"); }
-        else { toast(`Warning: ${pnc(d)} has a nuke ready to launch.`, "bad"); Sfx.ui("siren"); alertAt(x, y); }
+        else { toast(`Warning: ${pnc(d)} has a nuke ready to launch.`, "bad", [x, y], 6000); Sfx.ui("siren"); alertAt(x, y); }
         break;
       case EV.NukeIntercepted:
         toast(d === ME ? "Your nuke was shot down by an air defense." : `An air defense shot down ${pnc(d)}'s nuke.`, d === ME ? "bad" : "good");
@@ -2341,7 +2349,8 @@ function handleEvents() {
         break;
       case EV.NukeLaunched:
         // Everyone is told, and shown where it will fall.
-        toast(d === ME ? "Nuke launched. It lands in 20 seconds." : `${pnc(d)} has launched a nuke. It lands in 20 seconds: get out of the marked area.`, d === ME ? "good" : "bad");
+        // (Up until it lands, at the game's speed, with a way to look.)
+        toast(d === ME ? `Nuke launched. It lands in ${W.nuke_numbers(1)} seconds.` : `${pnc(d)} has launched a nuke. It lands in ${W.nuke_numbers(1)} seconds: get out of the marked area.`, d === ME ? "good" : "bad", [x, y], W.nuke_numbers(1) * 1000 / Math.max(speed, 0.25) + 2000);
         Sfx.ui("siren");
         alertAt(x, y);
         break;

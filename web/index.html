@@ -139,6 +139,8 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--bronze
 .toast { background: var(--float); border: 1px solid var(--line); border-left: 3px solid var(--bronze); padding: 6px 12px; border-radius: 3px; font-size: 14px; animation: fade 3.2s forwards; text-align: center; }
 .toast.bad { border-left-color: var(--bad); }
 .toast.good { border-left-color: var(--good); }
+/* View: takes the camera to where the message is about */
+.toast .view { pointer-events: auto; padding: 2px 8px; margin-left: 4px; font-size: 13px; }
 @keyframes fade { 0%, 75% { opacity: 1 } 100% { opacity: 0 } }
 #hint { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); background: var(--float); border: 1px solid var(--line); padding: 4px 12px; border-radius: 3px; font-size: 13px; color: var(--ink); pointer-events: none; white-space: nowrap; }
 #hint[data-site] { padding: 8px 14px; border-radius: 8px; max-width: 95%; line-height: 1.4; font-size: 15px; white-space: normal; text-align: center; width: max-content; }

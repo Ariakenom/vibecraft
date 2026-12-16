@@ -531,6 +531,9 @@ pub struct Game {
     pub proj: Vec<Projectile>,
     /// Nukes in flight, and where they fell (craters stay on the map).
     pub nukes: Vec<Nuke>,
+    /// Where nukes fell lately, and until when everyone sees there (only
+    /// what's shown: not saved, not part of the game's state).
+    pub blasts: Vec<(f32, f32, f32)>,
     pub craters: Vec<(f32, f32)>,
     pub time: f32,
     /// Per tile, for the human player: 0 never seen, 1 explored, 2 visible now.
@@ -648,6 +651,7 @@ impl Game {
             n_players,
             proj,
             nukes: Vec::new(),
+            blasts: Vec::new(),
             craters: Vec::new(),
             time: 0.0,
             fog,
@@ -3014,9 +3018,29 @@ impl Game {
                 }
             }
         }
+        // Everyone sees where a nuke is falling, from its launch until a
+        // while after (`NUKE_SEEN_AFTER`): the blast and what's left.
+        let now = self.time;
+        self.blasts.retain(|b| b.2 > now);
+        let spots: Vec<(f32, f32)> = self.nukes.iter().map(|n| (n.x, n.y)).chain(self.blasts.iter().map(|b| (b.0, b.1))).collect();
+        for (x, y) in spots {
+            let r = NUKE_RADIUS + 3.0;
+            let (cx, cy, ri) = (x.floor() as i32, y.floor() as i32, r.ceil() as i32);
+            for dy in -ri..=ri {
+                for dx in -ri..=ri {
+                    if map.inside(cx + dx, cy + dy) && ((dx * dx + dy * dy) as f32) <= r * r {
+                        let (tx, ty) = map.tile_on(cx + dx, cy + dy);
+                        self.fog[(ty * w + tx) as usize] = 2;
+                    }
+                }
+            }
+        }
         for k in 0..self.ents.len() {
             let e = &self.ents[k];
-            if e.alive && e.is_building() && !e.seen && self.visible_to_player(e.x, e.y) && self.staked(e) {
+            // (A finished missile silo is known to all, wherever it is: the
+            // silo alone, not what's round it.)
+            let silo = e.kind == Kind::MissileSilo && e.built >= 1.0;
+            if e.alive && e.is_building() && !e.seen && (silo || self.visible_to_player(e.x, e.y)) && self.staked(e) {
                 self.ents[k].seen = true;
             }
         }
@@ -3213,6 +3237,7 @@ impl Game {
     /// units die, buildings take `NUKE_DAMAGE`, less with distance. The
     /// ground at the middle becomes a crater nothing can cross or build on.
     fn detonate(&mut self, owner: u8, x: f32, y: f32) {
+        self.blasts.push((x, y, self.time + NUKE_SEEN_AFTER));
         for i in 0..self.ents.len() {
             let e = &self.ents[i];
             if !e.alive || e.owner == GAIA {
