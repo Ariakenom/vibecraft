@@ -123,3 +123,5 @@
 1797461857	2026-12-16	835f09fa8bbd142ad85cec8ff7cefaf9e9d34b22	Merge pull request #105 from Ariakenom/demolish-capitol
 1797462507	2026-12-17	33f1d317d9ab99963ce83913f81237ca38b2d2d4	Ships: battleship salvos, longer sight, carriers keep their distance
 1797462513	2026-12-17	f049c64a0203ce22dce66552f2cfb7b7075879d7	Merge pull request #106 from Ariakenom/ships
+1797462680	2026-12-17	bed468afff01d41e0df16963e892ab5a8f1b7043	Zoomed out, units stand on a disc in their owner's colour
+1797462686	2026-12-17	da49a3c89324de5b28c28c0d710be6ef238df517	Merge pull request #107 from Ariakenom/units-stand-out
