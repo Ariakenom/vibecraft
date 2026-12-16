@@ -2063,7 +2063,7 @@ function initRenderer() {
   R3.rockets.frustumCulled = false;
   scene.add(R3.rockets);
   // Powder smoke: white puffs that swell, drift up and shrink away.
-  R3.puffMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), withFow(new THREE.MeshLambertMaterial({ color: "#ffffff", emissive: "#656565" })), 192);
+  R3.puffMesh = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 1), withFow(new THREE.MeshLambertMaterial({ color: "#ffffff", emissive: SMOKE_GLOW })), 192);
   R3.puffMesh.frustumCulled = false; R3.puffMesh.count = 0;
   scene.add(R3.puffMesh);
   R3.puffs = [];
@@ -4157,7 +4157,7 @@ function nukeFlash(x, y) {
   R3.scene.add(mesh);
   R3.fireballs.push({ mesh, t0: performance.now(), y0 });
   if (fxSeen(x, y)) {
-    fxDustRing(x, y, 2.6, 32, fxOnWater(x, y) ? FX_FOAM : FX_DUST2);
+    fxDustRing(x, y, 2.6, 32, fxOnWater(x, y) ? FX_FOAM : FX_SMOKE);
     for (let i = 0; i < 24; i++) {
       const a = i * 2.4;
       Fx.add(2, x + Math.cos(a)*2, y0, y + Math.sin(a)*2, Math.cos(a), fxRnd(1, 4), Math.sin(a),
@@ -4328,6 +4328,9 @@ function addBlob(x, h, y, w, d = w, turn = 0) {
 // drawing: nothing here touches the game, so it can use Math.random.
 // Each spawns only where the player can see (the "Small effects" setting).
 const FX_MAX = 1000;
+// What smoke gives off itself, so no side of a puff is grey (only white
+// smoke: playtest).
+const SMOKE_GLOW = "#a8a8a8";
 const Fx = {
   list: [], meshes: null,
   build(scene) {
@@ -4342,19 +4345,23 @@ const Fx = {
       mk(new THREE.IcosahedronGeometry(1, 1), withFow(new THREE.MeshLambertMaterial())), // (opaque, like the powder smoke)
       mk(new THREE.BoxGeometry(1, 1, 1), withFow(new THREE.MeshLambertMaterial())),
       mk(new THREE.IcosahedronGeometry(1, 0), new THREE.MeshBasicMaterial({ blending: THREE.AdditiveBlending, depthWrite: false, transparent: true })),
+      // Smoke: soft, with a glow of its own so its shaded side stays
+      // white, not grey (dust keeps the plain soft kind, 0).
+      mk(new THREE.IcosahedronGeometry(1, 1), withFow(new THREE.MeshLambertMaterial({ emissive: SMOKE_GLOW }))),
     ];
     this.meshes[1].castShadow = true;
   },
   clear() { this.list.length = 0; if (this.meshes) for (const m of this.meshes) m.count = 0; },
-  // kind: 0 soft, 1 hard, 2 glow. Sizes s0 -> s1 over the life (ms).
+  // kind: 0 soft, 1 hard, 2 glow (3, smoke: soft in FX_SMOKE). Sizes s0 -> s1 over the life (ms).
   add(kind, x, y, z, vx, vy, vz, life, s0, s1, color, g = 0, drag = 0) {
+    if (kind === 0 && color === FX_SMOKE) kind = 3;
     if (this.list.length >= FX_MAX) this.list.shift();
     this.list.push({ kind, x, y, z, vx, vy, vz, life, s0, s1, r: color[0], gr: color[1], b: color[2], g, drag, t: 0,
       rx: Math.random() * 6, ry: Math.random() * 6, spin: (Math.random() - 0.5) * 14, floor: kind === 2 ? -99 : groundAt(x, z) });
   },
   update(dt) {
     if (!this.meshes) return;
-    const n = [0, 0, 0];
+    const n = [0, 0, 0, 0];
     let keep = 0;
     for (const p of this.list) {
       p.t += dt * 1000;
@@ -4383,7 +4390,7 @@ const Fx = {
 };
 const _fxEul = new THREE.Euler();
 const fxRnd = (a, b) => a + Math.random() * (b - a);
-const FX_SMOKE = [1.12, 1.12, 1.12];
+const FX_SMOKE = [1.0, 1.0, 1.0];
 const FX_DUST = [0.62, 0.53, 0.40], FX_DUST2 = [0.40, 0.35, 0.29], FX_WOOD = [0.62, 0.45, 0.25], FX_FOAM = [0.92, 0.96, 0.97], FX_SPARK = [3.0, 2.1, 0.8];
 // Is (x, y) in sight of the player now? Effects only happen where you can see.
 function fxSeen(x, y) {
@@ -4485,13 +4492,13 @@ function fxCollapse(x, y, size) {
   }
   for (let k = 0; k < 14; k++) {
     const a = fxRnd(0, 6.283), d = fxRnd(0, r);
-    Fx.add(0, x + Math.cos(a) * d, h + fxRnd(0.2, 1.2), y + Math.sin(a) * d, Math.cos(a) * fxRnd(0.3, 1.2), fxRnd(0.3, 1.0), Math.sin(a) * fxRnd(0.3, 1.2), fxRnd(1300, 2200), fxRnd(0.25, 0.4), fxRnd(0.7, 1.1), Math.random() < 0.5 ? FX_DUST : FX_DUST2, -0.15, 1.2);
+    Fx.add(0, x + Math.cos(a) * d, h + fxRnd(0.2, 1.2), y + Math.sin(a) * d, Math.cos(a) * fxRnd(0.3, 1.2), fxRnd(0.3, 1.0), Math.sin(a) * fxRnd(0.3, 1.2), fxRnd(1300, 2200), fxRnd(0.25, 0.4), fxRnd(0.7, 1.1), FX_SMOKE, -0.15, 1.2);
   }
   for (let k = 0; k < 12; k++) {
     const a = fxRnd(0, 6.283), sp = fxRnd(1, 3);
     Fx.add(1, x + Math.cos(a) * r * 0.5, h + fxRnd(0.4, 1.2), y + Math.sin(a) * r * 0.5, Math.cos(a) * sp, fxRnd(2, 4.5), Math.sin(a) * sp, fxRnd(1600, 2400), fxRnd(0.08, 0.16), fxRnd(0.08, 0.16), Math.random() < 0.5 ? FX_WOOD : [0.55, 0.53, 0.5], 9.8, 0.4);
   }
-  fxDustRing(x, y, r, 12, FX_DUST2);
+  fxDustRing(x, y, r, 12, FX_SMOKE);
 }
 // A hammer blow on a building site: a few wood chips fly off its edge.
 function fxHammer(x, y, size = 2) {
@@ -4555,7 +4562,7 @@ function fxBlast(x, y, kind) {
     const a = fxRnd(0, 6.283), sp = fxRnd(1.5, 3.5) * big;
     Fx.add(1, x, h + 0.15, y, Math.cos(a) * sp, fxRnd(2.5, 5) * big, Math.sin(a) * sp, fxRnd(900, 1400), fxRnd(0.06, 0.12), fxRnd(0.06, 0.12), k % 2 ? FX_DUST2 : [0.35, 0.3, 0.22], 9.8, 0.3);
   }
-  fxDustRing(x, y, 0.35 * big, 10);
+  fxDustRing(x, y, 0.35 * big, 10, FX_SMOKE);
 }
 
 // A bomber's bomb goes off: a fireball, a ring of dust rolling out over the
@@ -4574,7 +4581,7 @@ function fxBomb(x, y) {
     Fx.add(1, x, h + 0.2, y, Math.cos(a) * sp, fxRnd(3, 7), Math.sin(a) * sp, fxRnd(1200, 1800), fxRnd(0.08, 0.16), fxRnd(0.08, 0.16), k % 2 ? FX_DUST2 : [0.25, 0.22, 0.2], 9.8, 0.2);
   }
   fxBlast(x, y, K.RocketArtillery);
-  fxDustRing(x, y, 1.3, 14, FX_DUST2);
+  fxDustRing(x, y, 1.3, 14, FX_SMOKE);
   if (GFX.smoke) for (let k = 0; k < 12; k++) Fx.add(0, x + fxRnd(-0.35, 0.35), h + fxRnd(0.2, 0.6), y + fxRnd(-0.35, 0.35), fxRnd(-0.15, 0.15), fxRnd(0.6, 1.4), fxRnd(-0.15, 0.15), fxRnd(2200, 3200), fxRnd(0.25, 0.35), fxRnd(0.7, 1.0), FX_SMOKE, -0.1, 0.4);
 }
 
@@ -5258,7 +5265,7 @@ function refreshGfxControls() {
 }
 
 // --- Chimney smoke ------------------------------------------------------------------
-// Puffs rise from the Smithy and Settlement chimneys, and dark smoke from badly
+// Puffs rise from the Smithy and Settlement chimneys, and white smoke from badly
 // damaged buildings. One point cloud for all of it: each puff knows its
 // emitter and a random phase, and the vertex shader works out where it is
 // in its rise, so the CPU only lists the emitters now and then.
@@ -5293,7 +5300,8 @@ function buildSmoke() {
         gl_PointSize = aKind < 0.5 ? 0.0 : size * uScale / -mv.z;
         float seen = texture2D(uFow, position.xz / uMapSize).r;
         vAlpha = sin(life * 3.14159) * (fire > 0.5 ? 0.5 : 0.3) * step(0.5, seen) * seen;
-        vCol = fire > 0.5 ? mix(vec3(0.95, 0.45, 0.15), vec3(0.16, 0.15, 0.14), smoothstep(0.0, 0.25, life)) : vec3(1.0);
+        // (All smoke is white: a fire's glows at its foot, then turns white.)
+        vCol = fire > 0.5 ? mix(vec3(0.95, 0.45, 0.15), vec3(0.92, 0.91, 0.9), smoothstep(0.0, 0.25, life)) : vec3(1.0);
         vFogDepth = -mv.z;
       }`,
     fragmentShader: `
