@@ -2849,3 +2849,22 @@ fn a_computer_player_sails_an_attack_wave_overseas() {
     }
     panic!("no wave landed in 15 minutes (sailed {sailed})");
 }
+
+/// For a replay: load a save made from it (`node test/replay-report.mjs` plays
+/// one through; `W.save_game()` at the moment wanted) and print what the
+/// computer player VC_P thought for VC_SECS seconds. VC_SAVE=path (test/replay-save.mjs makes one).
+#[test]
+#[ignore]
+fn probe_saved_ai() {
+    let bytes = std::fs::read(std::env::var("VC_SAVE").unwrap()).unwrap();
+    let mut g = Game::load(&bytes).unwrap();
+    crate::map::use_wrap(&g.map);
+    let p: u8 = std::env::var("VC_P").ok().and_then(|v| v.parse().ok()).unwrap_or(2);
+    crate::ai::ai_log_start();
+    run(&mut g, std::env::var("VC_SECS").ok().and_then(|v| v.parse().ok()).unwrap_or(5.0));
+    let log = crate::ai::ai_log_take();
+    for l in log.iter().filter(|l| l.contains(&format!("P{p}")) || !l.contains(" P")).take(200) {
+        println!("{l}");
+    }
+    println!("after: era {} people {} time {:.0}", g.players[p as usize].era, g.players[p as usize].people, g.time);
+}
