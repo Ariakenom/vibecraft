@@ -107,3 +107,5 @@
 1797450180	2026-12-16	350e6cfd4c73818238ddb708b2d1c93c9ffaac04	Merge pull request #96 from Ariakenom/globe-size
 1797450888	2026-12-16	95968d919107fe7786fba73243da04255b5d5141	AI: with no soldiers, a free worker scouts for a deposit it hasn't seen
 1797450925	2026-12-16	d889786a68c7898fffd6d6699f1d8809c59cf717	Merge pull request #97 from Ariakenom/ai-worker-scout
+1797453294	2026-12-16	62757cc62d581727deef5b86a86bcd749d5ab631	AI: sail attack waves overseas in transports
+1797453311	2026-12-16	ad23e460fe89f746db362d4598fcdcf447eb3da5	Merge pull request #98 from Ariakenom/ai-overseas
