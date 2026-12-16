@@ -109,3 +109,5 @@
 1797450925	2026-12-16	d889786a68c7898fffd6d6699f1d8809c59cf717	Merge pull request #97 from Ariakenom/ai-worker-scout
 1797453294	2026-12-16	62757cc62d581727deef5b86a86bcd749d5ab631	AI: sail attack waves overseas in transports
 1797453311	2026-12-16	ad23e460fe89f746db362d4598fcdcf447eb3da5	Merge pull request #98 from Ariakenom/ai-overseas
+1797454287	2026-12-16	9a1c85724cd1ea8990189d312ba5028bb82d91c5	Lobby: make the map preview in a worker, so a big globe doesn't freeze it
+1797454298	2026-12-16	cec604c0bc3f7a17fa67d219ac7338ef7c86a818	Merge pull request #99 from Ariakenom/preview-worker
