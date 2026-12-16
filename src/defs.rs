@@ -590,6 +590,8 @@ pub const NUKE_FLIGHT: f32 = 20.0;
 /// Everything within this many tiles of the blast takes damage (units die),
 /// buildings up to `NUKE_DAMAGE`, less further out. The crater stays.
 pub const NUKE_RADIUS: f32 = 15.0;
+/// How long after a nuke falls everyone still sees where (seconds).
+pub const NUKE_SEEN_AFTER: f32 = 15.0;
 pub const NUKE_DAMAGE: f32 = 2400.0;
 pub const CRATER_RADIUS: f32 = 2.4;
 /// An air defense shoots down any nuke falling this close to it (twice

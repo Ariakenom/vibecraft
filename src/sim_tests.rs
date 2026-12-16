@@ -1001,6 +1001,52 @@ fn a_nuke_is_armed_launched_and_leaves_a_crater() {
     assert_eq!(g.craters.len(), 1);
 }
 
+/// Playtest: a finished missile silo shows to everyone (just the silo, not
+/// what's round it), and so does where a nuke is falling, from its launch
+/// until a while after.
+#[test]
+fn everyone_sees_a_missile_silo_and_where_a_nuke_falls() {
+    let mut g = town(5, 1, 2);
+    g.players[1].era = 5;
+    g.players[1].supply_pct = 300;
+    for _ in 0..6 {
+        let (x, y) = spot(&g, Kind::Hut);
+        g.spawn_building(Kind::Hut, 1, x, y, 1.0);
+    }
+    empty_campfire(&mut g);
+    for k in [Kind::Brickworks, Kind::UraniumMine, Kind::SaltpeterWorks, Kind::CoalMine, Kind::ExplosivesWorks] {
+        build(&mut g, k);
+    }
+    let silo = build(&mut g, Kind::MissileSilo);
+    // Through player 2's eyes, from across the map.
+    // (As `set_view` does: what player 1 had seen isn't player 2's.)
+    g.local = 2;
+    g.fog.iter_mut().for_each(|f| *f = 0);
+    for e in g.ents.iter_mut() {
+        e.seen = e.owner == 2;
+    }
+    g.update_fog();
+    let s = &g.ents[silo as usize];
+    assert!(!g.visible_to_player(s.x, s.y), "the silo is out of player 2's sight");
+    assert!(s.seen, "but it is known");
+    let cap = g.find_first(1, Kind::Capitol).unwrap();
+    assert!(!g.ents[cap].seen, "and not what's round it");
+    // A nuke off to the side of player 1's town (not on its Capitol: that
+    // would end the game, and its clock), out of player 2's sight.
+    let (cx, cy) = (g.ents[cap].x, g.ents[cap].y + NUKE_RADIUS + 12.0);
+    g.ents[silo as usize].nuke = 2;
+    g.apply(1, Command::Launch { id: silo, x: cx, y: cy }).unwrap();
+    g.tick();
+    g.update_fog();
+    assert!(g.visible_to_player(cx, cy) && g.visible_to_player(cx + NUKE_RADIUS, cy), "the target, while it flies");
+    run(&mut g, NUKE_FLIGHT + NUKE_SEEN_AFTER - 3.0);
+    g.update_fog();
+    assert!(g.nukes.is_empty() && g.visible_to_player(cx, cy), "where it fell, a while after");
+    run(&mut g, 4.0);
+    g.update_fog();
+    assert!(!g.visible_to_player(cx, cy), "then no longer");
+}
+
 /// Playtest: the builders of a producer stay on as its crew when it's done,
 /// even when free workers at the campfire could have come instead.
 #[test]
