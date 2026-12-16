@@ -111,3 +111,5 @@
 1797453311	2026-12-16	ad23e460fe89f746db362d4598fcdcf447eb3da5	Merge pull request #98 from Ariakenom/ai-overseas
 1797454287	2026-12-16	9a1c85724cd1ea8990189d312ba5028bb82d91c5	Lobby: make the map preview in a worker, so a big globe doesn't freeze it
 1797454298	2026-12-16	cec604c0bc3f7a17fa67d219ac7338ef7c86a818	Merge pull request #99 from Ariakenom/preview-worker
+1797460616	2026-12-16	66f91b3f923047c3199896e366946049519abe99	Nukes: everyone sees where one falls, and finished silos; View on warnings
+1797460628	2026-12-16	9a1d8c3f93212483c6fb74e394f0716351ca6cb5	Merge pull request #100 from Ariakenom/nuke-alert
