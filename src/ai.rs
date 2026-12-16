@@ -128,6 +128,10 @@ const SCOUT_KEEP_AWAY: f32 = 26.0;
 const LOW_MATERIAL: i32 = 4;
 /// Foundations near home the computer builds at once.
 const PARALLEL: usize = 4;
+/// How long something torn down to free a resource isn't built again
+/// (seconds).
+const TORN_DOWN_WAIT: f32 = 180.0;
+
 /// A wave overseas: how long the transports wait for the soldiers walking
 /// to them (seconds), how many of them at most, and how far from the
 /// rival's town square it goes ashore (tiles).
@@ -1013,7 +1017,16 @@ impl Game {
             ailog!("  free up {r:?}: nothing to spare");
             return false;
         };
-        ailog!("  P{me} free up {r:?}: tear down {:?} (t {:.0})", self.ents[id as usize].kind, self.time);
+        let kind = self.ents[id as usize].kind;
+        ailog!("  P{me} free up {r:?}: tear down {kind:?} (t {:.0})", self.time);
+        // Not built again for a while: the plan builds soldiers' buildings
+        // from a surplus, and tearing one down made just that surplus
+        // while what needed the room still couldn't go (replay: a Range
+        // torn down and rebuilt every second for 45 minutes, the town
+        // stuck in the Industrial era).
+        if !kind.is_naval() && !matches!(kind, Kind::Worker) {
+            self.ais[me as usize].no_room.push((kind, self.time + TORN_DOWN_WAIT));
+        }
         self.apply(me, Command::Demolish { ids: vec![id] }).is_ok()
     }
 
