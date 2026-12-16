@@ -113,3 +113,5 @@
 1797454298	2026-12-16	cec604c0bc3f7a17fa67d219ac7338ef7c86a818	Merge pull request #99 from Ariakenom/preview-worker
 1797460616	2026-12-16	66f91b3f923047c3199896e366946049519abe99	Nukes: everyone sees where one falls, and finished silos; View on warnings
 1797460628	2026-12-16	9a1d8c3f93212483c6fb74e394f0716351ca6cb5	Merge pull request #100 from Ariakenom/nuke-alert
+1797460759	2026-12-16	1f038813ced3a92a4041614034a40f075e7b3916	AI: what it tears down to free a resource stays down for 3 minutes
+1797460765	2026-12-16	c6bc9e46ab77935e05f78cbd4fb991feaa1cf611	Merge pull request #101 from Ariakenom/ai-torn-down
