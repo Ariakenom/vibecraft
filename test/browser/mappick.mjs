@@ -2,6 +2,8 @@
 // unseen; "Pick one" shows a preview of the numbered map, and that map is
 // the one played.
 import { browser, open, check, failed, sleep } from "./lib.mjs";
+// (The preview is made in a worker: wait until the one asked for is drawn.)
+const drawn = pg => pg.waitForFunction(() => previewShown === previewKey && !$("mapPreview").classList.contains("stale"), null, { timeout: 30000 });
 const b = await browser();
 const pg = await open(b, "", { draw: !!process.env.SHOT });
 await sleep(300);
@@ -11,7 +13,7 @@ let s = await st();
 check(s.mode === "surprise" && !s.preview && !s.ctl, "Surprise me: no preview, no number");
 await pg.selectOption("#mapMode", "pick");
 await pg.fill("#mapSeed", "4242");
-await sleep(100);
+await drawn(pg);
 s = await st();
 check(s.preview && s.ctl && s.w >= 120, `Pick one: a preview (${s.w} px)`);
 // The preview really shows a map: water round the edge, land in the middle.
@@ -22,18 +24,32 @@ check(px.land > 0.25, `land on the map (${Math.round(px.land * 100)}%)`);
 // Another changes the number and the picture.
 const before = await pg.evaluate(() => $("mapPreview").toDataURL());
 await pg.click("#mapAnother");
+await drawn(pg);
 const after = await pg.evaluate(() => ({ url: $("mapPreview").toDataURL(), seed: +$("mapSeed").value }));
 check(after.url !== before && after.seed !== 4242, `Another: map ${after.seed}`);
 await pg.fill("#mapSeed", "4242");
 await sleep(100);
 // Every kind of map: the picture is the map's size (the Globe is twice as
 // wide as tall; reading it as square drew stripes of nonsense below).
-const sizes = await pg.evaluate(() => [0, 1, 2, 3, 4].map(m => {
-  gameMode = m; previewKey = ""; renderMapPick();
-  const c = $("mapPreview"), h = W.preview_height();
-  return { m, w: c.width, h: c.height, mapH: h };
-}));
+const sizes = [];
+for (const m of [0, 1, 2, 3, 4]) {
+  await pg.evaluate(m => { gameMode = m; previewKey = ""; renderMapPick(); }, m);
+  await drawn(pg);
+  sizes.push(await pg.evaluate(m => ({ m, w: $("mapPreview").width, h: $("mapPreview").height, mapH: W.map_preview(4242, 2, m, 0) && W.preview_height() }), m));
+}
 await pg.evaluate(() => { gameMode = 0; previewKey = ""; renderMapPick(); });
+await drawn(pg);
+// While a big globe's preview is made the page keeps going: a frame
+// within a quarter of a second of asking (it took seconds).
+const lag = await pg.evaluate(async () => {
+  gameMode = 5; globeSize = 512; previewKey = ""; const t0 = performance.now(); renderMapPick();
+  await new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+  return performance.now() - t0;
+});
+check(lag < 250, `a 512 globe's preview doesn't hold up the page (${Math.round(lag)} ms)`);
+await drawn(pg);
+await pg.evaluate(() => { gameMode = 0; globeSize = 208; previewKey = ""; renderMapPick(); });
+await drawn(pg);
 check(sizes.every(s => s.h === s.mapH && s.w > 0), `the preview is each map's own size (${sizes.map(s => s.w + "x" + s.h).join(", ")})`);
 check(sizes[4].w > sizes[4].h, "the Globe is wider than tall");
 // It's remembered, and Begin plays that map.
