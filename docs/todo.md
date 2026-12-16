@@ -6,6 +6,8 @@ When one is done, move it to "Done" with the commit or PR.
 Messages to Claude that start with "todo:" come here, to be done later,
 not straight away (see `CLAUDE.md`).
 
+See the [game rework checklist](rework.md) for current playtests and improvements.
+
 ## Waiting
 
 - **A license.** The repository has none. Patrik wants one that forbids

@@ -4,6 +4,18 @@
 use crate::defs::*;
 use crate::game::*;
 
+#[test]
+fn simultaneous_elimination_draws() {
+    let mut g = Game::new(7, 0, 2);
+    for e in &mut g.ents {
+        if e.kind == Kind::Capitol {
+            e.alive = false;
+        }
+    }
+    g.tick();
+    assert_eq!((g.state, g.winner), (1, 0));
+}
+
 
 /// A game with the start these tests were written for: two huts and eight
 /// workers each (a real game starts with nobody and no houses).
@@ -2583,17 +2595,17 @@ fn a_bomber_drops_its_one_bomb_and_heads_home() {
 fn an_upgrade_works_only_with_its_crew() {
     let mut g = town(5, 1, 2);
     g.set_ai(1, false);
-    let (x, y) = spot(&g, Kind::RailDepot);
-    let b = g.spawn_building(Kind::RailDepot, 1, x, y, 1.0);
+    let (x, y) = spot(&g, Kind::RadarStation);
+    let b = g.spawn_building(Kind::RadarStation, 1, x, y, 1.0);
     g.tick();
-    assert!(!g.has_up(1, Upgrade::Rail), "no crew, no upgrade");
+    assert!(!g.has_up(1, Upgrade::Radar), "no crew, no upgrade");
     let (bx, by) = (g.ents[b as usize].x, g.ents[b as usize].y + 1.8);
     let crew: Vec<u32> = (0..3).map(|_| g.spawn_unit(Kind::Worker, 1, bx, by)).collect();
     for &w in &crew {
         g.ents[w as usize].order = Order::Work(b);
     }
     g.tick();
-    assert!(g.has_up(1, Upgrade::Rail) && !g.has_up(2, Upgrade::Rail), "crewed: its owner's, nobody else's");
+    assert!(g.has_up(1, Upgrade::Radar) && !g.has_up(2, Upgrade::Radar), "crewed: its owner's, nobody else's");
     // A loaded game works it out again from the crews: the next tick is the same.
     let mut h = Game::load(&g.save()).unwrap();
     h.tick();
@@ -2602,7 +2614,7 @@ fn an_upgrade_works_only_with_its_crew() {
     assert_eq!(h.checksum(), g.checksum());
     g.ents[crew[0] as usize].hp = 0.0;
     run(&mut g, 0.2);
-    assert!(!g.has_up(1, Upgrade::Rail), "short of crew: off");
+    assert!(!g.has_up(1, Upgrade::Radar), "short of crew: off");
 }
 
 #[test]
@@ -2668,4 +2680,63 @@ fn in_cheat_mode_soldiers_need_no_people() {
     let soldiers = g.ents.iter().filter(|e| e.alive && e.owner == 1 && e.kind == Kind::Spearman).count();
     assert_eq!(soldiers, 3, "trained from nobody");
     assert!(!g.players[1].starving, "and they take no beds");
+}
+
+/// Compare Normal computer seats, with combat and barbarians left on.
+/// cargo test --release ai_seat_progress -- --ignored --nocapture
+#[test]
+#[ignore]
+fn ai_seat_progress() {
+    let env = |name, default| std::env::var(name).ok().and_then(|v| v.parse::<u32>().ok()).unwrap_or(default);
+    let minutes = env("VC_MINUTES", 18);
+    let seeds = env("VC_SEEDS", 2);
+    let first = env("VC_SEED0", 1);
+    let difficulty = env("VC_DIFF", 1);
+    let simulate = |mode: u32, seats: u8, seed: u32| {
+        let mut g = Game::of_mode(seed, difficulty, seats, mode);
+        for p in g.seat_ids() {
+            g.set_ai(p, true);
+            g.set_difficulty(p, difficulty);
+        }
+        let mut progress = [[0u32; 3]; 5];
+        let mut contact = [0u32; 5];
+        for second in 1..=minutes * 60 {
+            run(&mut g, 1.0);
+            for p in g.seat_ids() {
+                let i = p as usize;
+                for (j, at) in progress[i].iter_mut().enumerate() {
+                    if *at == 0 && g.players[i].era as usize > j { *at = second; }
+                }
+                // First observed attack order against a rival seat, not a local camp.
+                if contact[i] == 0 && g.own(p).any(|e| match e.order {
+                    Order::Attack { target, .. } => (1..=seats).contains(&g.ents[target as usize].owner),
+                    _ => false,
+                }) { contact[i] = second; }
+            }
+            if g.winner != 0 { break; }
+        }
+        for p in g.seat_ids() {
+            let i = p as usize;
+            let pl = &g.players[i];
+            let [a,b,c] = progress[i];
+            println!("seat,{mode},{seats},{seed},{p},{a},{b},{c},{},{},{},{},{},{},{:?},{}",
+                contact[i], pl.era, pl.people, pl.soldiers, pl.lost, pl.defeated, g.upgrade_short(p), g.winner);
+            if pl.era == 0 && !pl.defeated && g.winner == 0 {
+                let mut h = g.clone();
+                crate::ai::ai_log_start();
+                h.ai_think(p);
+                for l in crate::ai::ai_log_take() { println!("stall,{mode},{seats},{seed},{p},{l}"); }
+            }
+        }
+    };
+    println!("seat,mode,seats,seed,player,era1_s,era2_s,era3_s,contact_s,era,people,soldiers,lost,out,needs,winner");
+    for mode in [0,2,4] {
+        if env("VC_MODE", mode) != mode { continue; }
+        for seed in first..first+seeds {
+            std::thread::scope(|s| {
+                s.spawn(|| simulate(mode, 2, seed));
+                simulate(mode, 4, seed);
+            });
+        }
+    }
 }

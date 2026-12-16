@@ -113,6 +113,7 @@ const Chat = {
 
   show() {
     if (!this.available() || !running) return;
+    keys.clear();
     this.open = true;
     $("chatLine").hidden = false;
     $("chatInput").focus();

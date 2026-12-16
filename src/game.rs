@@ -73,7 +73,7 @@ pub enum Ev {
     Melee = 6,    // a melee blow landed (data = attacker kind)
     Shoot = 7,    // an arrow was loosed (data = shooter kind)
     Hammer = 9,   // a construction stroke
-    ArrowHit = 11, // a shot struck (data = 1 if it hit a building, + 2 x the shooter's kind)
+    ArrowHit = 11, // a shot struck (data = 1 if it hit a building, + 2 x the shooter's kind, + 256 for a tracer hitting aircraft)
     Short = 12,   // the player holds more than they make, and units suffer (data = resource)
     // 13 was WonderBegun (the Wonder is gone).
     Eliminated = 14, // a player lost their Capitol and is out (data = player)
@@ -90,6 +90,23 @@ pub enum Ev {
     Cheats = 25,     // the host turned cheat mode on or off (data = 1 on); everyone hears
     SpotTaken = 26,  // the player's planned building was dropped: its spot was taken (data = kind)
     Starving = 27,   // the player has more people than beds: one starts starving at (x, y)
+}
+
+/// Local building preview codes. Only show precise reasons on visible tiles.
+#[repr(u32)]
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum SiteBlock {
+    Edge = 1,
+    Hidden,
+    Occupied,
+    Water,
+    Resource,
+    Square,
+    Planned,
+    Crater,
+    Ice,
+    MissingDeposit,
+    Reserved,
 }
 
 /// Why a command was refused. `code()` is the number JavaScript receives.
@@ -123,7 +140,7 @@ impl CmdError {
             CmdError::BadSpot => 12,
             CmdError::NoPeople => 13,
             CmdError::Era(e) => 30 + e as i32,
-            CmdError::NoDeposit(d) => 20 + d as i32,
+            CmdError::NoDeposit(d) => 100 + d as i32,
             CmdError::Locked(k) => 2000 + k as i32,
             CmdError::NotReady => 14,
             CmdError::NotAtDock => 15,
@@ -523,9 +540,9 @@ pub struct Game {
     /// builds on ground and deposits it has explored.
     pub explored: Vec<u8>,
     fog_timer: f32,
-    /// 0 while playing, 1 once someone has won.
+    /// 0 while playing, 1 once finished.
     pub state: u8,
-    /// Who won (1 to 4).
+    /// Winning seat, or 0 while playing or drawn.
     pub winner: u8,
     /// Whose eyes this computer sees through: fog of war, alerts, the HUD.
     /// Always 1 in single player. In multiplayer it's 1 for the host and 2
@@ -995,6 +1012,7 @@ impl Game {
 
     /// Has `owner` reached `kind`'s era, with every building it requires in place?
     pub fn unlocked(&self, owner: u8, kind: Kind) -> bool {
+        if kind.retired() { return false; }
         self.cheat(owner) || kind.era() <= self.players[owner as usize].era && kind.requires().iter().all(|&k| self.has_built(owner, k))
     }
 
@@ -1334,7 +1352,9 @@ impl Game {
             for p in self.proj.iter_mut() {
                 let (x, y, k) = wrap_pos(p.x, p.y);
                 (p.x, p.y) = (x, y);
-                if k != 0 || (x, y) != (p.x, p.y) {
+                // The tracer renderer interpolates from the original shot
+                // across faces and uses the previous position for its phase.
+                if !Self::is_tracer(p.shooter) && (k != 0 || (x, y) != (p.x, p.y)) {
                     (p.px, p.py) = (x, y);
                 }
             }
@@ -1356,29 +1376,23 @@ impl Game {
     }
 
     fn check_victory(&mut self) {
-        let mut fell = Vec::new();
         for p in self.seat_ids() {
             if !self.players[p as usize].defeated && self.home_capitol(p).is_none() {
                 self.players[p as usize].defeated = true;
-                fell.push(p);
                 for e in self.ents.iter_mut().filter(|e| e.alive && e.owner == p) {
                     e.hp = 0.0;
                 }
                 self.push_event(Ev::Eliminated, 0.0, 0.0, p as f32);
             }
         }
-        let standing: Vec<u8> = self.seat_ids().filter(|&p| !self.players[p as usize].defeated).collect();
-        let w = match standing.as_slice() {
-            [only] => *only,
-            // The last ones fell on the same tick: the first of them (by
-            // number) has it. Never `local`: every computer must name the
-            // same winner (rule 5).
-            [] => fell.first().copied().unwrap_or(PLAYER),
-            _ => 0,
-        };
-        if w != 0 {
+        // With no survivors the match ends without a winning seat.
+        let mut standing = self.seat_ids().filter(|&p| !self.players[p as usize].defeated);
+        let first = standing.next();
+        let finished = standing.next().is_none();
+        drop(standing);
+        if finished {
             self.state = 1;
-            self.winner = w;
+            self.winner = first.unwrap_or(0);
         }
     }
 
@@ -1442,8 +1456,7 @@ impl Game {
         // needs no one: soldiers come from nowhere).
         if let Some(&unit) = self.ents[i].queue.first() {
             if self.ents[i].recruits > 0 || self.cheat(owner as u8) {
-                let drill = if self.has_up(owner as u8, Upgrade::Drill) { DRILL_TIME } else { 1.0 };
-                self.ents[i].progress += DT / (unit.stats().time * drill);
+                self.ents[i].progress += DT / unit.stats().time;
                 if self.ents[i].progress >= 1.0 {
                     self.ents[i].progress = 0.0;
                     self.ents[i].queue.remove(0);
@@ -1514,7 +1527,7 @@ impl Game {
     /// `margin` ring around it free of buildings, and an extractor must
     /// stand next to its deposit.
     pub fn can_place(&self, kind: Kind, tx: i32, ty: i32, owner: u8, margin: i32) -> bool {
-        self.spot_free(kind, tx, ty, owner, margin) && self.near_deposit(kind, tx, ty)
+        !kind.retired() && self.spot_free(kind, tx, ty, owner, margin) && self.near_deposit(kind, tx, ty)
     }
 
     /// Is any tile right around the footprint (corners included) of the
@@ -1547,22 +1560,31 @@ impl Game {
 
     /// `spot_free`, as if building `except` (an index into `ents`) were gone.
     pub(crate) fn spot_free_but(&self, kind: Kind, tx: i32, ty: i32, owner: u8, margin: i32, except: i32) -> bool {
+        self.site_block(kind, tx, ty, owner, margin, except).is_none()
+    }
+
+    fn site_block(&self, kind: Kind, tx: i32, ty: i32, owner: u8, margin: i32, except: i32) -> Option<SiteBlock> {
         let s = kind.stats().size;
         // A Capitol needs its whole town square: dry, clear and free.
         let sq = if kind == Kind::Capitol { SQUARE_HALF as i32 } else { 0 };
         for y in ty - margin - sq..ty + s + margin + sq {
             for x in tx - margin - sq..tx + s + margin + sq {
                 if !self.map.inside(x, y) {
-                    return false;
+                    return Some(SiteBlock::Edge);
                 }
                 let i = self.map.idx(x, y);
                 let inner = x >= tx - sq && y >= ty - sq && x < tx + s + sq && y < ty + s + sq;
                 // (Nothing is built on polar ice, nor across a pole.)
                 if inner && (self.map.terrain[i] == map::ICE || !(0..self.map.h).contains(&y)) {
-                    return false;
+                    return Some(SiteBlock::Ice);
                 }
-                if (self.map.bld_at[i] >= 0 && self.map.bld_at[i] != except) || (inner && (self.map.wet(x, y) || self.map.dep_at[i] >= 0)) {
-                    return false;
+                if self.map.bld_at[i] >= 0 && self.map.bld_at[i] != except {
+                    return Some(SiteBlock::Occupied);
+                }
+                if inner {
+                    if self.map.terrain[i] == map::CRATER { return Some(SiteBlock::Crater); }
+                    if self.map.wet(x, y) { return Some(SiteBlock::Water); }
+                    if self.map.dep_at[i] >= 0 { return Some(SiteBlock::Resource); }
                 }
             }
         }
@@ -1590,13 +1612,13 @@ impl Game {
                 let (cx, cy) = (mx + dx, my + dy);
                 let (nx, ny) = (cx.clamp(x0, x1), cy.clamp(y0, y1));
                 if (nx - cx).abs() < SQUARE_HALF && (ny - cy).abs() < SQUARE_HALF {
-                    return false;
+                    return Some(SiteBlock::Square);
                 }
             }
         }
         // Don't build on top of enemy soldiers.
         if self.enemy_on(kind, tx, ty, owner) {
-            return false;
+            return Some(SiteBlock::Occupied);
         }
         // Nor across your own plans not begun yet (others' you can't see).
         // (Only this owner's: a pass over every entity per spot was a good
@@ -1607,16 +1629,40 @@ impl Game {
                 let (dx, dy) = delta(tx as f32, ty as f32, e.tx as f32, e.ty as f32);
                 let (etx, ety) = (tx + dx.round() as i32, ty + dy.round() as i32);
                 if etx < tx + s + margin && tx - margin < etx + es && ety < ty + s + margin && ty - margin < ety + es {
-                    return false;
+                    return Some(SiteBlock::Planned);
                 }
             }
         }
-        true
+        None
+    }
+
+    /// Same site validation as placement. Don't identify hidden obstructions
+    /// on remembered ground or reveal tiles past the edge of exploration.
+    pub fn placement_block(&self, kind: Kind, tx: i32, ty: i32) -> Option<SiteBlock> {
+        if kind.retired() || !kind.is_building() { return Some(SiteBlock::Reserved); }
+        let (tx, ty) = self.map.tile_on(tx, ty);
+        let s = kind.stats().size;
+        let mut visible = true;
+        for y in ty..ty+s {
+            for x in tx..tx+s {
+                if !self.map.inside(x, y) { return Some(SiteBlock::Edge); }
+                match self.fog[self.map.idx(x,y)] {
+                    0 => return Some(SiteBlock::Hidden),
+                    1 => visible = false,
+                    _ => {}
+                }
+            }
+        }
+        if let Some(reason) = self.site_block(kind, tx, ty, self.local, 0, -1) {
+            return Some(if visible && kind != Kind::Capitol { reason } else { SiteBlock::Reserved });
+        }
+        if !self.near_deposit(kind, tx, ty) { return Some(SiteBlock::MissingDeposit); }
+        None
     }
 
     pub fn place(&mut self, owner: u8, kind: Kind, tx: i32, ty: i32, builders: &[u32]) -> Result<u32, CmdError> {
         let (tx, ty) = self.map.tile_on(tx, ty);
-        if !kind.is_building() || !self.spot_free(kind, tx, ty, owner, 0) {
+        if kind.retired() || !kind.is_building() || !self.spot_free(kind, tx, ty, owner, 0) {
             return Err(CmdError::BadSpot);
         }
         if !self.near_deposit(kind, tx, ty) {
@@ -2428,13 +2474,39 @@ impl Game {
     }
 
     /// Deal damage: arrows for ranged attackers, instant hits for melee.
+    // Resolve a volley in firing order. Keep the requested target until
+    // friendly shots in flight cover its health, then look within its group.
+    fn volley_target(&self, i: usize, target: u32) -> u32 {
+        let a = &self.ents[i];
+        let first = &self.ents[target as usize];
+        if first.is_building() || a.kind.stats().range <= 1.5 || self.proj.is_empty() {
+            return target;
+        }
+        let covered = |e: &Entity| self.proj.iter()
+            .filter(|p| p.alive && p.target == e.id && self.ents[p.attacker as usize].owner == a.owner)
+            .map(|p| p.damage).sum::<f32>() >= e.hp;
+        if !covered(first) { return target; }
+        let reach = self.range_of(a) + if a.is_building() { a.kind.stats().size as f32 * 0.5 } else { a.kind.radius() };
+        let mut best = (f32::INFINITY, target);
+        self.units_near(first.x, first.y, 5.0, |id| {
+            let e = &self.ents[id as usize];
+            if id == target || !e.alive || e.owner != first.owner || e.aboard != 0
+                || !a.kind.can_hit(e.kind) || !Self::spotted_by(e, a.owner)
+                || e.edge_dist(a.x, a.y) > reach || !self.sees_ent(i, id as usize) { return; }
+            let d = pdist(first.x, first.y, e.x, e.y);
+            if d <= 5.0 && (d, id) < best && !covered(e) { best = (d, id); }
+        });
+        best.1
+    }
+
     fn fire(&mut self, i: usize, target: u32) {
+        let target = self.volley_target(i, target);
         if self.ents[i].kind.is_air() {
             self.ents[i].ammo = self.ents[i].ammo.saturating_sub(1);
         }
         let a = &self.ents[i];
         let st = a.kind.stats();
-        let dmg = st.attack * damage_mult(a.kind, self.ents[target as usize].kind) * self.weapons(a);
+        let dmg = st.attack * damage_mult(a.kind, self.ents[target as usize].kind);
         let kind = a.kind as u32 as f32;
         if st.range > 1.5 {
             let (x, y, shooter) = (a.x, a.y, a.kind);
@@ -2457,18 +2529,16 @@ impl Game {
         if self.ups.iter().all(|&b| b & Upgrade::Medicine as u8 == 0) {
             return;
         }
-        let ups = &self.ups;
+        let hospitals: Vec<_> = self.blds.iter().map(|&id| &self.ents[id as usize])
+            .filter(|b| b.kind == Kind::FieldHospital && b.alive && b.built >= 1.0 && b.crewed)
+            .map(|b| (b.owner, b.x, b.y)).collect();
         for e in self.ents.iter_mut().filter(|e| e.alive && !e.is_building() && e.aboard == 0) {
-            if Self::up_in(ups, e.owner, Upgrade::Medicine) && e.anim != Anim::Fight && e.hit_flash <= 0.0 && !e.unsupplied {
-                let max = e.kind.stats().hp;
+            let max = e.kind.stats().hp;
+            if e.hp < max && e.anim != Anim::Fight && e.hit_flash <= 0.0 && !e.unsupplied
+                && hospitals.iter().any(|&(p, x, y)| p == e.owner && pdist(x, y, e.x, e.y) <= HOSPITAL_RADIUS) {
                 e.hp = (e.hp + max * MEDICINE_HEAL * DT).min(max);
             }
         }
-    }
-
-    /// A Blacksmith's better weapons, for soldiers, warships and aircraft.
-    fn weapons(&self, a: &Entity) -> f32 {
-        if a.kind.is_military() && self.has_up(a.owner, Upgrade::Weapons) { WEAPONS_DAMAGE } else { 1.0 }
     }
 
     /// Shells, rockets and bombs hurt everything hostile around where they
@@ -2478,8 +2548,7 @@ impl Game {
         if r <= 0.0 {
             return;
         }
-        let smith = if self.has_up(owner, Upgrade::Weapons) { WEAPONS_DAMAGE } else { 1.0 };
-        let base = shooter.stats().attack * SPLASH_SHARE * smith;
+        let base = shooter.stats().attack * SPLASH_SHARE;
         let mut hit: Vec<(u32, f32)> = Vec::new();
         self.units_near(x, y, r + 0.5, |id| {
             let e = &self.ents[id as usize];
@@ -2542,6 +2611,10 @@ impl Game {
         }
     }
 
+    fn is_tracer(k: Kind) -> bool {
+        matches!(k, Kind::Musketeer | Kind::Dragoon | Kind::Rifleman | Kind::MachineGunner | Kind::Infantry | Kind::Fighter)
+    }
+
     fn update_projectiles(&mut self) {
         // Iterate by index again: `damage` needs `&mut self`.
         for k in 0..self.proj.len() {
@@ -2553,19 +2626,31 @@ impl Game {
             let t = &self.ents[p.target as usize];
             let (dx, dy) = delta(p.x, p.y, t.x, t.y);
             let d = (dx * dx + dy * dy).sqrt();
-            let step = proj_speed(p.shooter) * DT;
+            // The firing tick already advances projectiles. Give tracers two
+            // visible intervals (100 ms) before damage, even at short range.
+            // Source and previous position survive a save between ticks.
+            let bullet = Self::is_tracer(p.shooter);
+            let step = if !bullet {
+                proj_speed(p.shooter) * DT
+            } else if (p.x, p.y) == (p.sx, p.sy) {
+                d / 3.0
+            } else if (p.px, p.py) == (p.sx, p.sy) {
+                d / 2.0
+            } else {
+                d
+            };
             let p = &mut self.proj[k];
             p.px = p.x;
             p.py = p.y;
-            if d <= step + 0.2 {
+            if d <= step + if bullet { 0.0 } else { 0.2 } {
                 p.alive = false;
                 let (tg, dm, at, shooter) = (p.target, p.damage, p.attacker, p.shooter);
                 let t = &self.ents[tg as usize];
-                let (tx, ty, bld) = (t.x, t.y, t.is_building());
+                let (tx, ty, bld, air) = (t.x, t.y, t.is_building(), bullet && t.kind.is_air());
                 let owner = self.ents[at as usize].owner;
                 self.damage(tg, dm, at);
                 self.splash(shooter, owner, at, tg, tx, ty);
-                self.push_event(Ev::ArrowHit, tx, ty, (bld as u32 + 2 * shooter as u32) as f32);
+                self.push_event(Ev::ArrowHit, tx, ty, (bld as u32 + 2 * shooter as u32 + 256 * air as u32) as f32);
             } else {
                 p.x += dx / d * step;
                 p.y += dy / d * step;
@@ -2666,8 +2751,7 @@ impl Game {
             Some(&p) => p,
             None => goal.nearest_point(x, y),
         };
-        let rail = if self.has_up(self.ents[i].owner, Upgrade::Rail) && !self.ents[i].kind.is_naval() { RAIL_SPEED } else { 1.0 };
-        let speed = self.ents[i].kind.stats().speed * rail * DT * if self.uphill(i, target) { 0.5 } else { 1.0 };
+        let speed = self.ents[i].kind.stats().speed * DT * if self.uphill(i, target) { 0.5 } else { 1.0 };
         let moved = self.step_toward(i, target.0, target.1, speed);
         let e = &mut self.ents[i];
         if let Some(&(wx, wy)) = e.path.last() {
@@ -3154,5 +3238,101 @@ impl Game {
         self.map.set_rise();
         self.craters.push((x, y));
         self.push_event(Ev::NukeDetonated, x, y, owner as f32);
+    }
+}
+
+#[cfg(test)]
+mod local_effect_tests {
+    use super::*;
+
+    #[test]
+    fn hospital_area_requires_staff_and_does_not_stack() {
+        let mut g = Game::new(1, 1, 2);
+        for k in [Kind::Blacksmith, Kind::RailDepot, Kind::DrillGround] {
+            assert_eq!(k.stats().workers, 0);
+            assert_eq!(k.upgrade_of(), None);
+            assert!(!g.unlocked(1, k) && !Kind::BUILDABLE.contains(&k));
+            assert!(g.place(1, k, 50, 50, &[]).is_err());
+        }
+        let h = g.spawn_building(Kind::FieldHospital, 1, 49, 49, 1.0) as usize;
+        let h2 = g.spawn_building(Kind::FieldHospital, 1, 49, 53, 1.0) as usize;
+        g.ups[1] = Upgrade::Medicine as u8;
+        let unit = |g: &mut Game, p, x| {
+            let i = g.spawn_unit(Kind::Worker, p, x, 50.0) as usize;
+            g.ents[i].hp = 5.0;
+            i
+        };
+        let near = unit(&mut g, 1, 53.0);
+        let far = unit(&mut g, 1, 61.0);
+        let other = unit(&mut g, 2, 53.0);
+        g.heal();
+        assert_eq!(g.ents[near].hp, 5.0);
+        g.ents[h].crewed = true;
+        g.ents[h2].crewed = true;
+        g.heal();
+        assert_eq!(g.ents[near].hp, 5.0 + Kind::Worker.stats().hp * MEDICINE_HEAL * DT);
+        assert_eq!(g.ents[far].hp, 5.0);
+        assert_eq!(g.ents[other].hp, 5.0);
+    }
+
+    #[test]
+    fn ranged_units_share_a_group_only_after_incoming_damage_covers_the_target() {
+        for kind in [Kind::Jet, Kind::Archer, Kind::Rifleman, Kind::Battleship, Kind::Tower] {
+            check_volley(kind);
+        }
+    }
+
+    #[test]
+    fn placement_preview_agrees_with_placement_and_keeps_fog_private() {
+        let mut g = Game::new(1, 1, 2);
+        let k = Kind::Hut;
+        let (x, y) = (4..100).flat_map(|x| (4..100).map(move |y| (x,y)))
+            .find(|&(x,y)| g.can_place(k, x, y, g.local, 0)).unwrap();
+        g.fog.fill(2);
+        assert_eq!(g.placement_block(k, x, y), None);
+        let i = g.map.idx(x,y);
+        g.map.terrain[i] = map::CRATER;
+        assert_eq!(g.placement_block(k, x, y), Some(SiteBlock::Crater));
+        assert_eq!(g.place(g.local, k, x, y, &[]), Err(CmdError::BadSpot));
+        g.fog[i] = 0;
+        assert_eq!(g.placement_block(k, x, y), Some(SiteBlock::Hidden));
+        g.fog[i] = 1;
+        assert_eq!(g.placement_block(k, x, y), Some(SiteBlock::Reserved));
+        assert_ne!(CmdError::NoDeposit(Dep::Coal).code(), CmdError::Era(0).code());
+    }
+
+    #[test]
+    fn tracers_hit_after_two_visible_intervals() {
+        for distance in [0.5, 6.0, 9.0] {
+            let mut g = Game::new(1, 1, 2);
+            let a = g.spawn_unit(Kind::Rifleman, 1, 50.0, 50.0);
+            let b = g.spawn_unit(Kind::Spearman, 2, 50.0 + distance, 50.0);
+            let hp = g.ents[b as usize].hp;
+            g.fire(a as usize, b);
+            for _ in 0..2 {
+                g.update_projectiles();
+                assert_eq!(g.ents[b as usize].hp, hp);
+                assert_eq!(g.proj.len(), 1);
+            }
+            g.update_projectiles();
+            assert!(g.proj.is_empty() && g.ents[b as usize].hp < hp);
+        }
+    }
+
+    fn check_volley(kind: Kind) {
+        let mut g = Game::new(1, 1, 2);
+        let a = g.spawn_unit(kind, 1, 50.0, 50.0) as usize;
+        let b = g.spawn_unit(kind, 1, 50.0, 50.0) as usize;
+        let t = g.spawn_unit(Kind::Spearman, 2, 51.0, 50.0);
+        let other = g.spawn_unit(Kind::Spearman, 2, 52.0, 50.0);
+        g.rebuild_grid();
+        g.fire(a, t);
+        g.ents[t as usize].hp = g.proj[0].damage + 1.0;
+        assert_eq!(g.volley_target(b, t), t);
+        g.ents[t as usize].hp = 1.0;
+        g.fire(b, t);
+        assert_eq!(g.proj[1].target, other, "{kind:?}");
+        g.ents[other as usize].alive = false;
+        assert_eq!(g.volley_target(b, t), t);
     }
 }

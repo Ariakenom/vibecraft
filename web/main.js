@@ -29,6 +29,7 @@ const isMounted = k => k === K.Horseman || k === K.Knight || k === K.Dragoon;
 const isGun = k => k === K.AirDefense || k === K.Musketeer || k === K.Dragoon || k === K.Cannon || k === K.Rifleman || k === K.MachineGunner || k === K.FieldGun ||
   k === K.Infantry || k === K.Tank || k === K.Fighter || k === K.Jet || k === K.RocketArtillery || k === K.Galleon || k === K.Ironclad || k === K.Destroyer || k === K.Battleship;
 // Big guns: a boom, a big puff, a shell you can see.
+const isTracer = k => k === K.Musketeer || k === K.Dragoon || k === K.Rifleman || k === K.MachineGunner || k === K.Infantry || k === K.Fighter;
 const isBigGun = k => k === K.AirDefense || k === K.Cannon || k === K.FieldGun || k === K.Tank || k === K.RocketArtillery || k === K.Galleon || k === K.Ironclad || k === K.Destroyer || k === K.Battleship;
 const isBld = k => k >= 64;
 const NAMES = { [K.Worker]: "Worker", [K.Hut]: "Hut", [K.Spearman]: "Spearman", [K.Archer]: "Archer", [K.Horseman]: "Horseman", [K.Capitol]: "Town Square", [K.Barracks]: "Barracks",
@@ -96,7 +97,7 @@ const DESC = {
   [K.Galleon]: "A gun ship: broadsides that smash boats and bombard the coast, hurting everything around where they land. Costs iron and gunpowder.",
   [K.Ironclad]: "A steam-driven armoured ship with huge guns: each shell hits hard and wrecks a wide area. Long reach; flattens the waterfront.",
   [K.Battleship]: "The biggest guns afloat: every 5 seconds a broadside that hits very hard and wrecks a wide area, 14 tiles off. Slow and heavily armoured; it can't hit aircraft or see submarines far off, so bring destroyers. Costs steel, oil and explosives.",
-  [K.Destroyer]: "Fast and tough, with heavy rapid guns whose shells burst among their targets, and that also shoot at aircraft. The submarine hunter: it sees them from its full sight, and does double and a half damage to them. Costs steel, oil and explosives.",
+  [K.Destroyer]: "Fast and tough, with missiles that burst among their targets and can also hit aircraft. The submarine hunter: it sees them from its full sight, and does double and a half damage to them. Costs steel, oil and explosives.",
   [K.Carrier]: "A floating airfield: your aircraft refuel and rearm next to it, so they can strike far from home. No guns of its own: it fights only through its aircraft, so escort it. Costs steel, oil and aluminum.",
   [K.NuclearSub]: "A submarine that carries a nuke. Arm it (V) while it lies at one of your docks (2 uranium and 2 explosives, 2 minutes; it waits while the submarine is away), then launch it (C) from anywhere at sea. Hidden like any submarine, but everyone sees where a nuke comes from. Torpedoes for boats too.",
   [K.Submarine]: "Sails under the water: enemies see it only when something of theirs is within 3 tiles of it, or a destroyer has it in sight. Its torpedoes hit boats hard, and nothing else; only warships can hit it. Costs steel and explosives.",
@@ -136,11 +137,11 @@ const DESC = {
   [K.Sawmill]: "Saws wood in bulk from a forest next to it: as much as two lumber camps, with two workers. Needs no wood to build.",
   [K.Stoneworks]: "Cuts stone in bulk from rock next to it: more than two quarries, with two workers. Costs only wood, so stone is never out of reach.",
   [K.Kiln]: "Fires bricks in bulk from the clay next to it: more than three brickworks, with two workers. Needs no wood.",
-  [K.Blacksmith]: "Upgrade: while it has its 2 smiths, all your soldiers, warships and aircraft hit 25% harder. One is enough. Costs iron.",
-  [K.FieldHospital]: "Upgrade: while it has its 2 nurses, all your units heal 2% of their health a second when they aren't fighting. One is enough.",
-  [K.RailDepot]: "Upgrade: while it has its 3 railwaymen, everyone of yours on land, workers too, moves 30% faster. One is enough.",
+  [K.Blacksmith]: "Retired building. Demolish it to free its resources.",
+  [K.RailDepot]: "Retired building. Demolish it to free its resources.",
+  [K.DrillGround]: "Retired building. Demolish it to free its resources.",
+  [K.FieldHospital]: "Two nurses heal supplied units within 10 tiles for 2% of maximum health per second outside combat. Green shows active coverage, amber shows inactive coverage. Healing does not stack.",
   [K.RadarStation]: "Upgrade: while it has its 3 operators, everything of yours sees half as far again, the station itself watches 22 tiles around, and enemy aircraft and ships within 40 tiles of it show on the minimap through the fog. Uses electricity.",
-  [K.DrillGround]: "Upgrade: while its drill sergeant is there, every unit you train is ready 40% sooner. One is enough. Needs a barracks.",
   [K.SatelliteUplink]: "Upgrade: while it has its 4 controllers, a satellite passes over every 2 minutes and shows you the whole map for 12 seconds. One is enough. Needs a radar station.",
   [K.AirDefense]: "A surface-to-air missile battery. Every 5 seconds it fires a missile that brings down any aircraft in one hit, out to 10 tiles. It shoots down any nuke falling within 10 tiles of it, then needs 90 seconds to reload. It can't hit anything on the ground.",
   [K.MissileSilo]: "Arms a nuke (V) (2 uranium and 2 explosives, held until it's launched; 2 minutes), then launches it (C) anywhere on the map. Everyone sees it coming, and is told when a silo is built and when it starts arming: 20 seconds after launch everything within 15 tiles of where it lands is destroyed, and a crater stays. An enemy Air Defense near the target shoots it down.",
@@ -222,10 +223,10 @@ function setNames(o) {
 // The build menu has a page per era: Tab goes to the next page, Shift+Tab
 // back. Each page hands out the same hotkeys in order (`PAGE_KEYS`, which
 // avoid W, A, S and D, the camera keys). Buildings in tech-tree order:
-const BUILD_ORDER = [K.Hut, K.Farm, K.LumberCamp, K.Quarry, K.Dock, K.HuntingLodge, K.Orchard, K.Pasture, K.Barracks, K.Range, K.Stable, K.Tower, K.DrillGround,
-  K.Sawmill, K.SheepFarm, K.Weaver, K.IronMine, K.Brickworks, K.Bakery, K.Brewery, K.SiegeWorkshop, K.Capitol, K.Blacksmith,
+const BUILD_ORDER = [K.Hut, K.Farm, K.LumberCamp, K.Quarry, K.Dock, K.HuntingLodge, K.Orchard, K.Pasture, K.Barracks, K.Range, K.Stable, K.Tower,
+  K.Sawmill, K.SheepFarm, K.Weaver, K.IronMine, K.Brickworks, K.Bakery, K.Brewery, K.SiegeWorkshop, K.Capitol,
   K.Stoneworks, K.Kiln, K.SaltpeterWorks, K.PowderMill, K.Carpenter, K.Printer, K.Circus, K.FieldHospital,
-  K.CoalMine, K.SteelMill, K.ExplosivesWorks, K.Cannery, K.CoalYard, K.Press, K.Factory, K.RailDepot,
+  K.CoalMine, K.SteelMill, K.ExplosivesWorks, K.Cannery, K.CoalYard, K.Press, K.Factory,
   K.OilWell, K.BauxiteMine, K.PowerPlant, K.HaberBosch, K.RadioFactory, K.TankWorks, K.Airfield, K.AirDefense, K.RadarStation,
   K.UraniumMine, K.Reactor, K.CarPlant, K.TvPlant, K.MissileSilo, K.SatelliteUplink]; // (the dock has the fishing hut's old place: F)
 const PAGE_KEYS = "QERTFGCVBYUIOJLN"; // the left hand's keys first (Y is a stretch)
@@ -414,6 +415,11 @@ function resizeView() {
   resizeRenderer();
 }
 window.addEventListener("resize", resizeView);
+// The lobby fills the window. Gameplay leaves room for both HUD bars.
+new ResizeObserver(() => {
+  const box = stage.getBoundingClientRect();
+  if (view._w !== box.width || view._h !== box.height) resizeView();
+}).observe(stage);
 
 function clampCam() {
   // (The Globe goes all the way round, and can be seen whole.)
@@ -508,7 +514,7 @@ function bakeTerrain() {
   // A clean, almost flat green, like Totally Accurate Battle Simulator's fields:
   // only broad, gentle patches. Small 3D pieces (grass clumps, flowers,
   // pebbles; render3d.js) give the detail instead of painted strokes.
-  const LUSH = [90, 156, 62], DARK = [76, 138, 54], DRY = [118, 156, 66], EARTH = [130, 112, 78], ROCK = [138, 132, 118], SAND = [204, 186, 132], SEABED = [120, 132, 96], SNOW = [236, 240, 244], ICE = [226, 234, 242];
+  const LUSH = [105, 154, 87], DARK = [66, 122, 85], DRY = [172, 168, 91], EARTH = [148, 117, 81], ROCK = [141, 141, 136], SAND = [226, 204, 151], SEABED = [109, 151, 129], SNOW = [236, 240, 244], ICE = [226, 234, 242];
   // `beach`: paint the sand in. The 3D view draws its own crisp beaches in
   // the ground shader (render3d.js), so only the minimap wants it.
   const colourAt = (x, y, beach = true) => {
@@ -527,7 +533,7 @@ function bakeTerrain() {
     };
     const n1 = nz(1 / 9, 3), n2 = nz(1 / 3.5, 11), n3 = nz(1.3, 29);
     let c = mixc(LUSH, DARK, Math.max(0, Math.min(1, (n1 - 0.45) * 2.0)));
-    c = mixc(c, DRY, Math.max(0, Math.min(1, (n2 - 0.66) * 2)) * 0.6);
+    c = mixc(c, DRY, Math.max(0, Math.min(1, (n2 - 0.55) * 2.3)) * 0.78);
     const sl = slopeAt(x, y), ht = hAt(x, y);
     c = mixc(c, EARTH, Math.max(0, Math.min(1, (sl - 0.18) * 4)));
     c = mixc(c, ROCK, Math.max(0, Math.min(1, (sl - 0.38) * 4)));
@@ -548,7 +554,7 @@ function bakeTerrain() {
   for (let i = 0; i < MW * MH; i++) {
     // Deep water blue, shallow fords a paler blue-green, land its colours.
     // (6: past the rim of a round map, the World's: the dark beyond.)
-    const c = ter[i] === 1 ? [40, 96, 118] : ter[i] === 6 ? [14, 18, 30] : ter[i] === 5 ? [92, 150, 150] : colourAt((i % MW) + 0.5, ((i / MW) | 0) + 0.5);
+    const c = ter[i] === 1 ? [24, 93, 120] : ter[i] === 6 ? [14, 28, 42] : ter[i] === 5 ? [73, 171, 162] : colourAt((i % MW) + 0.5, ((i / MW) | 0) + 0.5);
     img.data.set([c[0], c[1], c[2], 255], i * 4);
   }
   sc.putImageData(img, 0, 0);
@@ -597,7 +603,7 @@ function updateFog() {
   const fog = u8(W.fog_ptr(), MW * MH);
   const d = fogImg.data;
   for (let i = 0; i < MW * MH; i++) {
-    d[i * 4] = 10; d[i * 4 + 1] = 9; d[i * 4 + 2] = 7;
+    d[i * 4] = fog[i] ? 8 : 0; d[i * 4 + 1] = fog[i] ? 22 : 0; d[i * 4 + 2] = fog[i] ? 30 : 0;
     d[i * 4 + 3] = fog[i] === 0 ? 255 : fog[i] === 1 ? 120 : 0;
   }
   fogCtx.putImageData(fogImg, 0, 0);
@@ -636,7 +642,7 @@ const WorldMap = {
     const d = this.fogImg.data;
     for (let p = 0; p < this.look.length; p++) {
       const f = fog[this.look[p]];
-      d[p * 4] = 10; d[p * 4 + 1] = 9; d[p * 4 + 2] = 7; d[p * 4 + 3] = f === 0 ? 255 : f === 1 ? 120 : 0;
+      d[p * 4] = 8; d[p * 4 + 1] = 22; d[p * 4 + 2] = 30; d[p * 4 + 3] = f === 0 ? 255 : f === 1 ? 120 : 0;
     }
     this.fogCtx.putImageData(this.fogImg, 0, 0);
   },
@@ -1022,8 +1028,9 @@ function renderTopBar() {
   topBar.pop.className = "chip pop" + (hungry ? " full" : "");
   topBar.pop.innerHTML = `<svg viewBox="0 0 16 16"><circle cx="8" cy="4.5" r="2.8" fill="#d9c9a8"/><path d="M2.5 15c0-3.6 2.4-6 5.5-6s5.5 2.4 5.5 6z" fill="#d9c9a8"/></svg>${freeP}<small>/ ${all}</small>${hungry ? ` · ${hungry} unsupplied` : ""}`;
   renderIdleBtn(W.count_stray_workers());
-  topBar.era.textContent = `${ERA_NAMES[eraIndex()]} era`;
   const nextEra = eraIndex() + 1;
+  const progress = nextEra <= W.era_progress(2) ? ` · ${W.era_progress(0)}/${W.era_progress(1)}` : "";
+  topBar.era.textContent = ERA_NAMES[eraIndex()] + " era" + progress;
   topBar.era.title = nextEra <= W.era_progress(2)
     ? `Tech tree (K). ${HOUSE_NAMES[nextEra]}s: ${W.era_progress(0)} of ${W.era_progress(1)} for the ${ERA_NAMES[nextEra]} era.`
     : "Tech tree (K)";
@@ -1112,7 +1119,62 @@ function toggleTech() {
   renderTech();
   p.hidden = false;
 }
+// Inspect only the local player's completed homes, and only while the
+// tree is open. Prefer an upgrade the player can actually make now.
+function eraGuide() {
+  const era = W.era(), next = era + 1;
+  if (next > W.era_progress(2)) return { goal: ERA_NAMES[era] + " era", advice: "You have reached the last era." };
+  const need = W.era_progress(1), done = W.era_progress(0);
+  const goal = `${ERA_NAMES[next]} era · ${done}/${need} ${HOUSE_NAMES[next].toLowerCase()}s`;
+  if (observe) return { goal, advice: "New eras unlock as houses grow." };
+  let best, ready = 0;
+  for (let i = 0; i < entCount; i++) {
+    const k = E(i,F.kind);
+    if (!HOUSE_UP[k] || E(i,F.owner) !== ME || E(i,F.flags) & 2) continue;
+    const tier = stat(k,10);
+    if (tier > era) continue;
+    const id = E(i,F.id), st = W.house_upgrade_state(id);
+    const goods = W.house_goods(id), missing = house_room(k,goods);
+    const empty = E(i,F.beds) - E(i,F.residents);
+    if (!st) ready++;
+    const score = (st === 0 ? 10000 : st >= 1000 ? 1000 : 0) + tier * 100 - missing * 10 - empty;
+    if (!best || score > best.score) best = {i,k,id,st,goods,missing,empty,score};
+  }
+  if (!best) return {goal, advice: "Build huts and supply them with food. Full houses can be upgraded with Z."};
+  const {i,k,id,st,goods,missing,empty} = best;
+  const name = NAMES[k], up = NAMES[HOUSE_UP[k][0]];
+  let advice;
+  if (!st) advice = `${ready} ready to upgrade. Select this ${name} and press Z to make ${aN(up)}.`;
+  else if (st >= 1000) advice = name + " → " + up + " · " + explain(st);
+  else if (missing > 0) {
+    const wants = houseWants(k, goods).wants;
+    const names = wants.map(r => RES_NAMES[r].toLowerCase());
+    const producer = producerOf(nextWant(k, goods));
+    advice = `${name} needs ${missing} more ${missing === 1 ? "good" : "goods"} from ${names.join(", ")}.`;
+    if (producer != null) advice += ` Try ${aN(NAMES[producer])}.`;
+  } else if (empty > 0) advice = `Waiting for ${empty} more ${empty === 1 ? "resident" : "residents"} in this ${name}.`;
+  else advice = "Fill every bed and supply the goods shown on the house.";
+  return {goal, advice, id, x:E(i,F.x), y:E(i,F.y), ready:!st};
+}
+
+function renderEraGuide() {
+  const g = eraGuide(), btn = $("findHome");
+  $("eraGoal").textContent = g.goal;
+  $("eraAdvice").textContent = g.advice;
+  btn.hidden = g.id == null;
+  btn.textContent = g.ready ? "Select upgrade" : "Find house";
+  btn.onclick = () => {
+    const i = byId.get(g.id);
+    if (i == null || E(i,F.owner) !== ME || observe) return renderEraGuide();
+    $("techScreen").hidden = true;
+    setAmode(false);
+    setSelection([g.id]);
+    centerOn(g.x, g.y);
+    renderSelection(true);
+  };
+}
 function renderTech() {
+  renderEraGuide();
   const body = $("techBody");
   body.replaceChildren();
   const reached = eraIndex();
@@ -1124,7 +1186,7 @@ function renderTech() {
     col.innerHTML = `<h3>${["I", "II", "III", "IV", "V", "VI"][era]} · ${name}</h3>` +
       `<div class="era-house"><b>${HOUSE_NAMES[era]}</b><span>up to ${max} goods, ${max * 2} people</span><span class="cost inline">${goods.map(r => `<span title="${RES_NAMES[r]}">${resIcon(r)}</span>`).join("")}</span></div>`;
     // Buildings first, then units, each in Rust's order.
-    const kinds = allKinds().filter(k => W.kind_era(k) === era && k !== K.Capitol && k !== K.Worker);
+    const kinds = allKinds().filter(k => W.kind_era(k) === era && k !== K.Capitol && k !== K.Worker && ![K.Blacksmith, K.DrillGround, K.RailDepot].includes(k));
     kinds.sort((a, b) => isBld(b) - isBld(a));
     const list = document.createElement("div"); list.className = "era-list";
     for (const k of kinds) list.append(techCard(k));
@@ -1232,9 +1294,13 @@ function renderSelection(force) {
 }
 
 // The upgrade facilities: their bit in W.upgrades(p), and what they do.
-const UPGRADE_OF = { [K.Blacksmith]: [1, "all your soldiers, warships and aircraft hit 25% harder"], [K.FieldHospital]: [2, "your units heal when they aren't fighting"],
-  [K.RailDepot]: [4, "everyone of yours on land moves 30% faster"], [K.RadarStation]: [8, "everything of yours sees half as far again; enemy aircraft and ships near it show on the minimap"],
-  [K.SatelliteUplink]: [16, "a satellite shows you the whole map for 12 seconds every 2 minutes"], [K.DrillGround]: [32, "units train 40% faster"] };
+function hospitalActive(i) {
+  return !(E(i, F.flags) & (2 | 32 | 512)) && E(i, F.residents) >= stat(K.FieldHospital, 7);
+}
+
+const UPGRADE_OF = { [K.FieldHospital]: [2, "your supplied units within 10 tiles heal outside combat"],
+  [K.RadarStation]: [8, "everything of yours sees half as far again; enemy aircraft and ships near it show on the minimap"],
+  [K.SatelliteUplink]: [16, "a satellite shows you the whole map for 12 seconds every 2 minutes"] };
 // A unit's line of upgrades at work for it ("" if none).
 function upgradeNotes(k, ups) {
   const n = [];
@@ -1302,7 +1368,7 @@ function singleInfo(panel, i) {
   } else if (UPGRADE_OF[k]) {
     const need = stat(k, 7), here = E(i, F.residents), [bit, what] = UPGRADE_OF[k];
     html += `<div class="statline">Workers <b>${here}</b> of ${need}</div>`;
-    if (owner === ME || observe) html += (W.upgrades(owner) & bit)
+    if (owner === ME || observe) html += (k === K.FieldHospital ? hospitalActive(i) : W.upgrades(owner) & bit)
       ? `<div class="statline good">Working: ${what}.</div>`
       : `<div class="statline bad">Not working until its crew of ${need} is here: free workers in the town square come by themselves.</div>`;
   } else if (k === K.MissileSilo) {
@@ -1588,7 +1654,7 @@ function explain(code) {
     const r = code - 1000, p = producerOf(r);
     return `Not enough ${RES_NAMES[r]}` + (p != null ? `: build another ${NAMES[p]}` : "");
   }
-  if (code >= 20 && code < 30) return `It has to be next to ${DEP_NAMES[code - 20]}`;
+  if (code >= 100 && code < 100 + DEP_NAMES.length) return `Build next to ${DEP_NAMES[code - 100]}`;
   if (code >= 30 && code < 40) return `Not until the ${ERA_NAMES[code - 30]} era`;
   return { 10: "That queue is full", 11: "Select a building that can train this", 12: "Can't build there",
     13: "Nobody is free in the town square to train", 14: "Not yet: it needs every bed taken and all the goods it can use",
@@ -1708,6 +1774,43 @@ function lockedText(k) {
   let n = 0, q; while ((q = W.requires(k, n++)) >= 0) if (!W.has_built(q)) return explain(2000 + q);
   return "Can't build that yet";
 }
+// Keep the preview and click message in step with game::SiteBlock.
+function placementProblem(kind, spot) {
+  const block = W.placement_block(kind, spot.tx, spot.ty);
+  switch (block) {
+    case 0: return canAfford(kind) ? "" : explain(shortCode(kind));
+    case 1: return "Move inside the map";
+    case 2: return "Explore this ground first";
+    case 3: return "This space is occupied";
+    case 4: return kind === K.Dock ? "Place the dock on land beside water" : "Choose dry ground";
+    case 5: return W.kind_deposit(kind) >= 0 ? "Move beside the resource to leave it clear" : "Leave the resource clear";
+    case 6: return "Leave the town square clear";
+    case 7: return "Another building is planned here";
+    case 8: return "Move outside the crater";
+    case 9: return "Choose ground without ice";
+    case 10: return explain(100 + W.kind_deposit(kind));
+    default: return kind === K.Capitol ? "Clear a 5 × 5 space for the town square" : "Choose another site";
+  }
+}
+
+function showSiteHint(problem) {
+  const hint = $("hint");
+  const state = problem == null ? "" : problem ? "blocked" : "ready";
+  const text = problem || (state ? "Click to build" : "Choose a site");
+  if (hint.dataset.site === state && hint.dataset.message === text && hint.dataset.kind === String(placing)) return;
+  hint.dataset.site = state;
+  hint.dataset.message = text;
+  hint.dataset.kind = placing;
+  hint.textContent = "";
+  const name = document.createElement("b"), status = document.createElement("span");
+  name.textContent = NAMES[placing];
+  status.textContent = text;
+  hint.append(name, status);
+  const controls = document.createElement("span");
+  controls.className = "siteControls";
+  controls.textContent = "Shift-click for more · Esc cancels";
+  hint.append(controls);
+}
 function startPlacing(k) {
   if (isBld(k) && !W.unlocked(k)) { toast(lockedText(k), "bad"); Sfx.ui("error"); return; }
   if (!canAfford(k)) { toast(explain(shortCode(k)), "bad"); Sfx.ui("error"); return; }
@@ -1735,7 +1838,8 @@ function updateCursor() {
   // The minimap takes the click too: say so with the cursor.
   mini.style.cursor = amode ? "crosshair" : "";
   const h = $("hint");
-  if (placing != null) { h.hidden = false; h.textContent = `Place ${NAMES[placing]}: click to build, Shift-click for more, right-click to cancel`; }
+  if (placing == null) delete h.dataset.site;
+  if (placing != null) { h.hidden = false; showSiteHint(null); }
   else if (amode && aimSilo != null) {
     const n = armedOf(aimSilo).length;
     h.hidden = false; h.textContent = n > 1 ? `Launch a nuke (${n} armed): click where it should fall (map or minimap), Shift-click to launch the next too, right-click to cancel` : "Launch the nuke: click where it should fall (on the map or the minimap), right-click to cancel";
@@ -1951,11 +2055,8 @@ function marker(w, code) {
 function tryPlace(p, keep) {
   const spot = placementSpot(p.x, p.y);
   if (!spot) return;
-  if (!W.can_place(placing, spot.tx, spot.ty)) {
-    const dep = W.kind_deposit(placing);
-    toast(explain(dep >= 0 && W.can_place_ignoring_deposit(placing, spot.tx, spot.ty) ? 20 + dep : 12), "bad"); Sfx.ui("error"); return;
-  }
-  if (!canAfford(placing)) { toast(explain(shortCode(placing)), "bad"); Sfx.ui("error"); return; }
+  const problem = placementProblem(placing, spot);
+  if (problem) { toast(problem, "bad"); Sfx.ui("error"); return; }
   const code = issue({ c: 6, ids: myIds(false), x: spot.tx, y: spot.ty, a: placing });
   if (code) { toast(explain(code), "bad"); Sfx.ui("error"); return; }
   Sfx.ui("place");
@@ -2013,9 +2114,11 @@ window.addEventListener("keydown", e => {
   if (!running) return;
   if (e.key === "F8") { e.preventDefault(); toggleTrace(); return; }
   if (e.key === "Enter" && Chat.available() && !e.repeat) { e.preventDefault(); Chat.show(); return; }
-  if (SCROLL_KEYS.has(e.code)) { keys.add(e.code); e.preventDefault(); return; }
   const k = e.key.toLowerCase();
-  if (e.key === "Escape" && !$("techScreen").hidden) { $("techScreen").hidden = true; return; }
+  if (!$("techScreen").hidden) {
+    if (e.key === "Escape" || (k === "k" && !e.repeat)) $("techScreen").hidden = true;
+    return;
+  }
   if (!$("loadScreen").hidden) { if (e.key === "Escape") closeLoadScreen(); return; }
   if (!$("outScreen").hidden) return; // choose first: watch or leave
   // Esc: close the menu; else cancel placing or attack-move; else drop the
@@ -2028,6 +2131,11 @@ window.addEventListener("keydown", e => {
     return;
   }
   if (!$("menuScreen").hidden) return; // the menu is open: no game keys behind it
+  if (!e.ctrlKey && !e.metaKey && !e.altKey && SCROLL_KEYS.has(e.code)) {
+    keys.add(e.code); e.preventDefault(); return;
+  }
+  // Holding a destructive shortcut must never count as confirmation.
+  if (e.repeat && (k === "delete" || (e.shiftKey && k === "q"))) { e.preventDefault(); return; }
   if (/^Digit[1-9]$/.test(e.code)) {
     const g = e.code.slice(5);
     if (e.ctrlKey || e.metaKey) {
@@ -2060,7 +2168,7 @@ window.addEventListener("keydown", e => {
   const ck = e.shiftKey && cmdKeys["⇧" + k] ? "⇧" + k : k;
   if (cmdKeys[ck]) { cmdKeys[ck](); e.preventDefault(); }
 });
-window.addEventListener("keyup", e => keys.delete(e.code));
+window.addEventListener("keyup", e => keys.delete(e.code), true);
 window.addEventListener("blur", () => { keys.clear(); mouse.inside = false; page.inside = false; });
 
 function findOwn(kind) { for (let i = 0; i < entCount; i++) if (E(i, F.owner) === ME && E(i, F.kind) === kind) return i; return null; }
@@ -2172,7 +2280,9 @@ function handleEvents() {
       case EV.Lost: toast(`Your ${NAMES[d]} was destroyed.`, "bad"); break;
       case EV.SpotTaken: toast(`Your planned ${NAMES[d]} was dropped: something took its spot before a builder got there.`, "bad"); break;
       case EV.Death: { const kind = d % 100;
+        if (isNaval(kind) || isAir(kind)) vehicleLost(kind, Math.floor(d / 100), x, y);
         if (isBld(kind)) Sfx.at("crumble", x, y, 200);
+        else if (isNaval(kind)) Sfx.at("sink", x, y, 220);
         else Sfx.at("death", x, y, 90, isMounted(kind));
         break; }
       case EV.Melee:
@@ -2184,16 +2294,23 @@ function handleEvents() {
         shotFired(x, y, d); // recoil, the trebuchet's throw, muzzle flash (render3d.js)
         if (d === K.Bomber) Sfx.at("whistle", x, y, 60);
         else if (d === K.Jet) Sfx.at("missile", x, y, 60);
+        else if (d === K.Destroyer) Sfx.at("shipMissile", x, y, 60);
+        else if (isNaval(d) && isBigGun(d)) { Sfx.at("deck", x, y, 80); gunSmoke(x, y, d); }
         else if (isGun(d)) { Sfx.at(isBigGun(d) ? "cannon" : d === K.MachineGunner || d === K.Infantry || d === K.Fighter ? "mg" : "musket", x, y, 40); if (!isAir(d)) gunSmoke(x, y, d); }
-        else if (d === K.Submarine) Sfx.at("cannon", x, y, 25); // a muffled thump under the water
+        else if (d === K.Submarine || d === K.NuclearSub) Sfx.at("torpedo", x, y, 100);
         else Sfx.at("bow", x, y, 60, isBld(d));
         break;
-      case EV.ArrowHit: { // (data: 1 if it hit a building, + 2 x the kind that fired)
-        const bld = (d & 1) === 1, by = d >> 1;
-        Sfx.at("arrowHit", x, y, 50, bld);
+      case EV.ArrowHit: {
+        const bld = (d & 1) === 1, by = (d & 255) >> 1, air = !!(d & 256);
+        const sub = by === K.Submarine || by === K.NuclearSub;
+        if (sub || (isBigGun(by) && by !== K.AirDefense) || by === K.Trebuchet) Sfx.at(!air && fxOnWater(x, y) ? "waterHit" : "shellHit", x, y, 95);
+        else if (!isGun(by) && by !== K.Bomber) Sfx.at("shaftHit", x, y, 55);
+        else Sfx.at("arrowHit", x, y, 50, bld);
         if (by === K.Bomber) { Sfx.at("bomb", x, y, 40); fxBomb(x, y); }
         else if (by === K.Jet) { Sfx.at("cannon", x, y, 40); fxBlast(x, y, by); }
-        else if (by !== K.AirDefense && (isBigGun(by) || by === K.Trebuchet)) fxBlast(x, y, by); else fxHit(x, y, bld, false);
+        else if (sub || (by !== K.AirDefense && (isBigGun(by) || by === K.Trebuchet))) fxBlast(x, y, by);
+        else if (isTracer(by)) fxTracerHit(x, y, bld, air);
+        else fxHit(x, y, bld, !isGun(by));
         break; }
       case EV.Hammer: Sfx.at("hammer", x, y, 90); fxHammer(x, y); break;
       case EV.Eliminated:
@@ -2316,6 +2433,7 @@ function loop(now) {
       renderSelection(false); t = Prof.add("HUD: selection", t);
       renderScoreboard(false); t = Prof.add("HUD: scoreboard", t);
     }
+    if (frame % 30 === 0 && !$("techScreen").hidden) renderEraGuide();
     if (frame % 30 === 0 && !$("menuScreen").hidden) renderGameSeats(false);
     syncObserverUi();
     Prof.add("HUD: other", t);
@@ -2326,7 +2444,7 @@ function loop(now) {
     // Is the game over? For a player, from their own point of view; for
     // someone only watching, once anyone has won.
     // (Multiplayer decides in pumpMultiplayer, on the confirmed copy.)
-    if (observe && observe.kind !== "out") { if (W.winner_player()) observerOver(); }
+    if (observe && observe.kind !== "out") { if (W.winner_player() || W.state_of(ME) === 6) observerOver(); }
     else if (running && !mp && W.state_of(ME) !== 0) endGame();
     frame++;
   } else if (titleSpin) {
@@ -2740,14 +2858,15 @@ function showEnd(st) {
   running = false;
   $("outScreen").hidden = true;
   const won = st === 1;
-  $("endTitle").textContent = won ? "Victory" : surrendered ? "Surrendered" : "Defeat";
+  $("endTitle").textContent = st === 6 ? "Draw" : won ? "Victory" : surrendered ? "Surrendered" : "Defeat";
   const winner = pnc(W.winner_player()) || "Someone";
   $("endWhy").textContent = {
+    6: "The last Town Squares fell at the same time.",
     1: "All your rivals have fallen.",
     2: surrendered ? `You surrendered. ${winner} wins.` : `${winner} has conquered the land.`,
     5: surrendered ? "You surrendered." : "Your Town Square has fallen.",
   }[st];
-  Rec.finish(won ? `${pnc(ME)} won` : W.winner_player() ? `${winner} won` : surrendered ? `${pnc(ME)} surrendered` : `${pnc(ME)} was out`);
+  Rec.finish(st === 6 ? "Draw" : won ? `${pnc(ME)} won` : W.winner_player() ? `${winner} won` : surrendered ? `${pnc(ME)} surrendered` : `${pnc(ME)} was out`);
   Sfx.ui("fanfare", won);
   stopObserving();
   showEndStats();
@@ -3134,7 +3253,8 @@ function publishLobby() {
 
 // The host's view of the room: seat whoever has arrived, free the seats of
 // whoever has gone. During a game, anyone gone is handed to the computer.
-function onHostPeers(peers) {
+function onHostPeers(peers, disconnected = false) {
+  if (disconnected && mp) { endMultiplayer("You lost connection to the relay."); return; }
   lastHostPeers = peers;
   notePeerNames(peers);
   setWatchCount(countWatchers(peers));
@@ -3243,7 +3363,8 @@ async function joinLobby(code) {
   }
 }
 
-function onGuestPeers(peers) {
+function onGuestPeers(peers, disconnected = false) {
+  if (disconnected && mp) { endMultiplayer("You lost connection to the relay."); return; }
   if (!guestOf) return;
   notePeerNames(peers);
   setWatchCount(mp ? countWatchers(peers) : 0);
@@ -4117,13 +4238,17 @@ const Boot = {
   // A live map behind the title screen.
   newGame();
   running = false; titleSpin = true;
+  cam.dist = 16; cam.pitch = 0.69;
   renderLobby();
   Boot.step("Lighting the scene…", 0.8);
   await Boot.breathe();
   // Compile the shaders before the first frame, in the background where the
   // browser can (otherwise the first frame does it, and the page freezes).
   readWorld();
-  try { await Promise.race([R3.renderer.compileAsync(R3.scene, R3.camera), new Promise(r => setTimeout(r, 4000))]); } catch { /* the first frame will */ }
+  try {
+    R3.warming = R3.renderer.compileAsync(R3.scene, R3.camera).finally(() => { R3.warming = null; });
+    await Promise.race([R3.warming, new Promise(r => setTimeout(r, 4000))]);
+  } catch { /* the first frame will */ }
   requestAnimationFrame(loop);
   Boot.done();
   setInterval(() => { renderNetStatus(); lobbyTick(); }, 1000);

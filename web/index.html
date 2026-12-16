@@ -11,26 +11,26 @@
 <style>
 /* Layout: a game screen — resource bar on top, map in the middle, carved HUD at the bottom. Single dark look by design. */
 :root {
-  --ground: #15120d;
-  --panel: #231d15;
-  --panel-hi: #30281d;
-  --line: #4d3f2a;
-  --bronze: #c99a45;
-  --ink: #efe6d1;
-  --muted: #a5967a;
-  --good: #79c95f;
+  --ground: #0b1920;
+  --panel: #142831;
+  --panel-hi: #223e46;
+  --line: #42585a;
+  --bronze: #e5b968;
+  --ink: #f6f0de;
+  --muted: #b1c4c0;
+  --good: #77d7a1;
   --bad: #e2593f;
   --p1: #3f86e0;
   --p2: #d2452f;
   /* Surfaces: panels floating over the map, sunken wells, and the slots that hold icons. */
-  --float: #1b1610ee;
-  --float-soft: #1b1610cc;
-  --well: #1a150f;
-  --slot: #2a2219;
+  --float: #11242cee;
+  --float-soft: #11242ccc;
+  --well: #0d1d25;
+  --slot: #1c3540;
   /* Text in red or blue on dark panels, and the person icon. */
   --bad-text: #e9a18f;
   --you-text: #8cb9f0;
-  --icon: #d9c9a8;
+  --icon: #e2cfaa;
   --display: "Marcellus SC", "Trajan Pro", Georgia, serif;
   --body: "Alegreya Sans", "Gill Sans", "Segoe UI", sans-serif;
   color-scheme: dark;
@@ -141,6 +141,13 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--bronze
 .toast.good { border-left-color: var(--good); }
 @keyframes fade { 0%, 75% { opacity: 1 } 100% { opacity: 0 } }
 #hint { position: absolute; left: 50%; bottom: 10px; transform: translateX(-50%); background: var(--float); border: 1px solid var(--line); padding: 4px 12px; border-radius: 3px; font-size: 13px; color: var(--ink); pointer-events: none; white-space: nowrap; }
+#hint[data-site] { padding: 8px 14px; border-radius: 8px; max-width: 95%; line-height: 1.4; font-size: 15px; white-space: normal; text-align: center; width: max-content; }
+#hint[data-site] b { color: var(--bronze); font-weight: 500; margin-right: 12px; }
+#hint[data-site="ready"] span:first-of-type { color: var(--good); }
+#hint[data-site="blocked"] span:first-of-type { color: var(--bad-text); }
+#hint .siteControls { color: var(--muted); font-size: 13px; padding-left: 12px; margin-left: 12px; border-left: 1px solid var(--line); }
+@media (max-width: 670px), (pointer: coarse) { #hint .siteControls { display: none; } }
+
 
 /* ---- HUD ---- */
 #hud { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: 160px; gap: 12px; padding-block: 10px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); background: linear-gradient(var(--panel-hi), var(--panel) 30%); border-top: 2px solid var(--line); box-shadow: 0 -2px 0 #0007; z-index: 3; }
@@ -237,7 +244,7 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--bronze
 .statline.good { color: var(--good); }
 
 /* ---- overlays ---- */
-.overlay { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; background: radial-gradient(ellipse at center, #15120dcc, #0b0907f2); overflow: auto; padding-block: 24px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+.overlay { position: absolute; inset: 0; z-index: 10; display: grid; place-items: center; background: radial-gradient(ellipse at center, #0b1920cc, #0b0907f2); overflow: auto; padding-block: 24px; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
 .card { width: min(640px, 100%); background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--bronze); border-radius: 4px; padding: 24px 28px; box-shadow: 0 20px 60px #000a; display: grid; gap: 16px; }
 .card h1 { margin: 0; font-family: var(--display); font-weight: 400; font-size: clamp(34px, 6vw, 52px); letter-spacing: .05em; line-height: 1; color: var(--bronze); text-wrap: balance; }
 .card h1 small { display: block; font-family: var(--body); font-size: 15px; letter-spacing: .02em; color: var(--muted); margin-top: 10px; }
@@ -283,6 +290,10 @@ kbd.k { font: 500 12px var(--body); background: var(--panel-hi); border: 1px sol
 
 /* tech tree */
 .tech { width: min(1400px, 100%); }
+#eraGuide { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 10px 0 16px; padding: 10px 14px; border-left: 3px solid var(--bronze); background: var(--well); border-radius: 4px; }
+#eraGoal { color: var(--bronze); font-weight: 500; font-size: 17px; }
+#eraAdvice { margin: 3px 0 0; color: var(--ink); font-size: 15px; }
+#findHome { flex: none; }
 #techBody { display: grid; grid-template-columns: minmax(0, 2fr) repeat(5, minmax(0, 1fr)); gap: 12px; }
 .era-list { display: grid; gap: 8px; align-content: start; }
 .era-col.wide .era-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
@@ -408,7 +419,7 @@ kbd.k { font: 500 12px var(--body); background: var(--panel-hi); border: 1px sol
 #scoreboard td:nth-child(2), #scoreboard th:nth-child(2) { text-align: left; }
 #scoreboard .sb-res svg { width: 15px; height: 15px; vertical-align: -3px; }
 #scoreboard tr.out td { opacity: .5; }
-#scoreboard tr.viewing { background: #c99a4522; }
+#scoreboard tr.viewing { background: #e5b96822; }
 .sb-name { display: inline-flex; align-items: center; gap: 6px; background: none; border: 1px solid transparent; border-radius: 3px; padding: 2px 6px 2px 2px; cursor: pointer; font: 500 13px var(--body); }
 .sb-name:hover, .sb-name[aria-pressed="true"] { border-color: var(--line); }
 .sb-name i { width: 10px; height: 10px; border-radius: 2px; flex: none; }
@@ -451,9 +462,9 @@ body.observing #hint { display: none; }
 /* ---- loading screen: shown from the very first paint until the title scene
    has been drawn. Every animation is transform or opacity, which the browser
    runs on its own even while the page is busy building the world. ---- */
-#boot { position: fixed; inset: 0; z-index: 100; overflow: hidden; background: linear-gradient(#0d0b09 0%, #1a1410 45%, #3a2717 72%, #15120d 100%); display: grid; place-items: center; transition: opacity .6s ease; }
+#boot { position: fixed; inset: 0; z-index: 100; overflow: hidden; background: linear-gradient(#0d0b09 0%, #1a1410 45%, #3a2717 72%, #0b1920 100%); display: grid; place-items: center; transition: opacity .6s ease; }
 #boot.gone { opacity: 0; pointer-events: none; }
-#boot .glow { position: absolute; left: 50%; top: 66%; width: 140vmax; height: 70vmax; transform: translate(-50%, -50%); background: radial-gradient(ellipse at center, #c99a4555 0%, #c99a451c 30%, transparent 60%); }
+#boot .glow { position: absolute; left: 50%; top: 66%; width: 140vmax; height: 70vmax; transform: translate(-50%, -50%); background: radial-gradient(ellipse at center, #e5b96855 0%, #e5b9681c 30%, transparent 60%); }
 #boot .sun { position: absolute; left: 50%; top: 64%; width: min(26vmin, 220px); aspect-ratio: 1; margin-left: calc(min(26vmin, 220px) / -2); border-radius: 50%; background: radial-gradient(circle at 50% 45%, #ffe2a8 0%, #f2b45c 45%, #c97a35 100%); box-shadow: 0 0 60px 20px #e9a34f44; animation: bootSun 2.4s cubic-bezier(.2,.7,.3,1) both; }
 #boot svg.land { position: absolute; left: 0; bottom: 0; width: 100%; height: 44%; }
 #boot .clouds { position: absolute; left: 0; top: 0; width: 200%; height: auto; aspect-ratio: 20 / 3; opacity: .26; animation: bootDrift 90s linear infinite; will-change: transform; }
@@ -463,12 +474,12 @@ body.observing #hint { display: none; }
    drawing would repaint all of it every frame. */
 #boot { --k: max(calc(100vw / 1200), calc(44vh / 400)); }
 #boot svg.town { position: absolute; left: calc(50% - 70 * var(--k)); bottom: calc(190 * var(--k)); width: calc(190 * var(--k)); height: calc(140 * var(--k)); }
-#boot .banner { position: absolute; left: calc(50% + 2 * var(--k)); bottom: calc(300 * var(--k)); width: calc(26 * var(--k)); height: calc(13 * var(--k)); background: #c99a45; clip-path: polygon(0 0, 100% 46%, 0 100%); transform-origin: 0 50%; animation: bootFlag 1.1s ease-in-out infinite alternate; will-change: transform; }
+#boot .banner { position: absolute; left: calc(50% + 2 * var(--k)); bottom: calc(300 * var(--k)); width: calc(26 * var(--k)); height: calc(13 * var(--k)); background: #e5b968; clip-path: polygon(0 0, 100% 46%, 0 100%); transform-origin: 0 50%; animation: bootFlag 1.1s ease-in-out infinite alternate; will-change: transform; }
 #boot .panel { position: relative; display: grid; gap: 16px; justify-items: center; text-align: center; padding: 0 20px; margin-top: -18vh; width: min(460px, 100%); }
-#boot h1 { margin: 0; font: 400 clamp(44px, 9vw, 76px)/1 var(--display); letter-spacing: .08em; color: var(--bronze); text-shadow: 0 2px 0 #000, 0 0 30px #c99a4533; animation: bootIn 1s ease both; }
+#boot h1 { margin: 0; font: 400 clamp(44px, 9vw, 76px)/1 var(--display); letter-spacing: .08em; color: var(--bronze); text-shadow: 0 2px 0 #000, 0 0 30px #e5b96833; animation: bootIn 1s ease both; }
 #boot .sub { margin: 0; color: var(--muted); font-size: 16px; animation: bootIn 1s .15s ease both; }
-#boot .bar { position: relative; width: 100%; height: 6px; border-radius: 3px; background: #0008; border: 1px solid #4d3f2a; overflow: hidden; animation: bootIn 1s .3s ease both; }
-#boot .fill { position: absolute; inset: 0; transform-origin: 0 50%; transform: scaleX(.04); background: linear-gradient(90deg, #8a6528, #c99a45 70%, #f2d27f); transition: transform .25s ease-out; }
+#boot .bar { position: relative; width: 100%; height: 6px; border-radius: 3px; background: #0008; border: 1px solid #42585a; overflow: hidden; animation: bootIn 1s .3s ease both; }
+#boot .fill { position: absolute; inset: 0; transform-origin: 0 50%; transform: scaleX(.04); background: linear-gradient(90deg, #8a6528, #e5b968 70%, #f2d27f); transition: transform .25s ease-out; }
 #boot .shine { position: absolute; inset: 0; width: 40%; background: linear-gradient(90deg, transparent, #fff6 50%, transparent); animation: bootShine 1.4s ease-in-out infinite; will-change: transform; }
 #boot .step { margin: 0; min-height: 1.4em; color: var(--ink); font-size: 15px; letter-spacing: .02em; }
 #boot .tip { margin: 6px 0 0; color: var(--muted); font-size: 14px; max-width: 42ch; min-height: 2.8em; transition: opacity .4s; }
@@ -487,6 +498,62 @@ body.observing #hint { display: none; }
 @media (prefers-reduced-motion: reduce) { #boot *, #boot { animation: none !important; transition: none !important; } }
 
 @media (prefers-reduced-motion: reduce) { .toast { animation: none; } }
+
+/* Brass, blue slate and ivory. Keep panel metrics unchanged across eras. */
+#top, #hud {
+  background: linear-gradient(105deg, #1d3840, #12252e 55%, #19333b);
+  border-color: #b89355;
+  box-shadow: inset 0 1px #fff1, 0 0 12px #04101980;
+}
+#sel, #mini, #tip, #restip, .card, .cbtn, .seat, .seg, .go, .ghost, .tbtn { border-radius: 6px; }
+#mini { border-color: #bf9c5e; box-shadow: 0 0 0 3px #0a161c, 0 0 0 4px #496062; }
+#sel { background: linear-gradient(105deg,#0d1c24,#12272e); box-shadow: inset 0 2px 6px #030e1660; }
+#sel h3, #tip h4 { color: #ffe0a2; }
+#sel .bar { height: 6px; border-radius: 5px; }
+.bar:not(.prog) i { background: linear-gradient(90deg, #479e82, var(--good)); }
+.cbtn, .multi button, .queue button {
+  background: radial-gradient(ellipse at 50% 40%,#38525a,#19303b 88%);
+  box-shadow: inset 0 1px #ffffff18, 0 2px 2px #030e1644;
+}
+.cbtn:not(.locked):hover { background: linear-gradient(#496665,#254550); box-shadow: inset 0 0 0 1px #ffd47845; }
+.cbtn kbd { color: #ffe2a0; text-shadow: 0 1px 3px #000; }
+.cbtn .badge { background: #0a1821ed; }
+button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid #8ce2d2; outline-offset: 2px; }
+.overlay { background: radial-gradient(ellipse at center,#091a23a6,#07121ce8); }
+.card { background: linear-gradient(145deg,#203b43,#122730 50%,#10212c); border-color: #536766; border-top-color: var(--bronze); box-shadow: 0 22px 65px #020b13aa,inset 0 0 0 4px #09151f66; }
+.card h2 { color: #e7d8b8; font-weight: 700; }
+.card .seat:not(.closed), .card .specs.ais { background: #091b244d; }
+.card .seat.closed { opacity: .76; border-style: dashed; }
+.card .seat .chip.movable { border-color: #536766; }
+.seg { background: #091c25; }
+.seg button:hover, .ghost:hover, .tbtn:hover { color: #fff1ca; background-color: #31525a; }
+.go, .seg button[aria-pressed=true], .tabs button[aria-selected=true] {
+  background: linear-gradient(#f7d892,#deb063);
+  color: #10232a;
+  box-shadow: inset 0 1px #ffefbd;
+  font-weight: 700;
+}
+.go:hover { filter: brightness(1.09); }
+#app:has(#startScreen:not([hidden])) > :is(#top,#hud),
+#app:has(#startScreen:not([hidden])) #stage > :not(#view,#vignette) { visibility: hidden; }
+#app:has(#startScreen:not([hidden])) #stage { position: absolute; inset: 0; }
+#startScreen:not(.gfx-fade) { background: linear-gradient(90deg,#06161ee8,#0b212866 55%,#0b21282b),linear-gradient(0deg,#07151ee6,transparent 39%); }
+#startScreen:not(.gfx-fade) .card { position: relative; background: linear-gradient(135deg,#203c44fa,#10232cfa 75%); border-top-width: 2px; }
+#startScreen h1 { display: flex; align-items: center; gap: .3em; color: #f9dfa1; letter-spacing: .035em; text-shadow: 0 2px 3px #0005; }
+#startScreen .crest { height: 1.16em; width: 1.16em; flex: none; }
+#startScreen .tabs { background: none; border: 0; border-radius: 0; width: 100%; border-bottom: 1px solid var(--line); gap: 12px; }
+#startScreen .tabs button { background: transparent; padding: 8px 6px; border: 0; border-bottom: 2px solid transparent; box-shadow: none; color: var(--muted); }
+#startScreen .tabs button[aria-selected=true], #startScreen .tabs button:hover { color: #ffda92; border-bottom-color: var(--bronze); }
+#startBtn { min-width: 142px; }
+@media (min-width: 1150px) {
+  #startScreen { justify-items: start; padding-left: 6vw; }
+  #startScreen .card { width: min(585px,52vw); }
+}
+@media (max-width: 600px) {
+  #startScreen .card { padding: 17px 14px; gap: 12px; width: 100%; box-sizing: border-box; }
+  #startScreen .tabs { gap: 4px; }
+  #startScreen .tabs button { font-size: 14px; }
+}
 </style>
 
 <div id="making" role="status" aria-live="polite">Making the world…</div>
@@ -505,7 +572,7 @@ body.observing #hint { display: none; }
     <path d="M0 230 C140 180 260 210 380 185 S620 150 760 190 S1020 160 1200 200 V400 H0Z" fill="#2b2117"/>
     <path d="M0 270 C180 230 300 262 470 240 S760 220 900 252 S1080 236 1200 246 V400 H0Z" fill="#1f1810"/>
     <g fill="#16110b"><path d="M90 262 l14 -40 l14 40z"/><path d="M110 266 l11 -30 l11 30z"/><path d="M1010 250 l15 -44 l15 44z"/><path d="M1036 254 l11 -32 l11 32z"/><path d="M300 258 l12 -34 l12 34z"/></g>
-    <path d="M0 320 C220 290 420 318 640 300 S980 296 1200 310 V400 H0Z" fill="#15120d"/>
+    <path d="M0 320 C220 290 420 318 640 300 S980 296 1200 310 V400 H0Z" fill="#0b1920"/>
   </svg>
   <!-- a far town on the ridge: the Town Square with its banner -->
   <svg class="town" viewBox="530 70 190 140" aria-hidden="true">
@@ -602,7 +669,14 @@ body.observing #hint { display: none; }
 
   <div class="overlay" id="startScreen">
     <div class="card">
-      <h1>VibeCraft</h1>
+      <h1><svg class="crest" viewBox="0 0 64 64" aria-hidden="true">
+        <circle cx="32" cy="32" r="26" fill="#11242c" stroke="#dfb56a" stroke-width="1.5"/>
+        <circle cx="32" cy="32" r="22" fill="none" stroke="#97815b" stroke-dasharray="1 3.32" stroke-width="3"/>
+        <path fill="#71b4a1" d="M13 13L32 24 51 13 40 32 51 51 32 40 13 51 24 32Z"/>
+        <path fill="#edc47a" d="M32 0L39 25 64 32 39 39 32 64 25 39 0 32 25 25Z"/>
+        <path fill="#b2793a" d="M32 0V32L39 25ZM64 32H32L39 39ZM32 64V32L25 39ZM0 32H32L25 25Z"/>
+        <circle cx="32" cy="32" r="6" fill="#153541" stroke="#fff1bc" stroke-width="2"/>
+      </svg>VibeCraft</h1>
       <div class="seg tabs" role="tablist" aria-label="Start screen">
         <button role="tab" data-tab="play" aria-selected="true">Play</button>
         <button role="tab" data-tab="settings" aria-selected="false">Settings</button>
@@ -719,7 +793,10 @@ body.observing #hint { display: none; }
         <h1 style="font-size: 30px">Tech tree</h1>
         <button class="ghost" id="techClose">Close</button>
       </div>
-      <p class="note">Nothing is researched: each building unlocks the next, and eras come as your houses grow.</p>
+      <div id="eraGuide">
+        <div><strong id="eraGoal"></strong><p id="eraAdvice"></p></div>
+        <button class="ghost" id="findHome">Find house</button>
+      </div>
       <div id="techBody"></div>
     </div>
   </div>

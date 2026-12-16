@@ -142,7 +142,7 @@ const NAVY: [Kind; 7] = [Kind::Galley, Kind::Cog, Kind::Galleon, Kind::Ironclad,
 /// The build plan: (building, how many we want), in order. It follows the
 /// tech tree, so each step is unlocked in time. Producers for whatever runs
 /// short are added along the way (`ai_project`), and beds come first.
-const PLAN: [(Kind, u32); 68] = [
+const PLAN: [(Kind, u32); 65] = [
     (Kind::LumberCamp, 1),
     (Kind::Farm, 1),
     (Kind::Barracks, 1),
@@ -216,11 +216,8 @@ const PLAN: [(Kind, u32); 68] = [
     (Kind::MissileSilo, 1),
     (Kind::AirDefense, 2),
     // Last, when the town has all it plans for its era: the upgrades.
-    (Kind::Blacksmith, 1),
     (Kind::FieldHospital, 1),
-    (Kind::RailDepot, 1),
     (Kind::RadarStation, 1),
-    (Kind::DrillGround, 1),
     (Kind::SatelliteUplink, 1),
 ];
 
@@ -346,7 +343,9 @@ impl Game {
         let no_fish = if self.is_barb(me) && kind.stats().produces.iter().any(|&(r, _)| r.is_house_good()) { 3 } else { 0 };
         // And with all that to build, a few more lumber camps than a seat's
         // limit (a camp on a landmass stood still, every slot of wood held).
-        if self.is_barb(me) && kind == Kind::LumberCamp {
+        // Globe towns can fill every wood slot before the last two
+        // cottage upgrades. Let the material budget cover that shortfall.
+        if kind == Kind::LumberCamp && (self.is_barb(me) || (self.map.wrap && self.upgrade_short(me) == Some(Res::Wood))) {
             hard = MAX_SAME + 3;
         }
         if kind == Kind::Farm {
@@ -570,24 +569,40 @@ impl Game {
     /// what it could walk to.
     fn reachable_within(&self, x: f32, y: f32, within: Option<(i32, i32, i32)>) -> Vec<bool> {
         let m = &self.map;
-        let near = |nx: i32, ny: i32| within.is_none_or(|(cx, cy, r)| (nx - cx).pow(2) + (ny - cy).pow(2) <= r * r);
+        let near = |nx: i32, ny: i32| within.is_none_or(|(cx, cy, r)| {
+            if m.wrap {
+                pdist(cx as f32 + 0.5, cy as f32 + 0.5, nx as f32 + 0.5, ny as f32 + 0.5) <= r as f32
+            } else {
+                (nx - cx).pow(2) + (ny - cy).pow(2) <= r * r
+            }
+        });
         let mut seen = vec![false; (m.w * m.h) as usize];
         let (sx, sy) = (x.floor() as i32, y.floor() as i32);
         if !m.inside(sx, sy) {
             return seen;
         }
-        let mut stack = vec![(sx, sy)];
+        let mut stack = vec![m.tile_on(sx, sy)];
         seen[m.idx(sx, sy)] = true;
         while let Some((x, y)) = stack.pop() {
             for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1), (1, 1), (1, -1), (-1, 1), (-1, -1)] {
                 let (nx, ny) = (x + dx, y + dy);
-                if !m.passable(nx, ny) || seen[m.idx(nx, ny)] || !near(nx, ny) {
+                if !m.inside(nx, ny) {
+                    continue;
+                }
+                // A virtual tile is valid for one step only. Continue the
+                // flood from the actual face, as the pathfinder does.
+                let i = m.idx(nx, ny);
+                if seen[i] || m.blocked[i] {
+                    continue;
+                }
+                let (nx, ny) = (i as i32 % m.w, i as i32 / m.w);
+                if !near(nx, ny) {
                     continue;
                 }
                 if dx != 0 && dy != 0 && (!m.passable(x + dx, y) || !m.passable(x, y + dy)) {
                     continue;
                 }
-                seen[m.idx(nx, ny)] = true;
+                seen[i] = true;
                 stack.push((nx, ny));
             }
         }
@@ -1202,7 +1217,14 @@ impl Game {
             for k in 0..8 * r {
                 let t = (k + offset) % (8 * r);
                 let (dx, dy) = ring_point(r, t);
-                let (tx, ty) = (cx + dx, cy + dy);
+                let (tx, ty) = if self.map.wrap {
+                    // Dock and expansion searches can extend beyond the
+                    // overlap. Move the footprint centre over the seam.
+                    let (px, py, _) = crate::map::travel(x, y, dx as f32, dy as f32);
+                    (px as i32 - s / 2, py as i32 - s / 2)
+                } else {
+                    (cx + dx, cy + dy)
+                };
                 let seen = self.explored_by(me, tx, ty) && self.explored_by(me, tx + s - 1, ty + s - 1);
                 if seen && self.can_place(kind, tx, ty, me, 1) && touches(&self.map, reach, tx, ty, s) && ok(tx, ty) {
                     return Some((tx, ty));
@@ -1403,7 +1425,8 @@ impl Game {
                 let (cx, cy) = (lx as i32, ly as i32);
                 let near = (0..=6).find_map(|r| (0..(8 * r).max(1)).map(|k| if r == 0 { (0, 0) } else { ring_point(r, k) }).find(|&(dx, dy)| m.inside(cx + dx, cy + dy) && c.reach[m.idx(cx + dx, cy + dy)]));
                 if let Some((dx, dy)) = near {
-                    return Some(((cx + dx) as f32 + 0.5, (cy + dy) as f32 + 0.5));
+                    let (tx, ty) = m.tile_on(cx + dx, cy + dy);
+                    return Some((tx as f32 + 0.5, ty as f32 + 0.5));
                 }
             }
             // Not into anyone's town: a scout there brings their army out
@@ -1412,7 +1435,9 @@ impl Game {
             let mut best: Option<(f32, (f32, f32))> = None;
             for ty in (2..m.h - 2).step_by(3) {
                 for tx in (2..m.w - 2).step_by(3) {
-                    if g.explored_by(me, tx, ty) || !c.reach[m.idx(tx, ty)] {
+                    // Iterate the atlas once. The gap aliases real tiles
+                    // across a seam and is never a scout destination.
+                    if !c.reach[(ty * m.w + tx) as usize] || g.explored_by(me, tx, ty) {
                         continue;
                     }
                     if towns.iter().any(|&(x, y)| pdist(tx as f32, ty as f32, x, y) < SCOUT_KEEP_AWAY) {
@@ -1532,9 +1557,9 @@ impl Game {
                 let ai = &mut self.ais[me as usize];
                 ai.gather = Some((gx, gy));
                 ai.gather_until = self.time + 45.0;
+                ai.next_attack = self.time + 110.0;
+                ai.wave_size += 2 + diff as usize;
             }
-            self.ais[me as usize].next_attack = self.time + 110.0;
-            self.ais[me as usize].wave_size += 2 + diff as usize;
         }
     }
 
@@ -1547,7 +1572,7 @@ impl Game {
         let ours: Vec<(f32, f32)> = self.own(me).filter(|e| e.is_building()).map(|e| (e.x, e.y)).collect();
         self.ents
             .iter()
-            .filter(|e| e.alive && e.owner != me && e.owner != 0 && e.kind.is_military() && !e.kind.is_air() && !e.kind.is_naval())
+            .filter(|e| e.alive && e.aboard == 0 && e.owner != me && e.owner != 0 && e.kind.is_military() && !e.kind.is_air() && !e.kind.is_naval())
             .find(|e| pdist(bx, by, e.x, e.y) < 34.0 && ours.iter().any(|&(x, y)| pdist(x, y, e.x, e.y) < 8.0))
             .map(|e| (e.x, e.y))
     }
@@ -1556,7 +1581,7 @@ impl Game {
     fn enemy_unit_near(&self, me: u8, x: f32, y: f32, r: f32) -> Option<(f32, f32)> {
         self.ents
             .iter()
-            .find(|e| e.alive && e.owner != me && e.owner != 0 && e.kind.holds_bed() && !e.kind.is_naval() && pdist(x, y, e.x, e.y) < r)
+            .find(|e| e.alive && e.aboard == 0 && e.owner != me && e.owner != 0 && e.kind.holds_bed() && !e.kind.is_naval() && pdist(x, y, e.x, e.y) < r)
             .map(|e| (e.x, e.y))
     }
 
@@ -1602,7 +1627,10 @@ impl Game {
 fn formation_around(n: usize, x: f32, y: f32) -> Vec<(f32, f32)> {
     let cols = (n as f32).sqrt().ceil().max(1.0) as usize;
     let off = (cols as f32 - 1.0) / 2.0;
-    (0..n).map(|k| (x + ((k % cols) as f32 - off) * 0.9, y + ((k / cols) as f32 - off) * 0.9)).collect()
+    (0..n).map(|k| {
+        let (px, py, _) = crate::map::travel(x, y, ((k % cols) as f32 - off) * 0.9, ((k / cols) as f32 - off) * 0.9);
+        (px, py)
+    }).collect()
 }
 
 /// Does a footprint have a tile next to it (corners included) in `reach`?
@@ -1631,5 +1659,35 @@ fn ring_point(r: i32, t: i32) -> (i32, i32) {
         1 => (r, -r + o),
         2 => (r - o, r),
         _ => (-r, r - o),
+    }
+}
+
+#[cfg(test)]
+mod sphere_tests {
+    use super::*;
+    use crate::cube::{self, GAP, N};
+
+    #[test]
+    fn sphere_ai_land_crosses_the_entire_seam() {
+        let mut g = Game::of_mode(1, 1, 2, 4);
+        crate::map::use_wrap(&g.map);
+        // A narrow path off the bottom of the first face, longer than the
+        // overlap between the two map strips. No other way around.
+        let x = N / 2;
+        g.map.blocked.fill(true);
+        let path: Vec<_> = (0..=GAP + 4).map(|d| {
+            let (px, py, _) = cube::travel(x as f32 + 0.5, N as f32 - 0.5, 0.0, d as f32);
+            let i = g.map.idx(px as i32, py as i32);
+            g.map.blocked[i] = false;
+            i
+        }).collect();
+        let start = (x as f32 + 0.5, N as f32 - 0.5);
+        let reach = g.reachable_from(start.0, start.1);
+        assert!(path.iter().all(|&i| reach[i]), "lost connected land beyond seam");
+        let local = g.reachable_within(start.0, start.1, Some((x, N - 1, 4)));
+        assert!(local[path[4]] && !local[path[5]]);
+        g.map.blocked[path[2]] = true;
+        let cut = g.reachable_from(start.0, start.1);
+        assert!(!cut[path[3]]);
     }
 }
