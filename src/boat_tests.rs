@@ -528,3 +528,56 @@ fn whalers_hunt_whales_for_oil_and_meat() {
     run(&mut g, 0.2);
     assert_eq!((oil(&g), meat(&g)), (before.0 + 3, before.1 + 3));
 }
+
+/// Playtest: a battleship fires a salvo of six shells, its attack shared
+/// between them, that land spread round the target.
+#[test]
+fn a_battleship_fires_a_spread_salvo() {
+    let mut g = quiet(4, 2);
+    let (hx, hy) = harbour(&g, 2).unwrap();
+    let prey = g.spawn_unit(Kind::Ironclad, 2, hx as f32 + 0.5, hy as f32 + 0.5);
+    let (x, y) = water_between(&g, (hx, hy), 6, 10);
+    let ship = g.spawn_unit(Kind::Battleship, 1, x, y);
+    g.order_attack(ship, prey);
+    let mut hits = Vec::new();
+    for _ in 0..200 {
+        g.tick();
+        let in_flight: Vec<&Projectile> = g.proj.iter().filter(|p| p.attacker == ship).collect();
+        if !in_flight.is_empty() && hits.is_empty() {
+            assert_eq!(in_flight.len(), 6, "six shells at once");
+            let total: f32 = in_flight.iter().map(|p| p.damage).sum();
+            assert!((total - Kind::Battleship.stats().attack * damage_mult(Kind::Battleship, Kind::Ironclad)).abs() < 0.01, "sharing the attack");
+        }
+        for e in std::mem::take(&mut g.events).chunks(4) {
+            if e[0] == Ev::ArrowHit as u32 as f32 && (e[3] as u32 / 2) % 128 == Kind::Battleship as u32 {
+                hits.push((e[1], e[2]));
+            }
+        }
+        if hits.len() >= 6 {
+            break;
+        }
+    }
+    assert_eq!(hits.len(), 6, "all six landed");
+    let spread = hits.iter().map(|&(a, b)| crate::map::pdist(a, b, hits[0].0, hits[0].1)).fold(0.0f32, f32::max);
+    assert!(spread > 1.0, "spread round the target ({spread:.2} tiles)");
+}
+
+/// Playtest: a carrier has no guns, so it doesn't go for an enemy it sees
+/// (it steamed up to them), and an order to attack leaves it where it is.
+#[test]
+fn a_carrier_keeps_its_distance() {
+    let mut g = quiet(4, 2);
+    let h = harbour(&g, 2).unwrap();
+    let (tx, ty) = water_between(&g, h, 6, 9);
+    let prey = g.spawn_unit(Kind::Transport, 2, tx, ty);
+    let (cx, cy) = water_between(&g, (tx as i32, ty as i32), 12, 16);
+    let carrier = g.spawn_unit(Kind::Carrier, 1, cx, cy);
+    run(&mut g, 10.0);
+    let c = &g.ents[carrier as usize];
+    assert!(crate::map::pdist(c.x, c.y, cx, cy) < 0.5, "it went for the enemy: {:.1},{:.1} from {cx:.1},{cy:.1}", c.x, c.y);
+    g.apply(1, Command::Smart { ids: vec![carrier], x: tx, y: ty }).unwrap();
+    run(&mut g, 10.0);
+    let c = &g.ents[carrier as usize];
+    assert!(crate::map::pdist(c.x, c.y, cx, cy) < 0.5, "an attack order sent it in");
+    assert!(g.ents[prey as usize].alive);
+}

@@ -45,7 +45,8 @@ const MAGIC: &[u8; 4] = b"VCSV";
 ///     still load: their kind is told from the map (`mode_of_old_save`).
 /// 23: computer players' waves overseas (`Ai::voyage`, `voyage_until`,
 ///     `waves`), after `no_room`.
-const VERSION: u32 = 23;
+/// 24: which shell of a salvo a projectile is (`Projectile::spread`).
+const VERSION: u32 = 24;
 /// The widest or tallest map a save may hold (a guard against damaged
 /// saves asking for gigabytes; every map today is well inside it).
 const MAX_SIDE: i32 = 2048;
@@ -329,6 +330,7 @@ impl Game {
             w.pt((p.sx, p.sy));
             w.kind(p.shooter);
             w.bool(p.at_building);
+            w.u8(p.spread);
         }
         w.len(self.nukes.len());
         for n in &self.nukes {
@@ -536,10 +538,13 @@ impl Game {
         let nproj = r.len(29)?;
         let mut proj = Vec::with_capacity(nproj);
         for _ in 0..nproj {
-            let mut p = Projectile { x: r.f32()?, y: r.f32()?, px: r.f32()?, py: r.f32()?, target: r.u32()?, damage: r.f32()?, attacker: r.u32()?, alive: r.bool()?, sx: 0.0, sy: 0.0, shooter: Kind::Archer, at_building: false };
+            let mut p = Projectile { x: r.f32()?, y: r.f32()?, px: r.f32()?, py: r.f32()?, target: r.u32()?, damage: r.f32()?, attacker: r.u32()?, alive: r.bool()?, sx: 0.0, sy: 0.0, shooter: Kind::Archer, at_building: false, spread: 0 };
             (p.sx, p.sy) = r.pt()?;
             p.shooter = r.kind()?;
             p.at_building = r.bool()?;
+            if version >= 24 {
+                p.spread = r.u8()?;
+            }
             proj.push(p);
         }
         let nnukes = r.len(21)?;
