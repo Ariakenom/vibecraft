@@ -119,7 +119,9 @@ What to run is in the README (Testing). Notes for running it:
 - **What only real play shows:** how it feels. Patrik can send traces (F8
   → Copy trace, JSON; useful fields `stats`, `server.guests`, `stallMs`,
   `friendsSeenAfter`) or a replay file. `node test/replay-report.mjs
-  game.vibecraft <page.html>` summarises a replay; use the page of the
+  game.vibecraft <page.html>` summarises a replay (`test/replay-save.mjs
+  game.vibecraft MINUTE out.sav` saves it at a minute, and the ignored test
+  `probe_saved_ai` prints a computer player's reasons from there); use the page of the
   version it was played on (an old checkout's `dist/`) or it may play out
   differently. The replay's `version.deployed` is the commit the server had
   deployed when the game started.
