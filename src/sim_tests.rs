@@ -2762,3 +2762,19 @@ fn globes_come_in_sizes_and_keep_theirs_through_a_save() {
     }
 }
 
+
+/// World seed 1, four players: the fourth starts with its nearest forest 18
+/// tiles out, past what its Capitol sees, and no wood for a soldier to
+/// scout with. A free worker goes to look, and the town gets going.
+#[test]
+fn a_town_with_no_forest_in_sight_sends_a_worker_to_look() {
+    let mut g = Game::of_mode(1, 1, 4, 4);
+    for p in g.seat_ids() {
+        g.set_ai(p, true);
+    }
+    let seen = |g: &Game| g.deps.iter().filter(|d| d.kind == Dep::Forest && g.explored_by(4, d.tx, d.ty)).count();
+    assert_eq!(seen(&g), 0, "the map changed: this start can see a forest");
+    run(&mut g, 120.0);
+    assert!(seen(&g) > 0, "no forest seen in two minutes");
+    assert!(g.own(4).any(|e| e.kind == Kind::LumberCamp), "no lumber camp in two minutes");
+}

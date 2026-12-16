@@ -4,7 +4,7 @@
 
 - [x] **Show Field Hospital coverage.** A blue boundary previews the 10-tile radius. Select a hospital to see green for active coverage or amber for inactive coverage. Browser checks passed for terrain, a globe seam, staffing, placement and deselection.
 - [x] **Remove Blacksmith and its global damage bonus.** Retain radar and support older saves.
-- [ ] **Investigate large Frontier rival contact first.** Trace scouting, routes and target choice. Recheck World seed 1 with four players, where player 4 could not place a lumber camp and stayed in the starting era.
+- [ ] **Investigate large Frontier rival contact first.** Trace scouting, routes and target choice. World seed 1 with four players, where player 4 could not place a lumber camp and stayed in the starting era, is fixed: its nearest forest was out of sight and it had no soldier to scout with, so a free worker now goes to look (test `a_town_with_no_forest_in_sight_sends_a_worker_to_look`).
 - [x] **Measure AI openings.** Run `cargo test --release --offline -j 4 ai_seat_progress -- --ignored --nocapture` for two and four players on seeds 1 and 2. In 18 minutes, 35 of 36 seats advanced at least once. Sampling orders once per second found attacks on rival players from 12/12 Skirmish seats, 0/12 large Frontier seats and 4/12 World seats. Short fights can fall between samples.
 - [ ] **Check longer games** in those three modes after resolving the opening stalls and contact issues.
 - [ ] **Check resource picking.** Click each corner of a four-tile outcrop from several angles, including at a globe seam. Verify that every occupied tile accepts an adjacent mine and empty ground stays selectable.
