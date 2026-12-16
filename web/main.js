@@ -2282,6 +2282,7 @@ function handleEvents() {
       case EV.Death: { const kind = d % 100;
         if (isNaval(kind) || isAir(kind)) vehicleLost(kind, Math.floor(d / 100), x, y);
         if (isBld(kind)) Sfx.at("crumble", x, y, 200);
+        else if (isNaval(kind)) Sfx.at("sink", x, y, 220);
         else Sfx.at("death", x, y, 90, isMounted(kind));
         break; }
       case EV.Melee:
@@ -2293,14 +2294,16 @@ function handleEvents() {
         shotFired(x, y, d); // recoil, the trebuchet's throw, muzzle flash (render3d.js)
         if (d === K.Bomber) Sfx.at("whistle", x, y, 60);
         else if (d === K.Jet) Sfx.at("missile", x, y, 60);
+        else if (d === K.Destroyer) Sfx.at("shipMissile", x, y, 60);
+        else if (isNaval(d) && isBigGun(d)) { Sfx.at("deck", x, y, 80); gunSmoke(x, y, d); }
         else if (isGun(d)) { Sfx.at(isBigGun(d) ? "cannon" : d === K.MachineGunner || d === K.Infantry || d === K.Fighter ? "mg" : "musket", x, y, 40); if (!isAir(d)) gunSmoke(x, y, d); }
-        else if (d === K.Submarine || d === K.NuclearSub) Sfx.at("cannon", x, y, 25); // a muffled thump under the water
+        else if (d === K.Submarine || d === K.NuclearSub) Sfx.at("torpedo", x, y, 100);
         else Sfx.at("bow", x, y, 60, isBld(d));
         break;
       case EV.ArrowHit: {
         const bld = (d & 1) === 1, by = (d & 255) >> 1, air = !!(d & 256);
         const sub = by === K.Submarine || by === K.NuclearSub;
-        if (sub || (isBigGun(by) && by !== K.AirDefense) || by === K.Trebuchet) Sfx.at("shellHit", x, y, 95);
+        if (sub || (isBigGun(by) && by !== K.AirDefense) || by === K.Trebuchet) Sfx.at(!air && fxOnWater(x, y) ? "waterHit" : "shellHit", x, y, 95);
         else if (!isGun(by) && by !== K.Bomber) Sfx.at("shaftHit", x, y, 55);
         else Sfx.at("arrowHit", x, y, 50, bld);
         if (by === K.Bomber) { Sfx.at("bomb", x, y, 40); fxBomb(x, y); }

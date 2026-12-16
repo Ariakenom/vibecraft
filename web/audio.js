@@ -85,10 +85,27 @@ const Sfx = (() => {
   }
 
   // The sounds --------------------------------------------------------------
+  // Sound Stage II. Keep each layer on the same spatial bus and onset.
+  function texture(v, p) {
+    const t = ac.currentTime;
+    function band(f, gain, decay, delay=0, q=.8, attack=.002, end=f*.5) {
+      noise(sfxBus, "bandpass", jit(f, .07), end, q, gain*v, p, t+delay, attack, decay);
+    }
+    function note(f, end, gain, decay, delay=0) {
+      tone(sfxBus, "sine", f, end, gain*v, p, t+delay, .002, decay);
+    }
+    function grains(count, f, gain, start, span, bubbles=false) {
+      for (let i=0; i<count && voices<36; i++) {
+        const hz = f * ((bubbles ? .65 : .5) + Math.random());
+        const level = gain * (.45 + .55*Math.random()), delay = start + span*Math.random();
+        if (bubbles) note(hz, hz*1.72, level, .025+.055*Math.random(), delay);
+        else band(hz, level, .018+.043*Math.random(), delay);
+      }
+    }
+    return { band, note, grains };
+  }
+
   const S = {
-    step(v, p) { const t = ac.currentTime;
-      noise(sfxBus, "bandpass", jit(790, 0.26), 240, 0.85, v * 0.13, p, t, 0.005, 0.076);
-      tone(sfxBus, "sine", jit(115), 53, v * 0.042, p, t, 0.004, 0.051); },
     hoof(v, p) { const t = ac.currentTime, f = jit(298, 0.14);
       for (const delay of [0, 0.066]) {
         tone(sfxBus, "triangle", f, 83, v * (delay ? 0.065 : 0.104), p, t + delay, 0.002, 0.081);
@@ -108,14 +125,21 @@ const Sfx = (() => {
     chop(v, p) { const t = ac.currentTime;
       tone(sfxBus, "sine", jit(190), 90, v * 0.5, p, t, 0.002, 0.07);
       noise(sfxBus, "bandpass", jit(1500), 700, 2, v * 0.6, p, t, 0.001, 0.06); },
-    mine(v, p, gold) { const t = ac.currentTime, f = jit(gold ? 2600 : 2100, 0.05);
+    mine(v, p, gold) {
+      v *= .2;
+      const t = ac.currentTime, f = jit(gold ? 2600 : 2100, 0.05);
       tone(sfxBus, "triangle", f, f * 0.98, v * 0.22, p, t, 0.001, 0.16);
       tone(sfxBus, "sine", f * 1.51, f * 1.5, v * 0.1, p, t, 0.001, 0.09);
       noise(sfxBus, "highpass", 3000, 3000, 0.7, v * 0.25, p, t, 0.001, 0.025); },
     forage(v, p) { const t = ac.currentTime;
       noise(sfxBus, "highpass", jit(3500), 5000, 0.8, v * 0.18, p, t, 0.02, 0.09); },
-    till(v, p) { const t = ac.currentTime;
-      noise(sfxBus, "lowpass", jit(900), 400, 1, v * 0.3, p, t, 0.005, 0.12); },
+    // The blade cuts into the bed, drags through soil and lifts loose grains.
+    till(v, p) {
+      const t = ac.currentTime;
+      noise(sfxBus, "lowpass", jit(470), 130, .65, .42*v, p, t, .005, .125);
+      noise(sfxBus, "bandpass", jit(760), 2250, .54, .24*v, p, t+.018, .035, .185);
+      noise(sfxBus, "bandpass", jit(2100), 650, .8, .12*v, p, t+.085, .022, .14);
+    },
     hammer(v, p) { const t = ac.currentTime;
       tone(sfxBus, "square", jit(420), 260, v * 0.12, p, t, 0.001, 0.05);
       noise(sfxBus, "bandpass", jit(900), 900, 3, v * 0.5, p, t, 0.001, 0.05);
@@ -149,12 +173,53 @@ const Sfx = (() => {
       noise(uiBus, "highpass", 2500, 800, 0.7, 0.9, 0, t, 0.001, 0.25);
       tone(uiBus, "sine", 60, 22, 1.2, 0, t + 0.05, 0.05, 3.5);
       noise(uiBus, "lowpass", 700, 50, 0.6, 1.2, 0, t + 0.05, 0.1, 5.5); },
-    // A machine gun: a burst of five quick cracks.
-    mg(v, p) { const t = ac.currentTime;
-      for (let k = 0; k < 5; k++) {
-        noise(sfxBus, "highpass", jit(2200), 1200, 0.7, v * 0.45, p, t + k * 0.07, 0.001, 0.045);
-        tone(sfxBus, "sine", 160, 70, v * 0.2, p, t + k * 0.07, 0.001, 0.05);
-      } },
+    // One short report per visible firing event.
+    mg(v, p) {
+      const { band, note } = texture(v, p);
+      band(3150, .8, .075);
+      band(820, .62, .115);
+      note(245, 77, .49, .12);
+      band(420, .35, .2, .012);
+    },
+    step(v, p) {
+      const { band, grains } = texture(v, p);
+      band(238, .35, .115, 0, 1, .005);
+      grains(4, 1730, .06, .008, .046);
+      band(580, .14, .08, .063);
+    },
+    deck(v, p) {
+      const { band, note } = texture(v, p);
+      note(92, 30, .83, .68);
+      band(2400, .68, .11);
+      band(495, .9, 1.55);
+      band(165, .82, 1.9, .106, .8, .08);
+    },
+    torpedo(v, p) {
+      const { band, note, grains } = texture(v, p);
+      band(296, .74, .39, 0, 1.8, .01, 80);
+      note(133, 41, .37, .31);
+      grains(9, 397, .069, .081, .29, true);
+      band(760, .25, .68, .048, .8, .068, 178);
+    },
+    shipMissile(v, p) {
+      const { band } = texture(v, p);
+      band(510, .65, .16);
+      band(950, .5, .55, .03, .7, .036, 4900);
+      band(4270, .28, .46, .15);
+    },
+    waterHit(v, p) {
+      const { band, note, grains } = texture(v, p);
+      band(625, .71, .64, 0, .65, .025, 2270);
+      band(3850, .29, .8, .15, .7, .062, 670);
+      grains(8, 2700, .11, .21, .35);
+      note(106, 32, .65, .56);
+    },
+    sink(v, p) {
+      const { band, grains } = texture(v, p);
+      band(395, .57, 1.65, .18, .85, .23, 120);
+      band(2440, .3, 1.24, .32, .78, .18, 390);
+      grains(15, 240, .102, .41, .78, true);
+    },
     cannon(v, p) { const t = ac.currentTime;
       tone(sfxBus, "sine", 75, 32, v * 0.9, p, t, 0.002, 0.6);
       noise(sfxBus, "lowpass", 500, 60, 0.7, v * 0.9, p, t, 0.004, 1.2);
@@ -225,6 +290,8 @@ const Sfx = (() => {
     if (!ac || muted) return;
     const v = hearing(x, y);
     if (v <= 0.02) return;
+    // Leave room for combat and UI when a crowd is moving nearby.
+    if ((name === "step" || name === "till") && voices > 14) return;
     if (!allow(name, gapMs)) return;
     S[name](v, panFor(x, y), ...args);
     played[name] = (played[name] || 0) + 1;

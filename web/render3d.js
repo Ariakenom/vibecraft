@@ -3373,8 +3373,8 @@ function animateRig(o, kind, anim, t, dt, hit) {
   const stride = o.rs.stride ?? o.rs.seed;
   const advance = walking && !paused ? Math.min(0.95, dt * Math.min(22, o.rs.speed * (horse ? 3.7 : 6.6))) : 0;
   o.rs.stride = stride + advance;
-  if (advance && running && cam.dist < 34 && Math.floor(stride / Math.PI) !== Math.floor(o.rs.stride / Math.PI)) {
-    Sfx.at(horse ? "hoof" : "step", o.x, o.y, horse ? 167 : 147);
+  if (advance && running && cam.dist < (horse ? 19 : 14) && Math.floor(stride / Math.PI) !== Math.floor(o.rs.stride / Math.PI)) {
+    Sfx.at(horse ? "hoof" : "step", o.x, o.y, horse ? 350 : 215);
   }
   if (horse) {
     const ph = o.rs.stride;
@@ -3824,7 +3824,7 @@ function render3d(alpha, now, dt) {
   const selected = selection();
   updateRally(selected);
   updateGhost();
-  updateHospitalCoverage(selected);
+  updateServiceCoverage(selected);
   updateMarkers(now);
   updateSmoke();
   updateCampfires(performance.now());
@@ -4186,7 +4186,7 @@ function shotFired(x, y, kind) {
   const o = shooterAt(x, y, kind);
   if (!o) return;
   o.shotAt = performance.now();
-  if (isGun(kind) && !isAir(kind) && kind !== K.AirDefense && kind !== K.RocketArtillery && R3.flashes) {
+  if (isGun(kind) && !isAir(kind) && kind !== K.AirDefense && kind !== K.RocketArtillery && kind !== K.Destroyer && R3.flashes) {
     const m = muzzle(x, y, kind, o);
     if (m && R3.flashes.length < 48) R3.flashes.push({ x: m.x, y: m.y, z: m.z, t0: o.shotAt, big: isBigGun(kind), seed: Math.random() * 6.28 });
   }
@@ -4891,42 +4891,49 @@ function updateRally(sel) {
 // Follow the terrain with world-space vertices so the globe shader bends
 // the boundary across faces. The radius matches HOSPITAL_RADIUS in defs.rs.
 const HOSPITAL_RADIUS = 10;
-function updateHospitalCoverage(sel) {
+function updateServiceCoverage(sel) {
   let x, y, color;
-  if (placing === K.FieldHospital && R3.ghost?.visible) {
+  const kind = placing ?? (sel.length === 1 ? E(sel[0], F.kind) : null);
+  const air = kind === K.Airfield || kind === K.Carrier;
+  const radius = kind === K.Carrier ? 3.7 : air ? 3 : HOSPITAL_RADIUS;
+  const half = kind === K.Airfield ? stat(kind, 6) / 2 : 0;
+  if ((placing === K.FieldHospital || placing === K.Airfield) && R3.ghost?.visible) {
     x = R3.ghost.position.x;
     y = R3.ghost.position.z;
     color = 0x9ce8ff;
   } else if (placing == null) {
-    if (sel.length === 1 && E(sel[0], F.kind) === K.FieldHospital && E(sel[0], F.owner) === ME) {
+    if (sel.length === 1 && (air || kind === K.FieldHospital) && E(sel[0], F.owner) === ME) {
       const i = sel[0];
       x = E(i, F.x);
       y = E(i, F.y);
-      color = hospitalActive(i) ? 0x62ffc4 : 0xffbb52;
+      color = air ? (E(i, F.flags) & 2 ? 0xffbb52 : 0x54dcff) : hospitalActive(i) ? 0x62ffc4 : 0xffbb52;
     }
   }
   if (x == null) {
-    if (R3.hospitalRing) R3.hospitalRing.visible = false;
+    if (R3.serviceRing) R3.serviceRing.visible = false;
     return;
   }
   const steps = 160;
-  if (!R3.hospitalRing) {
+  if (!R3.serviceRing) {
     const geo = new THREE.RingGeometry(1, 2, steps);
     const mat = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, transparent: true, opacity: 0.88, depthWrite: false });
-    const ring = R3.hospitalRing = new THREE.Mesh(geo, mat);
+    const ring = R3.serviceRing = new THREE.Mesh(geo, mat);
     ring.frustumCulled = false;
     ring.renderOrder = 3;
     R3.scene.add(ring);
   }
-  const ring = R3.hospitalRing;
+  const ring = R3.serviceRing;
   ring.visible = true;
   ring.material.color.setHex(color);
   const pos = ring.geometry.attributes.position;
   for (let i = 0; i <= steps; i++) {
     const a = i * Math.PI * 2 / steps, dx = Math.cos(a), dy = Math.sin(a);
     for (let j = 0; j < 2; j++) {
-      const r = HOSPITAL_RADIUS - (j ? 0 : 0.16);
-      let tx = x + r * dx, ty = y + r * dy;
+      const r = radius - (j ? 0 : 0.16);
+      // Offset each quarter arc from the matching footprint corner.
+      const quadrant = Math.floor((i % steps) * 4 / steps);
+      let tx = x + r * dx + (quadrant === 1 || quadrant === 2 ? -half : half);
+      let ty = y + r * dy + (quadrant >= 2 ? -half : half);
       if (GLOBE.on) [tx, ty] = cubeResolve(tx, ty);
       pos.setXYZ(i + j * (steps + 1), tx, groundAt(tx, ty) + 0.1, ty);
     }
