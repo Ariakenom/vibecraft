@@ -523,7 +523,14 @@ fn demolishing_frees_slots_and_sends_workers_home() {
     let cap = g.find_first(1, Kind::Capitol).unwrap() as u32;
     g.apply(1, Command::Demolish { ids: vec![cap] }).unwrap();
     g.tick();
-    assert!(g.alive(cap), "the Capitol can't be demolished");
+    assert!(g.alive(cap), "the last Town Square can't be demolished");
+    // With a second one, either can go, but not both: the last stays.
+    let (x, y) = spot(&g, Kind::Capitol);
+    let second = g.spawn_building(Kind::Capitol, 1, x, y, 1.0) as u32;
+    g.apply(1, Command::Demolish { ids: vec![cap, second] }).unwrap();
+    g.tick();
+    assert!(!g.alive(cap) && g.alive(second), "the first went, the last stayed");
+    assert_eq!(g.winner, 0, "and the game goes on");
 }
 
 #[test]
