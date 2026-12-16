@@ -105,3 +105,5 @@
 1797447638	2026-12-16	760938349aaa9f03f5e99290dc3261a11476f466	Merge pull request #81 from Ariakenom/ui-rules
 1797450158	2026-12-16	1518acc0b9b7cbd97d73320479abebf3db13dcf0	Globe size: choose 160 to 512 tiles a face for the Globe and Random planet
 1797450180	2026-12-16	350e6cfd4c73818238ddb708b2d1c93c9ffaac04	Merge pull request #96 from Ariakenom/globe-size
+1797450888	2026-12-16	95968d919107fe7786fba73243da04255b5d5141	AI: with no soldiers, a free worker scouts for a deposit it hasn't seen
+1797450925	2026-12-16	d889786a68c7898fffd6d6699f1d8809c59cf717	Merge pull request #97 from Ariakenom/ai-worker-scout
