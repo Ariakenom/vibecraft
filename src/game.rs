@@ -2724,7 +2724,8 @@ impl Game {
             self.ents[id as usize].hp = 0.0;
             return;
         }
-        if e.kind == Kind::Capitol {
+        // A Town Square, but never the last: that would end the game.
+        if e.kind == Kind::Capitol && !self.ents.iter().any(|o| o.alive && o.owner == e.owner && o.kind == Kind::Capitol && o.id != id) {
             return;
         }
         let (x, y, kind, owner) = (e.x, e.y, e.kind, e.owner);

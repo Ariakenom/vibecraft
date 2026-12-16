@@ -1603,7 +1603,10 @@ function renderCommands(sel) {
   // units (the same keys, pressed twice: an army is hard to get back).
   // Always last, in the bottom-right corner (class "end"), so it never slides
   // into the place of a button that just went away (a silo's Arm a nuke).
-  const doomed = mine.filter(i => E(i, F.kind) !== K.Capitol && isBld(E(i, F.kind)) === !hasUnits).map(i => E(i, F.id));
+  // (Town Squares too, but never the last one: that would end the game.)
+  let squares = 0; for (let i = 0; i < entCount; i++) if (E(i, F.kind) === K.Capitol && E(i, F.owner) === ME) squares++;
+  const chosen = mine.filter(i => E(i, F.kind) === K.Capitol).length;
+  const doomed = mine.filter(i => (E(i, F.kind) !== K.Capitol || chosen < squares) && isBld(E(i, F.kind)) === !hasUnits).map(i => E(i, F.id));
   if (doomed.length) {
     const key = doomed.join(","), armed = hasUnits && demolishArm && demolishArm.key === key && performance.now() - demolishArm.t < 4000;
     const what = hasUnits ? "Disband" : "Demolish";
