@@ -109,6 +109,11 @@ What to run is in the README (Testing). Notes for running it:
     loading; use CDP's `Page.captureScreenshot` for the loading screen.
   - The compiled shader a material uses:
     `R3.renderer.properties.get(mat).currentProgram`.
+  - The cloud workspace's Chromium wrapper draws WebGL with Mesa's
+    lavapipe unless `CHROMIUM_WEBGL_RENDERER=swiftshader` and
+    `CHROMIUM_KEEP_GL_SWITCHES=1` are set; lavapipe drew a blank view (sky
+    and all) after post-processing. `lib.mjs` (`GL_ENV`) and `shots.mjs` set
+    them; a script of your own launching Chromium needs them too.
   - Seeking a replay to minute 40 takes minutes; for looks,
     `newGame(seed, 0, players)` plus `debug_spawn` is quicker
     (`debug_set_era`, `debug_set_nuke`, `debug_set_hp` too, in lib.rs).

@@ -25,6 +25,8 @@ const PAGE = new URL("../../dist/vibecraft.html", import.meta.url).href;
 
 const b = await chromium.launch({
   executablePath: process.env.CHROMIUM || undefined,
+  // (SwiftShader, as in lib.mjs: lavapipe drew a blank view.)
+  env: { ...process.env, CHROMIUM_WEBGL_RENDERER: "swiftshader", CHROMIUM_KEEP_GL_SWITCHES: "1" },
   args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader", "--ignore-gpu-blocklist"],
 });
 const ctx = await b.newContext(phone

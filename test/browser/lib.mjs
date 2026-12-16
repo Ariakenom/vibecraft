@@ -6,8 +6,12 @@ import fs from "fs";
 const THREE = fs.readFileSync(process.env.THREE_JS || new URL("./three.min.js", import.meta.url));
 export const URL0 = "http://localhost:8080/vibecraft/";
 // Software WebGL: correct, but slow, so the tests turn drawing off.
+// SwiftShader, asked for in the environment too: the cloud workspace's
+// Chromium wrapper otherwise swaps in Mesa's lavapipe, which drew a blank
+// view after post-processing (and failed pick.mjs and graphics.mjs).
+export const GL_ENV = { ...process.env, CHROMIUM_WEBGL_RENDERER: "swiftshader", CHROMIUM_KEEP_GL_SWITCHES: "1" };
 export async function browser() {
-  return chromium.launch({ executablePath: process.env.CHROMIUM || undefined, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+  return chromium.launch({ executablePath: process.env.CHROMIUM || undefined, env: GL_ENV, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 }
 export async function open(b, hash = "", { draw = false, w = 1280, h = 800 } = {}) {
   const ctx = await b.newContext({ viewport: { width: w, height: h } });
