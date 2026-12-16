@@ -418,17 +418,17 @@ static JET: Stats = unit(340.0, 115.0, 7.0, 1.2, 9.0, 13.0, &[(Aluminum, 2), (Oi
 //                                       hp   atk  range  cd   speed sight cost          time
 static FISHING_BOAT: Stats = Stats { produces: &[(Fish, 3)], ..unit(70.0, 0.0, 0.0, 1.0, 2.4, 8.0, &[(Wood, 1)], 14.0) };
 static WHALER: Stats = Stats { produces: &[(Oil, 3), (Meat, 3)], ..unit(160.0, 0.0, 0.0, 1.0, 2.6, 9.0, &[(Wood, 2), (Iron, 1)], 20.0) };
-static TRANSPORT: Stats = unit(220.0, 0.0, 0.0, 1.0, 2.8, 10.0, &[(Wood, 2)], 18.0);
-static GALLEY: Stats = unit(220.0, 7.0, 5.0, 1.8, 2.6, 11.0, &[(Wood, 2)], 20.0);
-static COG: Stats = unit(320.0, 11.0, 6.0, 1.9, 2.5, 11.0, &[(Wood, 2), (Iron, 1)], 24.0);
-static GALLEON: Stats = unit(480.0, 75.0, 8.0, 4.0, 2.4, 12.0, &[(Wood, 3), (Iron, 1), (Gunpowder, 1)], 32.0);
-static IRONCLAD: Stats = unit(760.0, 130.0, 10.0, 4.0, 2.6, 13.0, &[(Steel, 2), (Coal, 1), (Explosives, 1)], 36.0);
+static TRANSPORT: Stats = unit(220.0, 0.0, 0.0, 1.0, 2.8, 12.0, &[(Wood, 2)], 18.0);
+static GALLEY: Stats = unit(220.0, 7.0, 5.0, 1.8, 2.6, 13.0, &[(Wood, 2)], 20.0);
+static COG: Stats = unit(320.0, 11.0, 6.0, 1.9, 2.5, 13.0, &[(Wood, 2), (Iron, 1)], 24.0);
+static GALLEON: Stats = unit(480.0, 75.0, 8.0, 4.0, 2.4, 14.0, &[(Wood, 3), (Iron, 1), (Gunpowder, 1)], 32.0);
+static IRONCLAD: Stats = unit(760.0, 130.0, 10.0, 4.0, 2.6, 16.0, &[(Steel, 2), (Coal, 1), (Explosives, 1)], 36.0);
 static SUBMARINE: Stats = unit(500.0, 130.0, 5.0, 5.0, 2.8, 8.0, &[(Steel, 2), (Explosives, 1)], 34.0);
 static NUCLEAR_SUB: Stats = unit(750.0, 100.0, 5.0, 5.0, 3.0, 9.0, &[(Steel, 3), (Uranium, 1)], 45.0);
 // No guns of its own: it fights only through its aircraft.
-static CARRIER: Stats = unit(2000.0, 0.0, 0.0, 0.0, 2.2, 15.0, &[(Steel, 4), (Oil, 2), (Aluminum, 1)], 50.0);
-static BATTLESHIP: Stats = unit(2600.0, 230.0, 14.0, 5.0, 2.0, 15.0, &[(Steel, 4), (Oil, 2), (Explosives, 2)], 55.0);
-static DESTROYER: Stats = unit(1000.0, 70.0, 9.0, 1.8, 3.6, 14.0, &[(Steel, 2), (Oil, 1), (Explosives, 1)], 36.0);
+static CARRIER: Stats = unit(2000.0, 0.0, 0.0, 0.0, 2.2, 19.0, &[(Steel, 4), (Oil, 2), (Aluminum, 1)], 50.0);
+static BATTLESHIP: Stats = unit(2600.0, 230.0, 14.0, 5.0, 2.0, 19.0, &[(Steel, 4), (Oil, 2), (Explosives, 2)], 55.0);
+static DESTROYER: Stats = unit(1000.0, 70.0, 9.0, 1.8, 3.6, 17.0, &[(Steel, 2), (Oil, 1), (Explosives, 1)], 36.0);
 
 // The Capitol makes a little of the basics by itself, with no workers, and
 // has `CAPITOL_BEDS` beds, so a game can start with nobody and no houses:
@@ -626,6 +626,16 @@ pub fn splash_radius(k: Kind) -> f32 {
     }
 }
 pub const SPLASH_SHARE: f32 = 0.5;
+/// Shells fired at once, and where each lands off its target's middle (in
+/// tiles): the attack and the splash are shared between them. A
+/// battleship's broadside lands as a spread of six (playtest: one shell
+/// every five seconds didn't feel like a battleship).
+pub fn salvo(k: Kind) -> &'static [(f32, f32)] {
+    match k {
+        Kind::Battleship => &[(0.0, 0.0), (1.0, 0.5), (-0.9, 0.7), (0.4, -1.1), (-0.7, -0.6), (1.2, -0.4)],
+        _ => &[(0.0, 0.0)],
+    }
+}
 /// Bombers sent together at a building spread out over the enemy's
 /// buildings within this many tiles of it.
 pub const BOMB_SPREAD: f32 = 6.0;

@@ -360,6 +360,8 @@ pub struct Projectile {
     pub sy: f32,
     pub shooter: Kind,
     pub at_building: bool,
+    /// Which shell of a salvo (`salvo`): where it lands off the target.
+    pub spread: u8,
 }
 
 #[derive(Clone, Copy)]
@@ -1876,6 +1878,12 @@ impl Game {
                 }
                 let mut k = 0;
                 for &u in &units {
+                    // Unarmed (a carrier, a transport): it stays where it
+                    // is; sailing up to the target was all it could do
+                    // (playtest: carriers steamed into the enemy).
+                    if self.ents[u as usize].kind.stats().attack <= 0.0 {
+                        continue;
+                    }
                     let to = if self.ents[u as usize].kind == Kind::Bomber { k += 1; targets[(k - 1) % targets.len()] } else { t };
                     self.order_attack(u, to);
                 }
@@ -2395,7 +2403,9 @@ impl Game {
         // A fishing boat lying still is fishing (see `resolve`).
         self.ents[i].anim = if self.ents[i].kind.hunts().is_some() { Anim::Work } else { Anim::Idle };
         let e = &self.ents[i];
-        if e.kind.is_military() && e.scan <= 0.0 && self.ready(i) {
+        // (Armed ones: a carrier has no guns, and steamed up to every enemy
+        // it saw, playtest.)
+        if e.kind.is_military() && e.kind.stats().attack > 0.0 && e.scan <= 0.0 && self.ready(i) {
             self.ents[i].scan = 0.5;
             let sight = self.sight_of(&self.ents[i]);
             if let Some(t) = self.nearest_enemy(i, sight) {
@@ -2520,10 +2530,19 @@ impl Game {
         let dmg = st.attack * damage_mult(a.kind, self.ents[target as usize].kind);
         let kind = a.kind as u32 as f32;
         if st.range > 1.5 {
-            let (x, y, shooter) = (a.x, a.y, a.kind);
-            let at_building = self.ents[target as usize].is_building();
-            self.proj.push(Projectile { x, y, px: x, py: y, target, damage: dmg, attacker: a.id, alive: true, sx: x, sy: y, shooter, at_building });
-            self.push_event(Ev::Shoot, x, y, kind);
+            let (x, y, shooter, id) = (a.x, a.y, a.kind, a.id);
+            let t = &self.ents[target as usize];
+            let at_building = t.is_building();
+            // A salvo leaves from along the hull, across the line of fire.
+            let shells = salvo(shooter);
+            let (dx, dy) = delta(x, y, t.x, t.y);
+            let len = (dx * dx + dy * dy).sqrt().max(0.01);
+            for k in 0..shells.len() {
+                let off = (k as f32 - (shells.len() - 1) as f32 / 2.0) * 0.16;
+                let (sx, sy, _) = map::travel(x, y, -dy / len * off, dx / len * off);
+                self.proj.push(Projectile { x: sx, y: sy, px: sx, py: sy, target, damage: dmg / shells.len() as f32, attacker: id, alive: true, sx, sy, shooter, at_building, spread: k as u8 });
+                self.push_event(Ev::Shoot, sx, sy, kind);
+            }
         } else {
             let t = &self.ents[target as usize];
             let (tx, ty) = (t.x, t.y);
@@ -2559,7 +2578,7 @@ impl Game {
         if r <= 0.0 {
             return;
         }
-        let base = shooter.stats().attack * SPLASH_SHARE;
+        let base = shooter.stats().attack * SPLASH_SHARE / salvo(shooter).len() as f32;
         let mut hit: Vec<(u32, f32)> = Vec::new();
         self.units_near(x, y, r + 0.5, |id| {
             let e = &self.ents[id as usize];
@@ -2655,9 +2674,12 @@ impl Game {
             p.py = p.y;
             if d <= step + if bullet { 0.0 } else { 0.2 } {
                 p.alive = false;
-                let (tg, dm, at, shooter) = (p.target, p.damage, p.attacker, p.shooter);
+                let (tg, dm, at, shooter, spread) = (p.target, p.damage, p.attacker, p.shooter, p.spread);
                 let t = &self.ents[tg as usize];
                 let (tx, ty, bld, air) = (t.x, t.y, t.is_building(), bullet && t.kind.is_air());
+                // (A salvo's shells land spread round the target.)
+                let (ox, oy) = salvo(shooter).get(spread as usize).copied().unwrap_or((0.0, 0.0));
+                let (tx, ty, _) = map::travel(tx, ty, ox, oy);
                 let owner = self.ents[at as usize].owner;
                 self.damage(tg, dm, at);
                 self.splash(shooter, owner, at, tg, tx, ty);
@@ -3360,11 +3382,13 @@ mod local_effect_tests {
         let other = g.spawn_unit(Kind::Spearman, 2, 52.0, 50.0);
         g.rebuild_grid();
         g.fire(a, t);
-        g.ents[t as usize].hp = g.proj[0].damage + 1.0;
+        // (A battleship's salvo is several shells: their damage together.)
+        let first: f32 = g.proj.iter().map(|p| p.damage).sum();
+        g.ents[t as usize].hp = first + 1.0;
         assert_eq!(g.volley_target(b, t), t);
         g.ents[t as usize].hp = 1.0;
         g.fire(b, t);
-        assert_eq!(g.proj[1].target, other, "{kind:?}");
+        assert_eq!(g.proj.last().unwrap().target, other, "{kind:?}");
         g.ents[other as usize].alive = false;
         assert_eq!(g.volley_target(b, t), t);
     }
