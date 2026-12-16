@@ -583,7 +583,14 @@ pub fn handicap(difficulty: u32) -> u16 {
 impl Game {
     /// A new game of any kind (`map_frontier::MODE_COUNT`): the one way the
     /// page starts a game, whoever plays it.
+    #[allow(dead_code)] // (tests and tools)
     pub fn of_mode(seed: u32, difficulty: u32, n_players: u8, mode: u32) -> Game {
+        Game::of_mode_sized(seed, difficulty, n_players, mode, crate::cube::DEFAULT_N)
+    }
+    /// The same, on a globe whose faces are `globe` tiles a side (the
+    /// setup's size; other maps ignore it).
+    pub fn of_mode_sized(seed: u32, difficulty: u32, n_players: u8, mode: u32, globe: i32) -> Game {
+        crate::cube::use_size(globe);
         match crate::map_frontier::Size::of_mode(mode) {
             Some(size) => Game::new_frontier(seed, difficulty, n_players, size),
             None => Game::new(seed, difficulty, n_players),

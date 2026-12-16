@@ -186,6 +186,12 @@ const SEAT_COLORS = [PCOL.slice(), PDARK.slice(), PLIGHT.slice(), PNAME.slice()]
 // 1 Frontier on a small map, 2 Frontier on a large one.
 const MODE_KEY = "vibecraft.mode", MODES = ["skirmish", "frontier", "frontier-large", "world", "globe", "planet", "frontier-huge"];
 let gameMode = 0;
+// A globe's size: tiles along each of its six faces (cube.rs `n`), for the
+// globe kinds of game. The usual one first; up to far bigger.
+const GLOBE_KEY = "vibecraft.globe", GLOBE_SIZES = [[160, "small"], [208, "normal"], [256, "large"], [320, "huge"], [400, "vast"], [512, "enormous"]];
+const isGlobeMode = m => ["globe", "planet"].includes(MODES[m]);
+let globeSize = 208;
+try { const v = +localStorage.getItem(GLOBE_KEY); if (GLOBE_SIZES.some(([n]) => n === v)) globeSize = v; } catch { /* storage blocked */ }
 try { gameMode = Math.max(0, MODES.indexOf(localStorage.getItem(MODE_KEY))); } catch { /* storage blocked */ }
 // The names people pick for themselves (kept in the browser), and this
 // game's: slot -> name, for the seats people play. A seat without one (the
@@ -568,7 +574,8 @@ function bakeTerrain() {
   const T = Math.max(4, Math.min(TILE, Math.floor(most / Math.max(MW, MH))));
   // A mid-resolution colour pass (8 px per tile; fewer on a big map, where
   // it was most of the time to start), scaled up.
-  const MID = Math.max(4, Math.min(8, Math.floor(2600 / Math.max(MW, MH))));
+  // (On a very big globe, 2 px: at 4 the colours took 15 s to work out.)
+  const MID = Math.max(Math.max(MW, MH) > 1400 ? 2 : 4, Math.min(8, Math.floor(2600 / Math.max(MW, MH))));
   const mid = document.createElement("canvas"); mid.width = MW * MID; mid.height = MH * MID;
   const mc = mid.getContext("2d"), mi = mc.createImageData(mid.width, mid.height);
   for (let py = 0; py < mid.height; py++) for (let px = 0; px < mid.width; px++) {
@@ -2743,13 +2750,15 @@ function cleanSetup(d) {
   const n = Math.max(2, Math.min(4, d.players | 0));
   const mode = d.mode ?? 0;
   if (!Number.isInteger(mode) || mode < 0 || mode >= W.mode_count()) return null;
+  // (Tiles along a globe's face; the usual size when not given.)
+  const globe = GLOBE_SIZES.some(([g]) => g === d.globe) ? d.globe : 208;
   const slot = p => Number.isInteger(p) && p >= 1 && p <= n;
   const hostSlot = slot(d.hostSlot) ? d.hostSlot : 1;
   const ai = (Array.isArray(d.ai) ? d.ai : []).filter(slot);
   const diffs = {};
   for (const p of ai) diffs[p] = [0, 1, 2].includes(d.diffs && d.diffs[p]) ? d.diffs[p] : 1;
   return {
-    seed: (d.seed ?? (Math.random() * 1e9)) >>> 0, mode, players: n,
+    seed: (d.seed ?? (Math.random() * 1e9)) >>> 0, mode, players: n, globe,
     difficulty: [0, 1, 2].includes(d.difficulty) ? d.difficulty : 1, hostSlot, ai, diffs,
     names: d.names && typeof d.names === "object" ? d.names : null,
   };
@@ -2760,7 +2769,7 @@ function cleanSetup(d) {
 function setupOfGame() {
   const n = W.n_players(), ai = [], diffs = {};
   for (let p = 1; p <= n; p++) if (p !== W.local_player() && W.is_ai(p)) { ai.push(p); diffs[p] = W.player_difficulty(p); }
-  return cleanSetup({ seed: W.game_seed(), mode: W.game_mode(), players: n, difficulty: W.game_difficulty(), hostSlot: W.local_player(), ai, diffs });
+  return cleanSetup({ seed: W.game_seed(), mode: W.game_mode(), players: n, globe: W.map_globe() ? W.cube_size(0) : 208, difficulty: W.game_difficulty(), hostSlot: W.local_player(), ai, diffs });
 }
 
 // Start the game a setup describes. `me`: my seat in an online game, or 0
@@ -2769,7 +2778,7 @@ function startGame(setup, me = 0) {
   const s = cleanSetup(setup);
   if (!s) { toast("That game is of a kind this page doesn't know: reload the page.", "bad"); return false; }
   seed = s.seed; difficulty = s.difficulty; hostSlot = s.hostSlot;
-  W.init_game(s.seed, s.difficulty, s.players, s.mode);
+  W.init_game(s.seed, s.difficulty, s.players, s.mode, s.globe);
   const mine = me || s.hostSlot;
   // Online, or single player in another seat than the first: the seats
   // start with nobody, then the computer takes its own.
@@ -3190,18 +3199,20 @@ function renderMapPick() {
   if (guest) return;
   $("mapMode").value = mapMode;
   $("gameMode").value = MODES[gameMode];
+  $("globeSizeRow").classList.toggle("off", !isGlobeMode(gameMode));
+  $("globeSize").value = globeSize;
   const pick = mapMode === "pick";
   $("mapPickCtl").hidden = !pick;
   $("mapPreview").hidden = !pick;
   if (document.activeElement !== $("mapSeed")) $("mapSeed").value = mapSeed;
   if (!pick || !W || !W.map_preview) return;
   const players = Math.max(2, seats.filter(s => s !== "open").length);
-  const key = `${mapSeed}:${players}:${gameMode}`;
+  const key = `${mapSeed}:${players}:${gameMode}:${isGlobeMode(gameMode) ? globeSize : 0}`;
   if (key === previewKey) return;
   previewKey = key;
   // (Not always square: the Globe is wider than tall. The
   // canvas keeps its square box and the map sits in it, sea round it.)
-  const w = W.map_preview(mapSeed, players, gameMode), h = W.preview_height();
+  const w = W.map_preview(mapSeed, players, gameMode, globeSize), h = W.preview_height();
   const px = new Uint8Array(W.memory.buffer, W.preview_ptr(), w * h);
   const cv = $("mapPreview");
   cv.width = w; cv.height = h;
@@ -3213,6 +3224,12 @@ function renderMapPick() {
 $("gameMode").onchange = () => {
   gameMode = Math.max(0, MODES.indexOf($("gameMode").value));
   try { localStorage.setItem(MODE_KEY, MODES[gameMode]); } catch { /* storage blocked */ }
+  renderMapPick();
+};
+for (const [n, name] of GLOBE_SIZES) { const o = new Option(`${n} × ${n}`, n); o.title = `${name}, ${n} × ${n} tiles on each of the six faces`; $("globeSize").add(o); }
+$("globeSize").onchange = () => {
+  globeSize = +$("globeSize").value;
+  try { localStorage.setItem(GLOBE_KEY, globeSize); } catch { /* storage blocked */ }
   renderMapPick();
 };
 $("mapMode").onchange = () => { mapMode = $("mapMode").value === "pick" ? "pick" : "surprise"; saveMapChoice(); renderMapPick(); };
@@ -3419,7 +3436,7 @@ function setupFromLobby() {
     if (s === "ai") { ai.push(p); diffs[p] = seatDiff[i]; }
     else if (isFriend(s)) names[p] = peerNames.get(s.slice(2)) || "";
   });
-  return cleanSetup({ seed: chosenSeed(), mode: gameMode, players: active.length, difficulty, hostSlot: slotOf(seats.indexOf("host"), seats) || 1, ai, diffs, names });
+  return cleanSetup({ seed: chosenSeed(), mode: gameMode, globe: globeSize, players: active.length, difficulty, hostSlot: slotOf(seats.indexOf("host"), seats) || 1, ai, diffs, names });
 }
 
 // The host pressed Begin.

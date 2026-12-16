@@ -338,7 +338,7 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
         Some(p) => p.land(lat, lon),
         None => land(grid, lat, lon),
     };
-    let (w, h) = if globe { (cube::W, cube::H) } else { (RADIUS * 2 + 2, RADIUS * 2 + 2) };
+    let (w, h) = if globe { (cube::w(), cube::h()) } else { (RADIUS * 2 + 2, RADIUS * 2 + 2) };
     // A tile's index, on the Globe over seams onto the face beyond.
     let ix = |x: i32, y: i32| -> usize {
         if globe {
@@ -395,7 +395,7 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
     let fbm_round = |x: f32, y: f32, scale: f32, off: f32, seed: u32| {
         if globe {
             let d = cube::dir(x, y);
-            return fbm3(d.map(|v| v * cube::RADIUS / scale + off), seed);
+            return fbm3(d.map(|v| v * cube::radius() / scale + off), seed);
         }
         fbm(x / scale + off, y / scale + off, seed)
     };
@@ -436,10 +436,17 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
         home
     };
     let mut bases: Vec<(i32, i32)> = Vec::new();
-    for gap in [HOME_GAP, HOME_GAP * 0.75, 0.0] {
+    // (Each homeland's spot worked out once, and only until every town has
+    // one: a made-up world has hundreds of homelands to choose from, and
+    // trying all of them three times took most of a big globe's making.)
+    let mut spot: Vec<Option<(i32, i32)>> = vec![None; homes.len()];
+    'placing: for gap in [HOME_GAP, HOME_GAP * 0.75, 0.0] {
         for &k in &order {
-            let b = by_the_sea(tile_of(homes[k].0, homes[k].1));
-            if bases.len() < players && bases.iter().all(|&o| o != b && gdist((o.0 as f32, o.1 as f32), (b.0 as f32, b.1 as f32)) >= gap) {
+            if bases.len() >= players {
+                break 'placing;
+            }
+            let b = *spot[k].get_or_insert_with(|| by_the_sea(tile_of(homes[k].0, homes[k].1)));
+            if bases.iter().all(|&o| o != b && gdist((o.0 as f32, o.1 as f32), (b.0 as f32, b.1 as f32)) >= gap) {
                 bases.push(b);
             }
         }
@@ -479,7 +486,7 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
             // edges. Elsewhere hills here and there, as on other maps.
             // (A tile's size in degrees: on the Globe Mercator's, smaller
             // toward the poles; on the disc about the same everywhere.)
-            let tile = if globe { (1.0 / cube::RADIUS).to_degrees() } else { (90.0 - SOUTH) / LAT_RADIUS };
+            let tile = if globe { (1.0 / cube::radius()).to_degrees() } else { (90.0 - SOUTH) / LAT_RADIUS };
             let range = match &planet {
                 Some(p) => p.range(lat, lon),
                 None => range_height(lat, lon, tile),
@@ -627,9 +634,16 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
     let dry = |terrain: &[u8], cx: i32, cy: i32, r: i32| (-r..=r).all(|dy| (-r..=r).all(|dx| matches!(terrain[ix(cx + dx, cy + dy)], GRASS | HILL)));
     let mut sites: Vec<Site> = Vec::new();
     let mut tries = 0;
-    // (More on the ball, which is bigger than the disc.)
-    let site_count = if globe { 22 } else { 14 };
-    while sites.len() < site_count && tries < 20000 {
+    // (More on the ball, which is bigger than the disc: 1.7 times as much
+    // of everything at the usual size, and more again on a bigger ball, by
+    // its area against the usual one's, `area`.)
+    let area = if globe { (cube::n() as f32 / cube::DEFAULT_N as f32).powi(2) } else { 1.0 };
+    let more = if globe { 1.7 * area } else { 1.0 };
+    // (At most 36: camps come and go from these, at most 16 at a time, and
+    // a gigantic globe's share, 140, took seconds to place.)
+    let site_count = if globe { ((22.0 * area).round() as usize).min(36) } else { 14 };
+    let max_tries = (20000.0 * area.min(1.6)) as i32;
+    while sites.len() < site_count && tries < max_tries {
         tries += 1;
         let (x, y) = ((hash(tries, 61, seed) * w as f32) as i32, (hash(tries, 63, seed) * h as f32) as i32);
         let p = (x as f32 + 0.5, y as f32 + 0.5);
@@ -687,12 +701,11 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
         (Feat::Clay, 1.6, 8), (Feat::Nitrate, 1.4, 7), (Feat::Coal, 1.5, 9), (Feat::Oil, 1.3, 9), (Feat::Bauxite, 1.4, 8), (Feat::Uranium, 1.3, 6),
     ];
     let mut t = 0;
-    // (The ball has 1.7 times the disc's land to fill.)
-    let more = if globe { 1.7 } else { 1.0 };
+    // (`more`: the ball has more land to fill than the disc.)
     for &(f, r, count) in &world {
         let count = (count as f32 * more) as usize;
         let mut put = 0;
-        for _ in 0..500 {
+        for _ in 0..(500.0 * area) as usize {
             if put >= count {
                 break;
             }
@@ -851,8 +864,8 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
         }
     }
     let mut shoals = 0;
-    for t in 0..4000 {
-        if shoals >= if globe { 100 } else { 60 } {
+    for t in 0..(4000.0 * area) as i32 {
+        if shoals >= if globe { (100.0 * area) as usize } else { 60 } {
             break;
         }
         let (x, y) = ((hash(t, 71, seed) * w as f32) as i32, (hash(t, 73, seed) * h as f32) as i32);
@@ -872,7 +885,7 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
     // towns' clearings and the shores, can leave a mountain by the lowland.)
     settle_mountains(&mut terrain, &mut shade, &mut feat, w, h);
     thin_forests(&mut feat, w, h, &[Sym::Id], seed);
-    place_whales(&terrain, &mut feat, w, h, &[Sym::Id], &bases, if globe { 50 } else { 30 }, 40.0, seed);
+    place_whales(&terrain, &mut feat, w, h, &[Sym::Id], &bases, if globe { (50.0 * area) as usize } else { 30 }, 40.0, seed);
 
     let mut deps = Vec::new();
     let mut blocked = vec![false; n];

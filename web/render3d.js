@@ -51,28 +51,36 @@ const R3 = {
 // The faces (cube.rs `FACES`): each one's middle, its x ("east") and y
 // ("south") directions, and its corner in the atlas. Checked against the
 // game's own at load (`cubeCheck`).
-const CUBE_N = 208, CUBE_GAP = 96, CUBE_B0 = CUBE_N + CUBE_GAP;
-const CUBE_FACES = [
-  { c: [1, 0, 0], u: [0, 0, 1], v: [0, 1, 0], at: [0, 0] },
-  { c: [0, 0, 1], u: [-1, 0, 0], v: [0, 1, 0], at: [CUBE_N, 0] },
-  { c: [-1, 0, 0], u: [0, 0, -1], v: [0, 1, 0], at: [2 * CUBE_N, 0] },
-  { c: [0, 1, 0], u: [0, 0, -1], v: [1, 0, 0], at: [0, CUBE_B0] },
-  { c: [0, 0, -1], u: [0, -1, 0], v: [1, 0, 0], at: [CUBE_N, CUBE_B0] },
-  { c: [0, -1, 0], u: [0, 0, 1], v: [1, 0, 0], at: [2 * CUBE_N, CUBE_B0] },
-];
+// The faces' size is the game's (`cube::n`, chosen per game): `cubeLoad`
+// reads it, and everything here follows (`setCubeSize`).
+const CUBE_GAP = 96;
+let CUBE_N = 208, CUBE_B0 = CUBE_N + CUBE_GAP;
+const cubeFaces = N => {
+  const B0 = N + CUBE_GAP;
+  return [
+    { c: [1, 0, 0], u: [0, 0, 1], v: [0, 1, 0], at: [0, 0] },
+    { c: [0, 0, 1], u: [-1, 0, 0], v: [0, 1, 0], at: [N, 0] },
+    { c: [-1, 0, 0], u: [0, 0, -1], v: [0, 1, 0], at: [2 * N, 0] },
+    { c: [0, 1, 0], u: [0, 0, -1], v: [1, 0, 0], at: [0, B0] },
+    { c: [0, 0, -1], u: [0, -1, 0], v: [1, 0, 0], at: [N, B0] },
+    { c: [0, -1, 0], u: [0, 0, 1], v: [1, 0, 0], at: [2 * N, B0] },
+  ];
+};
+let CUBE_FACES = cubeFaces(CUBE_N);
 // What the cube's edges do (as cube.rs `Cube::new`): past face f's side s
 // (left, right, top, bottom), the face beyond and the move onto it: k
 // quarter turns, then a shift t. Null where the atlas joins the faces.
-const CUBE_SEAMS = (() => {
+const cubeSeams = N => {
+  const FACES = cubeFaces(N);
   const turn = (k, x, y) => [[x, y], [-y, x], [-x, -y], [y, -x]][k & 3];
   const corner = (F, s, t) => [0, 1, 2].map(i => F.c[i] + (s ? 1 : -1) * F.u[i] + (t ? 1 : -1) * F.v[i]);
   const same = (a, b) => a[0] === b[0] && a[1] === b[1] && a[2] === b[2];
-  const N = CUBE_N, ends = [[[0, 0], [0, N]], [[N, 0], [N, N]], [[0, 0], [N, 0]], [[0, N], [N, N]]];
-  return CUBE_FACES.map((F, f) => ends.map(([p1, p2]) => {
+  const ends = [[[0, 0], [0, N]], [[N, 0], [N, N]], [[0, 0], [N, 0]], [[0, N], [N, N]]];
+  return FACES.map((F, f) => ends.map(([p1, p2]) => {
     const c1 = corner(F, p1[0], p1[1]), c2 = corner(F, p2[0], p2[1]);
     for (let g = 0; g < 6; g++) {
       if (g === f) continue;
-      const G = CUBE_FACES[g], local = c => [[0, 0], [N, 0], [0, N], [N, N]].find(([a, b]) => same(corner(G, a, b), c));
+      const G = FACES[g], local = c => [[0, 0], [N, 0], [0, N], [N, N]].find(([a, b]) => same(corner(G, a, b), c));
       const q1 = local(c1), q2 = local(c2);
       if (!q1 || !q2) continue;
       const run = [p2[0] - p1[0], p2[1] - p1[1]], want = [q2[0] - q1[0], q2[1] - q1[1]];
@@ -82,7 +90,26 @@ const CUBE_SEAMS = (() => {
     }
     return null;
   }));
+};
+let CUBE_SEAMS = cubeSeams(CUBE_N);
+// Every seam's shift is a whole number of faces plus a fixed part (the
+// gap): so the shaders, which take the size as a uniform (uGlobe.y), keep
+// each shift as so many faces (yz) plus tiles (SC). Worked out from two sizes.
+const CUBE_SEAM_PARTS = (() => {
+  const a = cubeSeams(200), b = cubeSeams(201);
+  return a.map((row, f) => row.map((m, side) => {
+    if (!m) return null;
+    const o = b[f][side], fx = o.tx - m.tx, fy = o.ty - m.ty;
+    return { k: m.k, fx, fy, cx: m.tx - fx * 200, cy: m.ty - fy * 200 };
+  }));
 })();
+// Make `n` tiles the faces' size for everything drawn.
+function setCubeSize(n) {
+  if (n === CUBE_N) return;
+  CUBE_N = n; CUBE_B0 = n + CUBE_GAP;
+  CUBE_FACES = cubeFaces(n); CUBE_SEAMS = cubeSeams(n);
+  GLOBE.R = 2 * n / Math.PI; GLOBE.seams = null;
+}
 // How far in from a seam patterns drawn from the flat position (noise in
 // the sea and the sand, waves, cloud shadows) blend toward what the face
 // beyond has there: half and half at the seam itself, where both sides
@@ -120,7 +147,7 @@ const GLOBE_GLSL = `
   #ifndef GLOBE_GLSL_IN
   #define GLOBE_GLSL_IN
   uniform vec4 uGlobe; uniform vec3 uGlobeAt; uniform mat3 uGlobeRot;
-  #define CUBE_N ${CUBE_N.toFixed(1)}
+  #define CUBE_N uGlobe.y
   #define CUBE_GAP ${CUBE_GAP.toFixed(1)}
   // Patterns drawn from the flat world's position (the sea's and the
   // sand's noise, waves, cloud shadows) blend near a seam toward what the
@@ -129,7 +156,8 @@ const GLOBE_GLSL = `
   // frame to that one's (k) and how much to mix in (0 when not near).
   #define SEAM_W ${SEAM_W.toFixed(1)}
   vec2 cubeTurn(float k, vec2 v) { return k < 0.5 ? v : k < 1.5 ? vec2(-v.y, v.x) : k < 2.5 ? -v : vec2(v.y, -v.x); }
-  const vec3 SM[24] = vec3[24](${CUBE_SEAMS.flat().map(m => m ? `vec3(${m.k}.0, ${m.tx.toFixed(1)}, ${m.ty.toFixed(1)})` : "vec3(-1.0, 0.0, 0.0)").join(", ")});
+  const vec3 SM[24] = vec3[24](${CUBE_SEAM_PARTS.flat().map(m => m ? `vec3(${m.k}.0, ${m.fx.toFixed(1)}, ${m.fy.toFixed(1)})` : "vec3(-1.0, 0.0, 0.0)").join(", ")});
+  const vec2 SC[24] = vec2[24](${CUBE_SEAM_PARTS.flat().map(m => m ? `vec2(${m.cx.toFixed(1)}, ${m.cy.toFixed(1)})` : "vec2(0.0)").join(", ")});
   float globeSeamAt(vec2 p, int side, out vec2 q, out float k) {
     q = p; k = 0.0;
     if (uGlobe.x <= 0.0) return 0.0;
@@ -140,7 +168,7 @@ const GLOBE_GLSL = `
     float d = side == 0 ? st.x : side == 1 ? CUBE_N - st.x : side == 2 ? st.y : CUBE_N - st.y;
     vec3 m = SM[f * 4 + side];
     if (m.x < 0.0 || d >= SEAM_W) return 0.0;
-    k = m.x; q = cubeTurn(k, p) + m.yz;
+    k = m.x; q = cubeTurn(k, p) + m.yz * CUBE_N + SC[f * 4 + side];
     return 0.5 * (1.0 - max(d, 0.0) / SEAM_W);
   }
   // A vector from the frame of the face beyond back into this one's.
@@ -249,6 +277,7 @@ THREE.Material.prototype.onBeforeCompile = function (sh) {
 // the atlas joins the faces already. And a check that the faces here are
 // the game's.
 function cubeLoad() {
+  setCubeSize(W.cube_size(0));
   if (GLOBE.seams) return;
   GLOBE.seams = CUBE_FACES.map((_, f) => [0, 1, 2, 3].map(side => {
     const k = W.cube_seam(f, side, 0);
@@ -2266,7 +2295,7 @@ function buildWorld() {
   GLOBE.on = !!(W.map_globe && W.map_globe());
   if (GLOBE.on !== wasGlobe) for (const r of fowMats) { const m = r.deref(); if (m) m.needsUpdate = true; }
   if (GLOBE.on) cubeLoad();
-  GLOBE.u.uGlobe.value.set(GLOBE.on ? GLOBE.R : 0, 0, 0, 0);
+  GLOBE.u.uGlobe.value.set(GLOBE.on ? GLOBE.R : 0, CUBE_N, 0, 0);
   R3.camera.far = GLOBE.on ? 1500 : 400; R3.camera.updateProjectionMatrix();
   if (R3.globeBall) { disposeTree(R3.globeBall); R3.globeBall = null; }
   if (GLOBE.on) {

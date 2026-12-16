@@ -24,6 +24,10 @@ thread_local! {
 /// Make `m`'s wrapping the one `wrap_pos`, `delta` and `pdist` use.
 pub fn use_wrap(m: &Map) {
     WRAP.with(|w| w.set(m.wrap));
+    // ...and on the Globe its face size, which the atlas's width tells.
+    if m.wrap {
+        cube::use_size(m.w / 3);
+    }
 }
 
 #[inline]
@@ -180,7 +184,8 @@ pub const RISE: i32 = 3;
 
 impl Map {
     pub fn new(w: i32, h: i32, terrain: Vec<u8>, shade: Vec<u8>, blocked: Vec<bool>, dep_at: Vec<i32>, bld_at: Vec<i32>) -> Map {
-        let wrap = (w, h) == (cube::W, cube::H);
+        // (A globe's atlas has a shape nothing else has: `cube::size_of_atlas`.)
+        let wrap = cube::size_of_atlas(w, h).is_some();
         let mut m = Map { w, h, terrain, shade, blocked, dep_at, bld_at, land: Vec::new(), cover: Vec::new(), wrap, rise: Vec::new() };
         use_wrap(&m);
         m.relabel_land();
