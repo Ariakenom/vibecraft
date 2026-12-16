@@ -119,3 +119,5 @@
 1797460945	2026-12-16	fd0b2b51c88c56ce4a08b4aec06e97dedf39fa19	Merge pull request #102 from Ariakenom/panel-overflow
 1797461559	2026-12-16	fac52450e863d5b10c2557772025de2e271172b8	Smoke: only white
 1797461565	2026-12-16	8a4bbfc0c4bd774c218987a6676a826a1c435025	Merge pull request #103 from Ariakenom/smoke-white
+1797461851	2026-12-16	1dfca5cec86ffb8a581b4e4e3abfc9606d63879d	Town Squares can be demolished, except the last
+1797461857	2026-12-16	835f09fa8bbd142ad85cec8ff7cefaf9e9d34b22	Merge pull request #105 from Ariakenom/demolish-capitol
