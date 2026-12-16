@@ -3,9 +3,9 @@
 // Also the menu's Reveal map switch (single player).
 import { chromium } from "playwright";
 import fs from "fs";
-import { URL0, check, failed, sleep } from "./lib.mjs";
+import { URL0, GL_ENV, check, failed, sleep } from "./lib.mjs";
 const THREE = fs.readFileSync(process.env.THREE_JS || new URL("./three.min.js", import.meta.url));
-const b = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
+const b = await chromium.launch({ executablePath: process.env.CHROMIUM || undefined, env: GL_ENV, args: ["--use-gl=angle", "--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
 const ctx = await b.newContext({ viewport: { width: 1000, height: 700 }, hasTouch: true });
 const pg = await ctx.newPage();
 const errors = [];

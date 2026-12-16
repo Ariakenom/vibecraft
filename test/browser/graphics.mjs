@@ -70,7 +70,8 @@ r = await pg.evaluate(() => {
   R3.fowData.fill(255);
   fxCollapse(cx, cy, 3); fxDustRing(cx, cy, 1, 12); fxHammer(cx, cy); fxHit(cx, cy, true, true); fxHit(cx, cy, false, true);
   const n = Fx.list.length;
-  for (let k = 0; k < 120; k++) Fx.update(1 / 30);
+  // (6 s: rubble from a collapse lies up to 5.4 s, fxCollapse.)
+  for (let k = 0; k < 180; k++) Fx.update(1 / 30);
   return { n, left: Fx.list.length };
 });
 check(r.n > 30 && r.left === 0, `effects spawn and fade away (${r.n} spawned)`);

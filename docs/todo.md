@@ -10,6 +10,13 @@ See the [game rework checklist](rework.md) for current playtests and improvement
 
 ## Waiting
 
+- **Trace from the game-end screen.** Patrik couldn't find how to download
+  a trace when the game ended (F8 → Copy trace probably still works there).
+  Offer it on the end screen, next to saving the replay.
+- **pick.mjs fails since about 15 Dec:** "lands where the terrain mesh says
+  (worst 1.48 tiles)" and "the nearest worker is 24 px from the click". Likely
+  the crater rims (76f11af) changed the mesh without the pick's height
+  lookup; check with SwiftShader (see working-on-vibecraft.md), not lavapipe.
 - **A license.** The repository has none. Patrik wants one that forbids
   using VibeCraft to train AI models or LLMs.
 
