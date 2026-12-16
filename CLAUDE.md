@@ -1,5 +1,18 @@
 # Notes for Claude
 
+See also `docs/working-on-vibecraft.md` (building and testing in a cloud
+workspace, getting a change live, pitfalls) and `docs/design/principles.md`
+(standing design decisions).
+
+- **Workflow:** each change on its own branch with a pull request; merge
+  it yourself once it's tested, without waiting to be told, then check
+  that version.txt shows it (details in `docs/working-on-vibecraft.md`).
+  Commit with a clear message per logical change and a Co-Authored-By line
+  for Claude. Don't rewrite commits that are already on GitHub.
+- **Talking with Patrik:** he writes short messages. Answer directly,
+  verdict first, in plain language; say what was tested and what wasn't.
+  He likes to work designs out together and to check assumptions with
+  measurements: offer the trade-offs, build when he says go.
 - A message that starts with "todo:" is something to write down, not to do
   now: add it to `docs/todo.md` under "Waiting" (in a sentence or two, with
   anything you know that will help later), commit, and carry on with what

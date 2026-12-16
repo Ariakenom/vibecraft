@@ -8,7 +8,8 @@ not straight away (see `CLAUDE.md`).
 
 ## Waiting
 
-(Nothing right now.)
+- **A license.** The repository has none. Patrik wants one that forbids
+  using VibeCraft to train AI models or LLMs.
 
 ## Done
 

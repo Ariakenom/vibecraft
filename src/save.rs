@@ -420,7 +420,8 @@ impl Game {
         }
         // (The Globe was a Mercator map 640 by 492 until Nov 2026, now a
         // cube's faces: its old saves can't be played on the new one.)
-        if (mw, mh) == (640, 492) {
+        // (Its faces were 160 tiles, 480 by 416 in all, until Dec 2026.)
+        if (mw, mh) == (640, 492) || (mw, mh) == (480, 416) {
             return None;
         }
         let n = (mw * mh) as usize;
@@ -755,7 +756,11 @@ mod tests {
         for mode in 0..crate::map_frontier::MODE_COUNT {
             let mut a = Game::of_mode(5, 1, 2, mode as u32);
             assert_eq!(a.mode, mode);
-            assert_eq!(mode_of_old_save(&a), mode, "an old save of kind {mode} would be told as another");
+            // (Saves from before the kind was saved, version 22, can't be
+            // of a kind newer than that: the made-up planet.)
+            if mode < crate::map_frontier::Size::Planet.mode() {
+                assert_eq!(mode_of_old_save(&a), mode, "an old save of kind {mode} would be told as another");
+            }
             for _ in 0..20 * 5 {
                 a.tick();
             }

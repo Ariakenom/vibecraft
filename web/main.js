@@ -9,7 +9,7 @@ const TILE = 32; // pixels per tile in the baked terrain texture
 const SIM_MS = 50;
 // Units are kinds 0–63, buildings 64 and up (defs.rs).
 const K = { Worker: 0, Spearman: 1, Archer: 2, Horseman: 3, Swordsman: 5, Crossbowman: 6, Knight: 7, Trebuchet: 8, Musketeer: 9, Dragoon: 10, Cannon: 11, Rifleman: 12, MachineGunner: 13, FieldGun: 14, Infantry: 15, Tank: 16, Fighter: 17, Bomber: 18, RocketArtillery: 19, Jet: 20,
-  FishingBoat: 21, Transport: 22, Galley: 23, Cog: 24, Galleon: 25, Ironclad: 26, Destroyer: 27, Submarine: 28, NuclearSub: 29, Carrier: 30, Whaler: 31,
+  FishingBoat: 21, Transport: 22, Galley: 23, Cog: 24, Galleon: 25, Ironclad: 26, Destroyer: 27, Submarine: 28, NuclearSub: 29, Carrier: 30, Whaler: 31, Battleship: 32,
   Capitol: 64, Barracks: 65, Range: 66, Stable: 67, Tower: 68, Farm: 69,
   LumberCamp: 70, Quarry: 71, HuntingLodge: 73, Orchard: 74, Pasture: 75, Hut: 77,
   Cottage: 78, SheepFarm: 79, IronMine: 80, Brickworks: 81, Bakery: 82, Weaver: 83, Brewery: 84, SiegeWorkshop: 85,
@@ -17,18 +17,19 @@ const K = { Worker: 0, Spearman: 1, Archer: 2, Horseman: 3, Swordsman: 5, Crossb
   Tenement: 92, CoalMine: 93, SteelMill: 94, ExplosivesWorks: 95, Cannery: 96, CoalYard: 97, Press: 98, Factory: 99,
   Apartment: 100, OilWell: 101, BauxiteMine: 102, PowerPlant: 103, HaberBosch: 104, RadioFactory: 105, TankWorks: 106, Airfield: 107,
   TowerBlock: 108, UraniumMine: 109, Reactor: 110, CarPlant: 111, TvPlant: 112, MissileSilo: 113,
-  Sawmill: 114, Stoneworks: 115, AirDefense: 116, Kiln: 117, Dock: 118 };
+  Sawmill: 114, Stoneworks: 115, AirDefense: 116, Kiln: 117, Dock: 118,
+  Blacksmith: 119, FieldHospital: 120, RailDepot: 121, RadarStation: 122, DrillGround: 123, SatelliteUplink: 124 };
 // Aircraft fly above everything (drawn high up; see defs.rs Kind::is_air).
 const isAir = k => k === K.Fighter || k === K.Bomber || k === K.Jet;
 // Boats sail on the water (see defs.rs Kind::is_naval).
-const isNaval = k => k >= K.FishingBoat && k <= K.Whaler;
+const isNaval = k => k >= K.FishingBoat && k <= K.Battleship;
 // Mounted units: a horse under them (sounds, drawing).
 const isMounted = k => k === K.Horseman || k === K.Knight || k === K.Dragoon;
 // Firearms: a bang and a puff of smoke instead of the twang of a bow.
 const isGun = k => k === K.AirDefense || k === K.Musketeer || k === K.Dragoon || k === K.Cannon || k === K.Rifleman || k === K.MachineGunner || k === K.FieldGun ||
-  k === K.Infantry || k === K.Tank || k === K.Fighter || k === K.Jet || k === K.RocketArtillery || k === K.Galleon || k === K.Ironclad || k === K.Destroyer;
+  k === K.Infantry || k === K.Tank || k === K.Fighter || k === K.Jet || k === K.RocketArtillery || k === K.Galleon || k === K.Ironclad || k === K.Destroyer || k === K.Battleship;
 // Big guns: a boom, a big puff, a shell you can see.
-const isBigGun = k => k === K.AirDefense || k === K.Cannon || k === K.FieldGun || k === K.Tank || k === K.RocketArtillery || k === K.Galleon || k === K.Ironclad || k === K.Destroyer;
+const isBigGun = k => k === K.AirDefense || k === K.Cannon || k === K.FieldGun || k === K.Tank || k === K.RocketArtillery || k === K.Galleon || k === K.Ironclad || k === K.Destroyer || k === K.Battleship;
 const isBld = k => k >= 64;
 const NAMES = { [K.Worker]: "Worker", [K.Hut]: "Hut", [K.Spearman]: "Spearman", [K.Archer]: "Archer", [K.Horseman]: "Horseman", [K.Capitol]: "Town Square", [K.Barracks]: "Barracks",
   [K.Range]: "Archery Range", [K.Stable]: "Stable", [K.Tower]: "Watch Tower", [K.Farm]: "Farm", [K.LumberCamp]: "Lumber Camp", [K.Quarry]: "Quarry",
@@ -48,8 +49,9 @@ const NAMES = { [K.Worker]: "Worker", [K.Hut]: "Hut", [K.Spearman]: "Spearman", 
   [K.RocketArtillery]: "Rocket Artillery", [K.Jet]: "Jet", [K.TowerBlock]: "Tower Block", [K.UraniumMine]: "Uranium Mine",
   [K.Reactor]: "Reactor", [K.CarPlant]: "Car Plant", [K.TvPlant]: "TV Plant", [K.MissileSilo]: "Missile Silo",
   [K.Sawmill]: "Sawmill", [K.Stoneworks]: "Stone Works", [K.Kiln]: "Kiln", [K.AirDefense]: "Air Defense",
+  [K.Blacksmith]: "Blacksmith", [K.FieldHospital]: "Field Hospital", [K.RailDepot]: "Rail Depot", [K.RadarStation]: "Radar Station", [K.DrillGround]: "Drill Ground", [K.SatelliteUplink]: "Satellite Uplink",
   [K.Dock]: "Dock", [K.FishingBoat]: "Fishing Boat", [K.Transport]: "Transport", [K.Galley]: "Galley", [K.Cog]: "War Cog",
-  [K.Galleon]: "Galleon", [K.Ironclad]: "Ironclad", [K.Destroyer]: "Destroyer", [K.Submarine]: "Submarine", [K.NuclearSub]: "Nuclear Submarine", [K.Carrier]: "Aircraft Carrier", [K.Whaler]: "Whaler" };
+  [K.Galleon]: "Galleon", [K.Ironclad]: "Ironclad", [K.Destroyer]: "Destroyer", [K.Submarine]: "Submarine", [K.NuclearSub]: "Nuclear Submarine", [K.Carrier]: "Aircraft Carrier", [K.Whaler]: "Whaler", [K.Battleship]: "Battleship" };
 const DESC = {
   [K.Worker]: "Works at producers, builds (and then works at what they built, if it needs a crew), or waits in the town square. Free workers go where they're needed by themselves; training a soldier turns one into the soldier. Workers fight badly and fall quickly: keep them out of battles.",
   [K.Hut]: "A home. It gets 2 beds for each different food it receives, up to 3 kinds (6 people). Full, with all 3, you can upgrade it to a Cottage (1 more wood and 1 stone). Bigger houses use more kinds of goods.",
@@ -72,9 +74,9 @@ const DESC = {
   [K.Infantry]: "Modern foot soldiers with automatic rifles. They can shoot at aircraft too. Costs steel and explosives.",
   [K.Tank]: "Armour: tough, fast and hard-hitting, it runs down guns and gunners. Infantry beat it. Costs steel, oil and explosives.",
   [K.Fighter]: "Flies over everything. Shoots down aircraft, and strafes the ground a little. Fuel for 45 seconds away from an airfield or carrier, then it's slow until it gets back, and 12 bursts of fire. Costs aluminum and oil.",
-  [K.Bomber]: "Flies over everything and bombs buildings to rubble. Can't hit aircraft: escort it with fighters. Fuel for 60 seconds away from an airfield or carrier, then it's slow until it gets back, and 3 bomb runs. Costs aluminum, oil and explosives.",
+  [K.Bomber]: "Flies over everything and carries one heavy bomb that wrecks a building and everything round it; several sent at one building spread out over the buildings round it. Can't hit aircraft: escort it with fighters. Flies home to rearm after its bomb, and has fuel for 60 seconds away from an airfield or carrier. Costs aluminum, oil and explosives.",
   [K.RocketArtillery]: "Fires salvoes of rockets from further than anything else can shoot. Flattens buildings and whole groups of soldiers.",
-  [K.Jet]: "A faster, tougher fighter. Owns the air. Fuel for 50 seconds away from an airfield or carrier, then it's slow until it gets back, and 14 bursts of fire. Costs aluminum and oil.",
+  [K.Jet]: "A faster, tougher fighter that fires 4 heavy missiles from further off: two bring down any plane. Owns the air. Fuel for 50 seconds away from an airfield or carrier, then it's slow until it gets back. Costs aluminum and oil.",
   [K.Archer]: "Fires from range. Strong against foot soldiers, weak against riders.",
   [K.Horseman]: "Fast cavalry. Runs down archers.",
   [K.Capitol]: "The heart of your town, a square round a statue: free workers wait on it, newcomers turn up there, everyone can walk across it, and nothing else can be built on it. It makes a little wood, stone, grain and fruit by itself, and shoots at enemies. It has 4 beds of its own. From the Medieval era you can found more (8 wood, 8 stone, 6 brick, 4 builders); you're out only when the last one falls.",
@@ -92,8 +94,9 @@ const DESC = {
   [K.Galley]: "An oared warship with archers on deck. Sinks boats, and shoots at anything near the shore.",
   [K.Cog]: "A sturdier Medieval warship with crossbows. Costs iron.",
   [K.Galleon]: "A gun ship: broadsides that smash boats and bombard the coast, hurting everything around where they land. Costs iron and gunpowder.",
-  [K.Ironclad]: "A steam-driven armoured ship with heavy guns. Long reach; flattens the waterfront.",
-  [K.Destroyer]: "Fast and tough, with quick-firing guns that also shoot at aircraft. The submarine hunter: it sees them from its full sight, and does double and a half damage to them. Costs steel, oil and explosives.",
+  [K.Ironclad]: "A steam-driven armoured ship with huge guns: each shell hits hard and wrecks a wide area. Long reach; flattens the waterfront.",
+  [K.Battleship]: "The biggest guns afloat: every 5 seconds a broadside that hits very hard and wrecks a wide area, 14 tiles off. Slow and heavily armoured; it can't hit aircraft or see submarines far off, so bring destroyers. Costs steel, oil and explosives.",
+  [K.Destroyer]: "Fast and tough, with heavy rapid guns whose shells burst among their targets, and that also shoot at aircraft. The submarine hunter: it sees them from its full sight, and does double and a half damage to them. Costs steel, oil and explosives.",
   [K.Carrier]: "A floating airfield: your aircraft refuel and rearm next to it, so they can strike far from home. No guns of its own: it fights only through its aircraft, so escort it. Costs steel, oil and aluminum.",
   [K.NuclearSub]: "A submarine that carries a nuke. Arm it (V) while it lies at one of your docks (2 uranium and 2 explosives, 2 minutes; it waits while the submarine is away), then launch it (C) from anywhere at sea. Hidden like any submarine, but everyone sees where a nuke comes from. Torpedoes for boats too.",
   [K.Submarine]: "Sails under the water: enemies see it only when something of theirs is within 3 tiles of it, or a destroyer has it in sight. Its torpedoes hit boats hard, and nothing else; only warships can hit it. Costs steel and explosives.",
@@ -133,6 +136,12 @@ const DESC = {
   [K.Sawmill]: "Saws wood in bulk from a forest next to it: as much as two lumber camps, with two workers. Needs no wood to build.",
   [K.Stoneworks]: "Cuts stone in bulk from rock next to it: more than two quarries, with two workers. Costs only wood, so stone is never out of reach.",
   [K.Kiln]: "Fires bricks in bulk from the clay next to it: more than three brickworks, with two workers. Needs no wood.",
+  [K.Blacksmith]: "Upgrade: while it has its 2 smiths, all your soldiers, warships and aircraft hit 25% harder. One is enough. Costs iron.",
+  [K.FieldHospital]: "Upgrade: while it has its 2 nurses, all your units heal 2% of their health a second when they aren't fighting. One is enough.",
+  [K.RailDepot]: "Upgrade: while it has its 3 railwaymen, everyone of yours on land, workers too, moves 30% faster. One is enough.",
+  [K.RadarStation]: "Upgrade: while it has its 3 operators, everything of yours sees half as far again, the station itself watches 22 tiles around, and enemy aircraft and ships within 40 tiles of it show on the minimap through the fog. Uses electricity.",
+  [K.DrillGround]: "Upgrade: while its drill sergeant is there, every unit you train is ready 40% sooner. One is enough. Needs a barracks.",
+  [K.SatelliteUplink]: "Upgrade: while it has its 4 controllers, a satellite passes over every 2 minutes and shows you the whole map for 12 seconds. One is enough. Needs a radar station.",
   [K.AirDefense]: "A surface-to-air missile battery. Every 5 seconds it fires a missile that brings down any aircraft in one hit, out to 10 tiles. It shoots down any nuke falling within 10 tiles of it, then needs 90 seconds to reload. It can't hit anything on the ground.",
   [K.MissileSilo]: "Arms a nuke (V) (2 uranium and 2 explosives, held until it's launched; 2 minutes), then launches it (C) anywhere on the map. Everyone sees it coming, and is told when a silo is built and when it starts arming: 20 seconds after launch everything within 15 tiles of where it lands is destroyed, and a crater stays. An enemy Air Defense near the target shoots it down.",
 };
@@ -174,7 +183,7 @@ function setOwnerColors() {
 const SEAT_COLORS = [PCOL.slice(), PDARK.slice(), PLIGHT.slice(), PNAME.slice()];
 // The mode chosen on the start screen (kept in the browser): 0 Skirmish,
 // 1 Frontier on a small map, 2 Frontier on a large one.
-const MODE_KEY = "vibecraft.mode", MODES = ["skirmish", "frontier", "frontier-large", "world", "globe"];
+const MODE_KEY = "vibecraft.mode", MODES = ["skirmish", "frontier", "frontier-large", "world", "globe", "planet", "frontier-huge"];
 let gameMode = 0;
 try { gameMode = Math.max(0, MODES.indexOf(localStorage.getItem(MODE_KEY))); } catch { /* storage blocked */ }
 // The names people pick for themselves (kept in the browser), and this
@@ -213,12 +222,12 @@ function setNames(o) {
 // The build menu has a page per era: Tab goes to the next page, Shift+Tab
 // back. Each page hands out the same hotkeys in order (`PAGE_KEYS`, which
 // avoid W, A, S and D, the camera keys). Buildings in tech-tree order:
-const BUILD_ORDER = [K.Hut, K.Farm, K.LumberCamp, K.Quarry, K.Dock, K.HuntingLodge, K.Orchard, K.Pasture, K.Barracks, K.Range, K.Stable, K.Tower,
-  K.Sawmill, K.SheepFarm, K.Weaver, K.IronMine, K.Brickworks, K.Bakery, K.Brewery, K.SiegeWorkshop, K.Capitol,
-  K.Stoneworks, K.Kiln, K.SaltpeterWorks, K.PowderMill, K.Carpenter, K.Printer, K.Circus,
-  K.CoalMine, K.SteelMill, K.ExplosivesWorks, K.Cannery, K.CoalYard, K.Press, K.Factory,
-  K.OilWell, K.BauxiteMine, K.PowerPlant, K.HaberBosch, K.RadioFactory, K.TankWorks, K.Airfield, K.AirDefense,
-  K.UraniumMine, K.Reactor, K.CarPlant, K.TvPlant, K.MissileSilo]; // (the dock has the fishing hut's old place: F)
+const BUILD_ORDER = [K.Hut, K.Farm, K.LumberCamp, K.Quarry, K.Dock, K.HuntingLodge, K.Orchard, K.Pasture, K.Barracks, K.Range, K.Stable, K.Tower, K.DrillGround,
+  K.Sawmill, K.SheepFarm, K.Weaver, K.IronMine, K.Brickworks, K.Bakery, K.Brewery, K.SiegeWorkshop, K.Capitol, K.Blacksmith,
+  K.Stoneworks, K.Kiln, K.SaltpeterWorks, K.PowderMill, K.Carpenter, K.Printer, K.Circus, K.FieldHospital,
+  K.CoalMine, K.SteelMill, K.ExplosivesWorks, K.Cannery, K.CoalYard, K.Press, K.Factory, K.RailDepot,
+  K.OilWell, K.BauxiteMine, K.PowerPlant, K.HaberBosch, K.RadioFactory, K.TankWorks, K.Airfield, K.AirDefense, K.RadarStation,
+  K.UraniumMine, K.Reactor, K.CarPlant, K.TvPlant, K.MissileSilo, K.SatelliteUplink]; // (the dock has the fishing hut's old place: F)
 const PAGE_KEYS = "QERTFGCVBYUIOJLN"; // the left hand's keys first (Y is a stretch)
 // Every building (for code that wants them all; keys are per page).
 const BUILD_MENU = BUILD_ORDER.map(k => [k, ""]);
@@ -244,7 +253,7 @@ const ACTION_SLOTS = ["Z", "X", "C", "V", "", "⇧Q"];
 const TRAINS = { [K.Barracks]: [K.Spearman, K.Swordsman, K.Musketeer, K.Rifleman, K.Infantry], [K.Range]: [K.Archer, K.Crossbowman, K.MachineGunner],
   [K.Stable]: [K.Horseman, K.Knight, K.Dragoon], [K.SiegeWorkshop]: [K.Trebuchet, K.Cannon], [K.Factory]: [K.FieldGun, K.RocketArtillery],
   [K.TankWorks]: [K.Tank], [K.Airfield]: [K.Fighter, K.Bomber, K.Jet],
-  [K.Dock]: [K.FishingBoat, K.Transport, K.Galley, K.Cog, K.Galleon, K.Ironclad, K.Submarine, K.Whaler, K.Destroyer, K.Carrier, K.NuclearSub] };
+  [K.Dock]: [K.FishingBoat, K.Transport, K.Galley, K.Cog, K.Galleon, K.Ironclad, K.Submarine, K.Whaler, K.Destroyer, K.Carrier, K.NuclearSub, K.Battleship] };
 
 // Small icons for the resources. Later eras' resources get a lettered disc until they have their own.
 const RES_ICON = [
@@ -366,6 +375,7 @@ const byId = {
 };
 let resBuf = new Float32Array(0), resCount = 0;
 let projBuf = new Float32Array(0), projCount = 0;
+let blipBuf = new Float32Array(0), blipCount = 0; // radar blips: x, y, kind
 let mouse = { x: 0, y: 0, inside: false };
 // Where the pointer is in the whole browser window, for scrolling at its edges.
 const page = { x: 0, y: 0, inside: false };
@@ -665,6 +675,8 @@ function readWorld() {
   resBuf = viewOf("res", W.res_ptr(), resCount * 5);
   projCount = W.proj_count();
   projBuf = viewOf("proj", W.proj_ptr(), projCount * PROJ_STRIDE);
+  blipCount = W.blips_count();
+  blipBuf = viewOf("blips", W.blips_ptr(), blipCount * 3);
   byId.reset();
   for (let i = 0; i < entCount; i++) byId.set(ents[i * ENT_STRIDE], i);
 }
@@ -782,8 +794,20 @@ function drawMinimap() {
     if (isBld(k)) { const z = Math.max(2, groundSize(k) * s); mctx.fillRect(x - z / 2, y - z / 2, z, z); }
     else mctx.fillRect(x - 1.5, y - 1.5, 3, 3);
   }
-  // Warnings: a red ring that pulses for the first seconds, then fades.
   const now = performance.now();
+  // Radar blips: enemy aircraft (a triangle) and ships (a diamond) out in
+  // the fog, glowing with the dish's sweep.
+  if (blipCount) {
+    mctx.fillStyle = `rgba(255,90,70,${(0.65 + 0.35 * Math.sin(now / 160)).toFixed(2)})`;
+    for (let i = 0; i < blipCount; i++) {
+      const [x, y] = at(blipBuf[i * 3], blipBuf[i * 3 + 1]), r = 3.5;
+      mctx.beginPath();
+      if (isAir(blipBuf[i * 3 + 2])) { mctx.moveTo(x, y - r); mctx.lineTo(x + r, y + r); mctx.lineTo(x - r, y + r); }
+      else { mctx.moveTo(x, y - r); mctx.lineTo(x + r, y); mctx.lineTo(x, y + r); mctx.lineTo(x - r, y); }
+      mctx.fill();
+    }
+  }
+  // Warnings: a red ring that pulses for the first seconds, then fades.
   alertMarks = alertMarks.filter(m => now - m.t < ALERT_MS);
   for (const m of alertMarks) {
     const age = now - m.t, [x, y] = at(m.x, m.y);
@@ -1207,6 +1231,20 @@ function renderSelection(force) {
   renderCommands(sel);
 }
 
+// The upgrade facilities: their bit in W.upgrades(p), and what they do.
+const UPGRADE_OF = { [K.Blacksmith]: [1, "all your soldiers, warships and aircraft hit 25% harder"], [K.FieldHospital]: [2, "your units heal when they aren't fighting"],
+  [K.RailDepot]: [4, "everyone of yours on land moves 30% faster"], [K.RadarStation]: [8, "everything of yours sees half as far again; enemy aircraft and ships near it show on the minimap"],
+  [K.SatelliteUplink]: [16, "a satellite shows you the whole map for 12 seconds every 2 minutes"], [K.DrillGround]: [32, "units train 40% faster"] };
+// A unit's line of upgrades at work for it ("" if none).
+function upgradeNotes(k, ups) {
+  const n = [];
+  if (ups & 1 && stat(k, 1) > 0 && k !== K.Worker) n.push("+25% damage");
+  if (ups & 2) n.push("heals out of a fight");
+  if (ups & 4 && !isNaval(k) && !isAir(k)) n.push("+30% speed");
+  if (ups & 8) n.push("+50% sight");
+  return n.length ? "Upgrades: " + n.join(" · ") : "";
+}
+
 function singleInfo(panel, i) {
   const k = E(i, F.kind), owner = E(i, F.owner), id = E(i, F.id);
   const por = iconEl(k, owner, 72); por.className = "portrait";
@@ -1223,12 +1261,14 @@ function singleInfo(panel, i) {
       : k === K.Whaler ? (E(i, F.flags) & 1024 ? "Whaling: 3 oil and 3 meat while it lies here" : "No whales here: send it to a whale pod, far out at sea")
       : E(i, F.flags) & 1024 ? "Fishing: 3 fish while it lies here" : "No fish here: send it to a fish shoal (the pale ripples on the water)";
     if (owner === ME || observe) html += `<div class="statline">${doing}</div>`;
+    const ups = upgradeNotes(k, W.upgrades(owner));
+    if (ups && (owner === ME || observe)) html += `<div class="statline good">${ups}</div>`;
     if (isAir(k) && (owner === ME || observe)) html += E(i, F.residents) > 0
       ? `<div class="statline">Fuel <b>${E(i, F.residents)}</b> of ${E(i, F.beds)} s · refuels at an airfield or carrier</div>`
       : `<div class="statline bad">Out of fuel: slow until it's back at an airfield or carrier.</div>`;
     if (isAir(k) && (owner === ME || observe)) html += W.ammo(id, 0) > 0
-      ? `<div class="statline">${k === K.Bomber ? "Bombs" : "Ammunition"} <b>${W.ammo(id, 0)}</b> of ${W.ammo(id, 1)} · rearms where it refuels, and flies back by itself when empty</div>`
-      : `<div class="statline bad">Out of ${k === K.Bomber ? "bombs" : "ammunition"}: it can't attack until it's back at an airfield or carrier.</div>`;
+      ? `<div class="statline">${k === K.Bomber ? "Bombs" : k === K.Jet ? "Missiles" : "Ammunition"} <b>${W.ammo(id, 0)}</b> of ${W.ammo(id, 1)} · rearms where it refuels, and flies back by itself when empty</div>`
+      : `<div class="statline bad">${k === K.Bomber ? "Bomb dropped" : k === K.Jet ? "Out of missiles" : "Out of ammunition"}: it can't attack until it's back at an airfield or carrier.</div>`;
     if (k === K.Transport) html += `<div class="statline"><b>${E(i, F.residents)}</b> of ${E(i, F.beds)} aboard${owner === ME && E(i, F.residents) > 0 ? " · right-click the shore to put them ashore" : ""}</div>`;
     if (E(i, F.flags) & 16) html += `<div class="statline bad">Unsupplied: losing health. Make more ${slotsOf(k).map(([r]) => RES_NAMES[r]).join(" and ")}.</div>`;
     if (k === K.NuclearSub && (owner === ME || observe)) {
@@ -1259,6 +1299,12 @@ function singleInfo(panel, i) {
     if (owner === ME && (E(i, F.flags) & 256)) html += `<div class="statline bad">Short of ${takes.map(([r]) => RES_NAMES[r]).join(" and ")}: it makes nothing until enough is free.</div>`;
     else if (owner === ME && (E(i, F.flags) & 64)) html += `<div class="statline bad">Paused: it makes nothing and hires nobody. Press Resume, or send workers here with a right-click.</div>`;
     else if (E(i, F.flags) & 32) html += `<div class="statline bad">Waiting for workers: when someone is free in the town square, they come.</div>`;
+  } else if (UPGRADE_OF[k]) {
+    const need = stat(k, 7), here = E(i, F.residents), [bit, what] = UPGRADE_OF[k];
+    html += `<div class="statline">Workers <b>${here}</b> of ${need}</div>`;
+    if (owner === ME || observe) html += (W.upgrades(owner) & bit)
+      ? `<div class="statline good">Working: ${what}.</div>`
+      : `<div class="statline bad">Not working until its crew of ${need} is here: free workers in the town square come by themselves.</div>`;
   } else if (k === K.MissileSilo) {
     const st = W.silo_state(id);
     html += st === 1 ? `<div class="statline">Arming a nuke · ${Math.floor(E(i, F.prog) * 100)}%</div><div class="bar prog"><i style="width:${E(i, F.prog) * 100}%"></i></div>`
@@ -2083,7 +2129,12 @@ function panCam(east, south) {
 const EV = { Alert: 1, Trained: 2, Built: 3, Lost: 4, Death: 5, Melee: 6, Shoot: 7, Hammer: 9, ArrowHit: 11, Short: 12, Eliminated: 14,
   Upgraded: 15, Downgraded: 16, EraReached: 17, NukeArmed: 18, NukeLaunched: 19, NukeDetonated: 20,
   NukeIntercepted: 22, SiloBuilt: 23, NukeArming: 24, Cheats: 25, SpotTaken: 26, Starving: 27 };
+let satWas = 0;
 function handleEvents() {
+  // A satellite pass: the whole map, for a few seconds.
+  const sat = W.satellite_on();
+  if (sat && !satWas && !observe) { toast("Satellite pass: the whole map is in view for 12 seconds.", "good"); Sfx.ui("trained"); }
+  satWas = sat;
   const n = W.take_events();
   if (!n) return;
   // Copy out: playing sounds reads fog memory, and wasm memory could move.
@@ -2131,14 +2182,18 @@ function handleEvents() {
         break;
       case EV.Shoot:
         shotFired(x, y, d); // recoil, the trebuchet's throw, muzzle flash (render3d.js)
-        if (isGun(d)) { Sfx.at(isBigGun(d) ? "cannon" : d === K.MachineGunner || d === K.Infantry || d === K.Fighter ? "mg" : "musket", x, y, 40); if (!isAir(d)) gunSmoke(x, y, d); }
+        if (d === K.Bomber) Sfx.at("whistle", x, y, 60);
+        else if (d === K.Jet) Sfx.at("missile", x, y, 60);
+        else if (isGun(d)) { Sfx.at(isBigGun(d) ? "cannon" : d === K.MachineGunner || d === K.Infantry || d === K.Fighter ? "mg" : "musket", x, y, 40); if (!isAir(d)) gunSmoke(x, y, d); }
         else if (d === K.Submarine) Sfx.at("cannon", x, y, 25); // a muffled thump under the water
         else Sfx.at("bow", x, y, 60, isBld(d));
         break;
       case EV.ArrowHit: { // (data: 1 if it hit a building, + 2 x the kind that fired)
         const bld = (d & 1) === 1, by = d >> 1;
         Sfx.at("arrowHit", x, y, 50, bld);
-        if (by !== K.AirDefense && (isBigGun(by) || by === K.Trebuchet)) fxBlast(x, y, by); else fxHit(x, y, bld, false);
+        if (by === K.Bomber) { Sfx.at("bomb", x, y, 40); fxBomb(x, y); }
+        else if (by === K.Jet) { Sfx.at("cannon", x, y, 40); fxBlast(x, y, by); }
+        else if (by !== K.AirDefense && (isBigGun(by) || by === K.Trebuchet)) fxBlast(x, y, by); else fxHit(x, y, bld, false);
         break; }
       case EV.Hammer: Sfx.at("hammer", x, y, 90); fxHammer(x, y); break;
       case EV.Eliminated:

@@ -1482,8 +1482,10 @@ fn ai_peace() {
 fn ai_pace() {
     let env = |k: &str, d: u32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
     let (minutes, diff, seeds, first) = (env("VC_MINUTES", 50), env("VC_DIFF", 1), env("VC_SEEDS", 12), env("VC_SEED0", 1));
+    // VC_MODE: the kind of game (0 Skirmish; 3 the World, 4 the Globe ...).
+    let mode = env("VC_MODE", 0);
     let one = |seed: u32| {
-        let mut g = Game::new(seed, diff, 2);
+        let mut g = Game::of_mode(seed, diff, 2, mode);
         g.set_ai(1, true);
         g.set_difficulty(1, diff);
         for a in g.ais.iter_mut() {
@@ -1871,11 +1873,13 @@ fn diag_turns() {
     }
 }
 
-/// Milliseconds a tick takes in a big late game (both computers at it).
+/// Milliseconds a tick takes in a big late game (both computers at it);
+/// VC_MODE picks the kind of game (4: the Globe).
 #[test]
 #[ignore]
 fn diag_tick_time() {
-    let mut g = Game::new(7, 1, 2);
+    let mode = std::env::var("VC_MODE").ok().and_then(|v| v.parse().ok()).unwrap_or(0);
+    let mut g = Game::of_mode(7, 1, 2, mode);
     g.set_ai(1, true);
     for a in g.ais.iter_mut() {
         a.next_attack = 1.0e9;
@@ -2543,9 +2547,125 @@ fn forests_are_explored_from_outside() {
     // A spot among trees with open lowland 5 tiles east.
     let (ix, iy) = (0..m.h).flat_map(|y| (0..m.w).map(move |x| (x, y))).find(|&(x, y)| m.covered(x, y) && flat(x, y) && !m.covered(x + 5, y) && m.passable(x + 5, y) && flat(x + 5, y)).expect("a forest's edge");
     let scout = g.spawn_unit(Kind::Archer, 1, ix as f32 + 5.5, iy as f32 + 0.5);
-    assert!(Game::sight_on(&g.map, &g.ents[scout as usize]) > 5.5, "the archer can see that far");
+    assert!(Game::sight_on(&g.map, &g.ups, &g.ents[scout as usize]) > 5.5, "the archer can see that far");
     g.update_fog();
     let f = g.fog[g.map.idx(ix, iy)];
     assert_eq!(f, 1, "the trees 5 tiles in are explored (drawn) but not in sight");
     assert_eq!(g.fog[g.map.idx(ix + 4, iy)], 2, "next to the archer, in sight");
+}
+
+#[test]
+fn a_bomber_drops_its_one_bomb_and_heads_home() {
+    let mut g = town(5, 1, 2);
+    g.set_ai(1, false);
+    g.set_ai(2, false);
+    let cap = g.find_first(2, Kind::Capitol).unwrap();
+    let (cx, cy) = (g.ents[cap].x, g.ents[cap].y);
+    let b = g.spawn_unit(Kind::Bomber, 1, cx - 8.0, cy);
+    g.apply(1, Command::Smart { ids: vec![b], x: cx, y: cy }).unwrap();
+    let hp = g.ents[cap].hp;
+    let mut fell = false;
+    for _ in 0..200 {
+        g.tick();
+        fell |= g.proj.iter().any(|p| p.shooter == Kind::Bomber);
+        if g.ents[cap].hp < hp {
+            break;
+        }
+    }
+    assert!(fell, "the bomb is seen falling, not dealt at once");
+    assert!(hp - g.ents[cap].hp >= 1000.0, "one heavy hit: {}", hp - g.ents[cap].hp);
+    assert_eq!(g.ents[b as usize].ammo, 0);
+    run(&mut g, 4.0);
+    assert!(g.ents[cap].hp > 0.0 && !g.proj.iter().any(|p| p.shooter == Kind::Bomber), "no second bomb");
+}
+
+#[test]
+fn an_upgrade_works_only_with_its_crew() {
+    let mut g = town(5, 1, 2);
+    g.set_ai(1, false);
+    let (x, y) = spot(&g, Kind::RailDepot);
+    let b = g.spawn_building(Kind::RailDepot, 1, x, y, 1.0);
+    g.tick();
+    assert!(!g.has_up(1, Upgrade::Rail), "no crew, no upgrade");
+    let (bx, by) = (g.ents[b as usize].x, g.ents[b as usize].y + 1.8);
+    let crew: Vec<u32> = (0..3).map(|_| g.spawn_unit(Kind::Worker, 1, bx, by)).collect();
+    for &w in &crew {
+        g.ents[w as usize].order = Order::Work(b);
+    }
+    g.tick();
+    assert!(g.has_up(1, Upgrade::Rail) && !g.has_up(2, Upgrade::Rail), "crewed: its owner's, nobody else's");
+    // A loaded game works it out again from the crews: the next tick is the same.
+    let mut h = Game::load(&g.save()).unwrap();
+    h.tick();
+    g.tick();
+    assert_eq!(h.ups, g.ups);
+    assert_eq!(h.checksum(), g.checksum());
+    g.ents[crew[0] as usize].hp = 0.0;
+    run(&mut g, 0.2);
+    assert!(!g.has_up(1, Upgrade::Rail), "short of crew: off");
+}
+
+#[test]
+fn a_satellite_shows_its_owner_the_whole_map_now_and_then() {
+    let mut g = town(5, 1, 2);
+    g.set_ai(1, false);
+    let (x, y) = spot(&g, Kind::SatelliteUplink);
+    let b = g.spawn_building(Kind::SatelliteUplink, 1, x, y, 1.0);
+    let (bx, by) = (g.ents[b as usize].x, g.ents[b as usize].y + 1.4);
+    for _ in 0..4 {
+        let w = g.spawn_unit(Kind::Worker, 1, bx, by);
+        g.ents[w as usize].order = Order::Work(b);
+    }
+    let unseen = |g: &Game| g.explored.iter().filter(|&&v| v & 2 == 0).count();
+    // Between passes: nothing new.
+    g.time = SATELLITE_SHOWS + 1.0;
+    run(&mut g, 1.0);
+    assert!(g.has_up(1, Upgrade::Satellite) && !g.satellite_on(1));
+    assert!(unseen(&g) > 0);
+    // A pass: everything, for player 1 only.
+    g.time = SATELLITE_EVERY - 0.1;
+    run(&mut g, 1.0);
+    assert!(g.satellite_on(1) && !g.satellite_on(2));
+    assert_eq!(unseen(&g), 0);
+    assert!(g.explored.iter().any(|&v| v & 4 == 0), "player 2 saw nothing new");
+}
+
+#[test]
+fn bombers_sent_together_spread_over_the_buildings_round_the_target() {
+    let mut g = town(5, 1, 2);
+    g.set_ai(1, false);
+    g.set_ai(2, false);
+    let cap = g.find_first(2, Kind::Capitol).unwrap() as u32;
+    let (cx, cy) = (g.ents[cap as usize].tx, g.ents[cap as usize].ty);
+    // Make sure there is another building of theirs near the Capitol.
+    let at = (3..12).flat_map(|r| [(cx + r, cy), (cx - r, cy), (cx, cy + r), (cx, cy - r)]).find(|&(x, y)| g.can_place(Kind::Barracks, x, y, 2, 1)).unwrap();
+    g.spawn_building(Kind::Barracks, 2, at.0, at.1, 1.0);
+    let bombers: Vec<u32> = (0..2).map(|k| g.spawn_unit(Kind::Bomber, 1, cx as f32 - 10.0, cy as f32 + k as f32)).collect();
+    let (x, y) = (g.ents[cap as usize].x, g.ents[cap as usize].y);
+    g.apply(1, Command::Smart { ids: bombers.clone(), x, y }).unwrap();
+    let aimed: Vec<u32> = bombers.iter().map(|&b| match g.ents[b as usize].order { Order::Attack { target, .. } => target, _ => u32::MAX }).collect();
+    assert_eq!(aimed[0], cap, "the first at the target itself");
+    let other = &g.ents[aimed[1] as usize];
+    assert!(aimed[1] != cap && other.is_building() && other.owner == 2 && crate::map::pdist(other.x, other.y, g.ents[cap as usize].x, g.ents[cap as usize].y) <= BOMB_SPREAD, "the second at another building of theirs near it");
+}
+
+#[test]
+fn in_cheat_mode_soldiers_need_no_people() {
+    let mut g = town(5, 1, 2);
+    g.set_ai(1, false);
+    g.set_cheats(true);
+    // Nobody free: every worker gone.
+    for e in g.ents.iter_mut().filter(|e| e.owner == 1 && e.kind == Kind::Worker) {
+        e.alive = false;
+    }
+    g.tick();
+    let (x, y) = spot(&g, Kind::Barracks);
+    let b = g.spawn_building(Kind::Barracks, 1, x, y, 1.0);
+    for _ in 0..3 {
+        g.queue_unit(b, Kind::Spearman).unwrap();
+    }
+    run(&mut g, 60.0);
+    let soldiers = g.ents.iter().filter(|e| e.alive && e.owner == 1 && e.kind == Kind::Spearman).count();
+    assert_eq!(soldiers, 3, "trained from nobody");
+    assert!(!g.players[1].starving, "and they take no beds");
 }

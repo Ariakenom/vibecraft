@@ -40,7 +40,7 @@ const r = await pg.evaluate(() => {
   out.flatAgain = !GLOBE.on && GLOBE.u.uGlobe.value.x === 0;
   return out;
 });
-check(r.on && r.size[0] === 480 && r.size[1] === 416, `the Globe's map is a cube's faces, bent round a ball (${r.size})`);
+check(r.on && r.size[0] === 624 && r.size[1] === 512, `the Globe's map is a cube's faces, bent round a ball (${r.size})`);
 check(r.trips.every(d => d >= 0 && d < 0.6), `a spot's pixel picks that spot, near and far (off by ${r.trips.map(d => d.toFixed(2))} tiles)`);
 check(r.back === true, "the far side of the ball counts as behind");
 check(r.space === null, "a click on the sky picks nothing");
@@ -168,7 +168,9 @@ check(edges < 2, `scrolling across the edges between faces by a corner doesn't t
 const mm = await pg.evaluate(() => {
   newGame(3, 0, 2, 4); $("startScreen").hidden = true; running = false; readWorld();
   const out = { on: WorldMap.on, trips: [], order: [] };
-  for (const [x, y] of [[100.5, 50.5], [300.5, 140.5], [470.5, 300.5], [20.5, 400.5]]) {
+  // (Spots placed for faces of 160 tiles, at the same places on any.)
+  const N = MW / 3, B0 = MH - N, k = N / 160;
+  for (const [x, y] of [[100.5 * k, 50.5 * k], [300.5 * k, 140.5 * k], [470.5 * k, B0 + 44.5 * k], [20.5 * k, B0 + 144.5 * k]]) {
     const [mx, my] = WorldMap.of(x, y), [bx, by] = WorldMap.toMap(mx, my);
     out.trips.push(Math.hypot(...cubeDelta(x, y, bx, by)));
   }

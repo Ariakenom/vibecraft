@@ -51,7 +51,7 @@ const R3 = {
 // The faces (cube.rs `FACES`): each one's middle, its x ("east") and y
 // ("south") directions, and its corner in the atlas. Checked against the
 // game's own at load (`cubeCheck`).
-const CUBE_N = 160, CUBE_GAP = 96, CUBE_B0 = CUBE_N + CUBE_GAP;
+const CUBE_N = 208, CUBE_GAP = 96, CUBE_B0 = CUBE_N + CUBE_GAP;
 const CUBE_FACES = [
   { c: [1, 0, 0], u: [0, 0, 1], v: [0, 1, 0], at: [0, 0] },
   { c: [0, 0, 1], u: [-1, 0, 0], v: [0, 1, 0], at: [CUBE_N, 0] },
@@ -1091,6 +1091,30 @@ function boatModel(kind, owner) {
       top = 0.68; mx = 0.16; mz = -0.21;
       break;
     }
+    case K.Battleship: {
+      // Long and broad, dark grey: two triple turrets forward, one aft, a
+      // tall tower of a bridge, a broad funnel, secondary guns along the sides.
+      const STEEL = "#77818a";
+      hull(-0.95, 1.05, 0.42, 0.24, STEEL, "#8d969d", team, { stern: 0.6, sheer: 0.03, taper: 0.45, point: 1.7, rake: 0.12, strake: 0.03, n: 16 });
+      const turret = (x, dir, lift = 0) => {
+        on(cyl(0.1, 0.11, 0.04 + lift, 10), DARKGREY, x, 0.02 + lift / 2);
+        const tb = box(0.2, 0.08, 0.17), p = tb.attributes.position;
+        for (let i = 0; i < p.count; i++) if (p.getY(i) > 0 && p.getX(i) * dir > 0) p.setX(i, p.getX(i) * 0.6);
+        tb.computeVertexNormals(); on(tb, STEEL, x, 0.08 + lift);
+        for (const z of [-0.05, 0, 0.05]) on(cyl(0.014, 0.017, 0.3, 6).rotateZ(Math.PI / 2), BLACK, x + dir * 0.24, 0.085 + lift, z);
+      };
+      turret(0.62, 1); turret(0.36, 1, 0.07); turret(-0.6, -1);
+      on(box(0.32, 0.14, 0.26), STEEL, 0.06, 0.07);                                         // the superstructure
+      on(box(0.16, 0.24, 0.16), STEEL, 0.12, 0.26); on(box(0.165, 0.03, 0.165), BLACK, 0.12, 0.34);   // the tower and its windows
+      on(box(0.1, 0.06, 0.1), "#8d969d", 0.12, 0.41);
+      on(cyl(0.008, 0.012, 0.38, 5), DARKGREY, 0.1, 0.62); on(box(0.012, 0.012, 0.22), DARKGREY, 0.1, 0.7); on(box(0.12, 0.045, 0.012), DARKGREY, 0.1, 0.78);   // mast and radar
+      { const f = cyl(0.075, 0.09, 0.26, 10); f.scale(1, 1, 0.8); on(f, STEEL, -0.18, 0.2); on(cyl(0.08, 0.08, 0.04, 10).scale(1, 1, 0.8), team, -0.18, 0.31); on(cyl(0.07, 0.07, 0.02, 10).scale(1, 1, 0.8), BLACK, -0.18, 0.34); }   // the funnel
+      on(box(0.18, 0.08, 0.2), STEEL, -0.34, 0.04);
+      for (const sd of [-1, 1]) for (const x of [-0.3, -0.05, 0.2]) { on(cyl(0.03, 0.03, 0.03, 8), DARKGREY, x, 0.035, sd * 0.16); on(cyl(0.008, 0.008, 0.1, 5).rotateX(Math.PI / 2), BLACK, x, 0.04, sd * 0.22); }   // secondary guns
+      m.flag(0.16, 0.1, team, -0.9, H.at(-0.85).y + 0.3, 0); on(cyl(0.006, 0.006, 0.3, 4), DARKGREY, -0.85, 0.15);
+      top = 0.86; mx = 0.1;
+      break;
+    }
   }
   t.flag(0.14, 0.07, team, 0.07, 0, 0);
   // (A carrier is drawn larger, to look big beside the aircraft it carries.)
@@ -1259,6 +1283,94 @@ function buildingModel(kind, owner) {
       m.add(cyl(0.025, 0.025, 1.0, 5), DARKWOOD, 1.25, 0.5, -1.25); m.flag(0.3, 0.18, team, 1.4, 0.88, -1.25);
       break;
     }
+    // The upgrade facilities.
+    case K.Blacksmith: {
+      // A stone smithy with a tall chimney, an open front with the forge's
+      // glow, an anvil on a stump, and a rack of blades.
+      m.add(box(1.45, 0.72, 1.1), "#857a6a", 0, 0.36, -0.15);
+      m.add(roof(1.6, 1.25, 0.45), "#4e4036", 0, 0.72, -0.15);
+      m.add(box(0.34, 1.45, 0.34), "#6f6658", 0.48, 0.73, -0.38).add(box(0.4, 0.08, 0.4), "#4b443b", 0.48, 1.48, -0.38);
+      m.add(box(0.7, 0.45, 0.04), "#2a1d14", -0.15, 0.28, 0.41); // the opening
+      m.add(box(0.42, 0.16, 0.06), "#ff8a2a", -0.15, 0.17, 0.42); // forge fire
+      m.add(cyl(0.13, 0.15, 0.24, 8), DARKWOOD, -0.45, 0.12, 0.72);
+      m.add(box(0.34, 0.1, 0.13), "#3c4047", -0.45, 0.29, 0.72).add(cone(0.05, 0.14, 6).rotateZ(Math.PI / 2), "#3c4047", -0.66, 0.31, 0.72);
+      m.add(box(0.5, 0.05, 0.05), DARKWOOD, 0.45, 0.5, 0.5).add(box(0.04, 0.5, 0.04), DARKWOOD, 0.22, 0.25, 0.5).add(box(0.04, 0.5, 0.04), DARKWOOD, 0.68, 0.25, 0.5);
+      for (let i = 0; i < 3; i++) m.add(box(0.04, 0.36, 0.015), IRON, 0.3 + i * 0.15, 0.32, 0.53);
+      banner(-0.75, -0.7, 1.2);
+      break;
+    }
+    case K.FieldHospital: {
+      // White canvas tents with red crosses, cots and a red-cross flag.
+      const tent = (x, z, len) => {
+        m.add(roof(len, 0.9, 0.6), "#ece8dc", x, 0.12, z);
+        m.add(box(len - 0.05, 0.12, 0.88), "#ddd6c4", x, 0.06, z);
+        // Red crosses lying on both slopes of the roof, and on both gable ends.
+        for (const sd of [-1, 1]) m.add(box(0.3, 0.015, 0.09).rotateX(sd * 0.927), "#c8322a", x, 0.43, z + sd * 0.23).add(box(0.09, 0.015, 0.3).rotateX(sd * 0.927), "#c8322a", x, 0.43, z + sd * 0.23);
+        // Red crosses on both gable ends.
+        for (const sd of [-1, 1]) m.add(box(0.02, 0.08, 0.26), "#c8322a", x + sd * (len / 2 + 0.012), 0.36, z).add(box(0.02, 0.26, 0.08), "#c8322a", x + sd * (len / 2 + 0.012), 0.36, z);
+      };
+      tent(-0.25, -0.45, 1.3); tent(0.25, 0.45, 1.2);
+      for (const [x, z] of [[-0.7, 0.45], [-0.75, 0.75]]) m.add(box(0.42, 0.06, 0.16), "#f4f1e8", x, 0.14, z).add(box(0.42, 0.1, 0.02), DARKWOOD, x, 0.07, z + 0.08);
+      m.add(cyl(0.02, 0.02, 1.4, 5), DARKWOOD, 0.75, 0.7, -0.75).flag(0.36, 0.24, "#f4f1e8", 0.93, 1.28, -0.75);
+      m.add(box(0.16, 0.05, 0.025), "#c8322a", 0.93, 1.28, -0.735).add(box(0.05, 0.16, 0.025), "#c8322a", 0.93, 1.28, -0.735);
+      break;
+    }
+    case K.RailDepot: {
+      // An engine shed, a stretch of track with a locomotive on it, and a
+      // water tower.
+      hall(2.2, 0.95, 1.1, "#8e4a34", "#4a4f55", 0);
+      for (const z of [0.88, 1.12]) m.add(box(2.9, 0.04, 0.05), "#6b6e73", 0, 0.08, z);
+      for (let i = 0; i < 10; i++) m.add(box(0.08, 0.04, 0.42), DARKWOOD, -1.35 + i * 0.3, 0.05, 1.0);
+      // The locomotive: a black boiler, a cab, a funnel and red wheels.
+      m.add(cyl(0.17, 0.17, 0.85, 12).rotateZ(Math.PI / 2), "#26282b", -0.25, 0.4, 1.0);
+      m.add(box(0.36, 0.46, 0.4), "#2f3236", 0.32, 0.45, 1.0).add(box(0.42, 0.05, 0.46), "#1c1d20", 0.32, 0.7, 1.0);
+      m.add(cyl(0.06, 0.08, 0.24, 8), "#1c1d20", -0.55, 0.66, 1.0).add(box(0.98, 0.06, 0.38), team, 0, 0.2, 1.0);
+      for (const x of [-0.5, -0.2, 0.15, 0.4]) for (const z of [0.82, 1.18]) m.add(cyl(0.09, 0.09, 0.03, 10).rotateX(Math.PI / 2), "#a83228", x, 0.15, z);
+      m.add(cyl(0.22, 0.22, 0.4, 10), "#6b4a2e", 1.15, 1.0, -0.95);
+      for (const [x, z] of [[1.0, -1.1], [1.3, -1.1], [1.0, -0.8], [1.3, -0.8]]) m.add(box(0.05, 0.8, 0.05), DARKWOOD, x, 0.4, z);
+      break;
+    }
+    case K.DrillGround: {
+      // A fenced yard of beaten earth: straw dummies on posts, a row of
+      // targets, a climbing wall, and the sergeant's flag.
+      m.add(box(2.7, 0.06, 2.7), "#a08a66", 0, 0.03, 0);
+      for (let i = 0; i < 9; i++) for (const [x, z, r] of [[-1.35 + i * 0.34, -1.35, 0], [-1.35 + i * 0.34, 1.35, 0], [-1.35, -1.35 + i * 0.34, Math.PI / 2], [1.35, -1.35 + i * 0.34, Math.PI / 2]]) if (!(z === 1.35 && i >= 3 && i <= 5)) m.add(box(0.05, 0.32, 0.05), DARKWOOD, x, 0.16, z);
+      for (const z of [-1.35, 1.35]) m.add(box(2.7, 0.04, 0.03), WOOD, 0, 0.26, z);
+      for (const x of [-1.35, 1.35]) m.add(box(0.03, 0.04, 2.7), WOOD, x, 0.26, 0);
+      for (const [x, z] of [[-0.8, -0.6], [-0.3, -0.6], [0.2, -0.6]]) {   // straw dummies
+        m.add(cyl(0.025, 0.025, 0.6, 5), DARKWOOD, x, 0.3, z).add(cyl(0.11, 0.12, 0.3, 8), "#d9c27a", x, 0.5, z).add(ball(0.08, 1), "#d9c27a", x, 0.74, z).add(box(0.34, 0.04, 0.04), DARKWOOD, x, 0.56, z);
+      }
+      for (const [r, c] of [[0.22, "#efe6d1"], [0.15, team], [0.07, "#efe6d1"]]) { const d = cyl(r, r, 0.03 + (0.22 - r) * 0.1, 14); d.rotateX(Math.PI / 2); m.add(d, c, 0.85, 0.42, -1.15 + (0.22 - r) * 0.05); }
+      m.add(box(0.05, 0.4, 0.05), DARKWOOD, 0.85, 0.2, -1.17);
+      m.add(box(0.9, 0.6, 0.08), "#8a6a44", 0.3, 0.3, 0.55);                 // the climbing wall
+      for (let i = 0; i < 4; i++) m.add(box(0.92, 0.03, 0.1), DARKWOOD, 0.3, 0.1 + i * 0.15, 0.55);
+      banner(-1.0, 0.9, 1.3);
+      break;
+    }
+    case K.SatelliteUplink: {
+      // A white dome, a control block, and a big dish on a pedestal that
+      // tracks the satellite (`updateCampfires`).
+      m.add(box(1.7, 0.12, 1.7), "#9a978f", 0, 0.06, 0);
+      m.add(box(0.7, 0.4, 0.5), "#d9d6cc", -0.45, 0.32, 0.5).add(box(0.72, 0.04, 0.52), "#55595f", -0.45, 0.54, 0.5);
+      m.add(new THREE.SphereGeometry(0.3, 14, 8, 0, Math.PI * 2, 0, Math.PI / 2), "#f2f0ea", -0.45, 0.12, -0.45);
+      m.add(cyl(0.12, 0.2, 0.7, 10), "#c9c5b8", 0.35, 0.47, -0.05);
+      for (const [x, z] of [[0.6, 0.6], [0.2, 0.7]]) m.add(cyl(0.01, 0.01, 0.9, 4), IRON, x, 0.55, z).add(ball(0.03, 0), "#c8322a", x, 1.0, z);
+      banner(-0.75, -0.75, 1.0);
+      break;
+    }
+    case K.RadarStation: {
+      // A concrete pad, an operators' hut with aerials, and a lattice mast;
+      // the dish on top turns (`updateCampfires`).
+      m.add(box(1.7, 0.12, 1.7), "#9a978f", 0, 0.06, 0);
+      m.add(box(0.75, 0.5, 0.55), "#c9c5b8", -0.4, 0.37, 0.45).add(box(0.8, 0.05, 0.6), "#55595f", -0.4, 0.64, 0.45);
+      m.add(box(0.5, 0.18, 0.03), "#3b6f8f", -0.4, 0.42, 0.73);
+      m.add(cyl(0.012, 0.012, 0.6, 4), IRON, -0.65, 0.95, 0.35).add(cyl(0.012, 0.012, 0.4, 4), IRON, -0.2, 0.85, 0.55);
+      for (const [x, z] of [[0.18, -0.48], [0.62, -0.48], [0.18, -0.04], [0.62, -0.04]]) m.add(box(0.05, 1.6, 0.05).rotateX((z + 0.26) * -0.25).rotateZ((x - 0.4) * -0.25), "#8f969e", x - (x - 0.4) * 0.2, 0.8, z - (z + 0.26) * 0.2);
+      for (const y of [0.4, 0.8, 1.2]) m.add(box(0.42 - y * 0.12, 0.04, 0.04), "#8f969e", 0.4, y, -0.26 + (0.21 - y * 0.06)).add(box(0.42 - y * 0.12, 0.04, 0.04), "#8f969e", 0.4, y, -0.26 - (0.21 - y * 0.06));
+      m.add(box(0.3, 0.08, 0.3), "#6f757c", 0.4, 1.62, -0.26);
+      banner(-0.75, -0.75, 1.1);
+      break;
+    }
     case K.Farm:
       m.add(box(2.9, 0.08, 2.9), "#6e5232", 0, 0.03, 0);
       for (let i = 0; i < 7; i++) m.add(box(2.6, 0.14, 0.16), i % 2 ? "#a7b44a" : "#93a541", 0, 0.12, -1.2 + i * 0.4);
@@ -1382,7 +1494,8 @@ function glbName(kind) {
     [K.BauxiteMine]: "BauxiteMine", [K.PowerPlant]: "PowerPlant", [K.HaberBosch]: "HaberBosch", [K.RadioFactory]: "RadioFactory", [K.TankWorks]: "TankWorks", [K.Airfield]: "Airfield",
     [K.RocketArtillery]: "RocketArtillery", [K.Jet]: "Jet", [K.TowerBlock]: "TowerBlock", [K.UraniumMine]: "UraniumMine", [K.Reactor]: "Reactor",
     [K.CarPlant]: "CarPlant", [K.TvPlant]: "TvPlant", [K.MissileSilo]: "MissileSilo",
-    [K.Sawmill]: "Lumbermill", [K.Stoneworks]: "Stoneworks", [K.Kiln]: "Kiln", [K.AirDefense]: "AirDefense", [K.Pasture]: "Pasture" };
+    [K.Sawmill]: "Lumbermill", [K.Stoneworks]: "Stoneworks", [K.Kiln]: "Kiln", [K.AirDefense]: "AirDefense", [K.Pasture]: "Pasture",
+    [K.Blacksmith]: "Blacksmith", [K.FieldHospital]: "FieldHospital", [K.RailDepot]: "RailDepot", [K.RadarStation]: "RadarStation", [K.DrillGround]: "DrillGround", [K.SatelliteUplink]: "SatelliteUplink" };
   return GLB_NAMES[kind];
 }
 const AO_STRENGTH = 0.9;
@@ -1603,11 +1716,10 @@ function jobTool(job) {
   return g;
 }
 
-// The same job shows from far off in the hat and shirt: the worker's body
-// with those two recoloured (the team's band and scarf stay). [hat, shirt].
+// Each job has a shirt colour and its own hat with a team band.
 const JOB_DRESS = {
-  axe: ["#7a4a2a", "#a23b2c"], pick: ["#73777d", "#5f6168"], hammer: [null, "#c0702a"], shovel: ["#8f5f3c", "#a35a34"],
-  fork: [null, "#718f4c"], bow: ["#3f5a2c", "#566f3a"], basket: [null, "#e6dcc6"], spanner: ["#3c3f46", "#50545c"], paper: ["#2c2c2e", "#d8d2c0"],
+  axe: "#a23b2c", pick: "#5f6168", hammer: "#c0702a", shovel: "#a35a34",
+  fork: "#718f4c", bow: "#566f3a", basket: "#e6dcc6", spanner: "#50545c", paper: "#d8d2c0",
 };
 // And the hat itself: each job its own shape, with the team's colour on it.
 // Built in the model's own space (the head's top is near y = 0.6, the face
@@ -1674,24 +1786,19 @@ function jobBody(job, owner) {
   const geo = cachedModel(K.Worker, owner).body.clone();
   const col = geo.attributes.color.array;
   const BODY = RIG_BONES.indexOf("body"), HEAD = RIG_BONES.indexOf("head");
-  // Straw is yellower than skin, the tunic lighter than the belt. Each
-  // vertex keeps its own shade (the baked shadowing) under the new colour.
-  const straw = new THREE.Color("#e0c46a"), tunic = new THREE.Color("#c9ad78");
-  const hat = dress[0] && new THREE.Color(dress[0]), shirt = dress[1] && new THREE.Color(dress[1]);
-  // A job with a hat of its own: the straw hat and its band fold away into
-  // the head (`jobHat` goes on instead).
-  const ownHat = !!jobHat(job, owner), pos = geo.attributes.position.array, hp = m.pivots.head;
+  const shirt = new THREE.Color(dress), ownHat = !!jobHat(job, owner);
+  const pos = geo.attributes.position.array;
   for (let k = 0; k < m.bone.length; k++) {
-    const r = col[k * 3], g = col[k * 3 + 1], b = col[k * 3 + 2], bone = Math.round(m.bone[k]);
-    const isStraw = bone === HEAD && !m.team[k] && r > 0.2 && b / r < 0.27 && g / r > 0.4;
-    if (ownHat && bone === HEAD && (isStraw || m.team[k])) { pos[k * 3] = hp[0]; pos[k * 3 + 1] = hp[1] + 0.05; pos[k * 3 + 2] = hp[2]; continue; }
-    if (m.team[k]) continue;
-    let to = null, from = null;
-    if (isStraw && hat) { to = hat; from = straw; }
-    else if (bone === BODY && shirt && g / r > 0.6) { to = shirt; from = tunic; }
-    if (!to) continue;
-    const f = r / from.r;
-    col[k * 3] = to.r * f; col[k * 3 + 1] = to.g * f; col[k * 3 + 2] = to.b * f;
+    const bone = Math.round(m.bone[k]), i = k * 3;
+    if (ownHat && bone === HEAD && pos[i + 1] > 0.612) {
+      // Fold everything above the job hat's base (including the sprig and
+      // the brim, which starts at 0.614) into the centre of the cap.
+      pos[i] = pos[i + 2] = 0; pos[i + 1] = 0.612;
+    } else if (bone === BODY && m.team[k]) {
+      // Only the tunic is team-painted on this bone. Keep its baked shading.
+      const a = m.ao[k];
+      col[i] = shirt.r * a; col[i + 1] = shirt.g * a; col[i + 2] = shirt.b * a;
+    }
   }
   jobBodies.set(key, geo);
   return geo;
@@ -1778,7 +1885,7 @@ function initRenderer() {
   scene.add(R3.stones);
   // Missiles from air defenses: a white body with a dark nose.
   const mg = new THREE.CylinderGeometry(0.05, 0.05, 0.55, 8).rotateZ(Math.PI / 2);
-  R3.missiles = new THREE.InstancedMesh(mg, withFow(new THREE.MeshLambertMaterial({ color: "#f2f1ea", emissive: "#3a3020" })), 32);
+  R3.missiles = new THREE.InstancedMesh(mg, withFow(new THREE.MeshLambertMaterial({ color: "#f2f1ea", emissive: "#3a3020" })), 64);
   R3.missiles.frustumCulled = false;
   scene.add(R3.missiles);
   // Rockets from rocket artillery: an olive body, a red nose, fins and a
@@ -1797,8 +1904,20 @@ function initRenderer() {
   R3.puffs = [];
   Fx.build(scene);
   buildBlobs(scene);
-  // Bullets: thin bright tracers, too fast to be anything else.
-  R3.tracers = new THREE.InstancedMesh(new THREE.BoxGeometry(0.34, 0.016, 0.016), new THREE.MeshBasicMaterial({ color: "#ffe9a6", transparent: true, opacity: 0.85, depthWrite: false }), 128);
+  // A bomber's bomb: a dark olive body, a blunt nose, a box of fins at the
+  // tail, nose first along +x like the arrows.
+  const bm = new Model();
+  bm.add(cyl(0.075, 0.06, 0.34, 10), "#4a5040", 0, 0, 0).add(ball(0.075, 1), "#3c4134", 0, 0.17, 0).add(cone(0.06, 0.12, 10).rotateX(Math.PI), "#3c4134", 0, -0.22, 0);
+  for (let k = 0; k < 4; k++) bm.add(box(0.012, 0.13, 0.15).rotateY(k * Math.PI / 2), "#2e3229", Math.cos(k * Math.PI / 2) * 0.05, -0.27, Math.sin(k * Math.PI / 2) * 0.05);
+  bm.add(cyl(0.077, 0.077, 0.025, 10), "#c9a23a", 0, 0.08, 0); // a yellow band
+  R3.bombs = new THREE.InstancedMesh(bm.build().rotateZ(-Math.PI / 2), withFow(new THREE.MeshLambertMaterial({ vertexColors: true })), 32);
+  R3.bombs.frustumCulled = false; R3.bombs.count = 0;
+  scene.add(R3.bombs);
+  // Bullets: bright tracer streaks, longer the further they have flown, so
+  // a burst of fire reads as lines drawn from the guns to their targets.
+  // The box runs from x -1 to 0: scaled along x to the streak's length,
+  // with its head where the bullet is.
+  R3.tracers = new THREE.InstancedMesh(new THREE.BoxGeometry(1, 0.022, 0.022).translate(-0.5, 0, 0), new THREE.MeshBasicMaterial({ color: "#ffd98a", transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false }), 320);
   R3.tracers.frustumCulled = false; R3.tracers.count = 0;
   scene.add(R3.tracers);
   // Muzzle flashes: a glowing burst at the end of the gun for a few frames.
@@ -2365,6 +2484,21 @@ function tuftGeometry() {
   }
   return m.build();
 }
+// Eight cupped petals share the old octahedron's triangle budget.
+function flowerGeometry() {
+  const vertices = [];
+  for (let i = 0; i < 8; i++) {
+    const a = i * Math.PI / 4;
+    vertices.push(0, 0.25, 0);
+    for (const edge of [a + 0.32, a - 0.32]) {
+      vertices.push(0.064 * Math.cos(edge), 0.272 + (i % 2) * 0.009, 0.064 * Math.sin(edge));
+    }
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.BufferAttribute(new Float32Array(vertices), 3));
+  g.computeVertexNormals();
+  return g;
+}
 function swayPatch(sh) {
   sh.uniforms.uTime = timeUniform;
   sh.uniforms.uSway = swayUniform;
@@ -2392,13 +2526,15 @@ function buildTufts() {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, side: THREE.DoubleSide });
   withFow(mat, swayPatch);
   R3.tufts = inBlocks(spots, tuftGeometry(), mat);
-  const fmat = new THREE.MeshLambertMaterial({ color: "#ffffff" });
+  const fmat = new THREE.MeshLambertMaterial({ side: THREE.DoubleSide });
   withFow(fmat, swayPatch);
-  // (8 triangles each, as small as they are: a 20-sided ball drew 0.2
-  // million triangles of flowers.)
-  R3.flowers = inBlocks(spots.filter(s => s[2] < 0.12), new THREE.OctahedronGeometry(0.05, 0).scale(1, 0.6, 1).translate(0.02, 0.26, 0), fmat);
+  R3.flowers = inBlocks(spots.filter(s => s[2] < 0.12), flowerGeometry(), fmat);
   const palette = ["#f2efe4", "#f3d55b", "#c58ad8", "#e98a5e"].map(c => new THREE.Color(c));
-  for (const m of R3.flowers.children) m.userData.spots.forEach((s, i) => m.setColorAt(i, palette[Math.floor(s[2] * 33) % 4]));
+  // Neighbours tend to bloom together, with scattered accents between patches.
+  for (const m of R3.flowers.children) m.userData.spots.forEach(([x, y, roll], i) => {
+    const shade = vnoise(x / 4, y / 4, 73) + (roll - 0.06) * 1.5;
+    m.setColorAt(i, palette[shade < 0.36 ? 0 : shade < 0.55 ? 1 : shade < 0.7 ? 2 : 3]);
+  });
   // A few pebbles in the grass, with the stone surface (8 triangles: a
   // 12-sided one drew 0.4 million triangles of pebbles).
   const pg = new THREE.OctahedronGeometry(0.06, 0).scale(1, 0.55, 0.8).translate(0, 0.015, 0);
@@ -2733,17 +2869,7 @@ function worldToScreen(x, y, h) {
 // (closest to the cursor within a few pixels), which is far more forgiving
 // than a ray. Buildings and resources use a ray against their meshes.
 function pickAt(sx, sy) {
-  // (Distances relative to each unit's reach: 20 px, more for the big boats.)
-  let best = null, bd = 1;
-  for (let i = 0; i < entCount; i++) {
-    const k = E(i, F.kind); if (isBld(k)) continue;
-    const o = R3.objs.get(E(i, F.id)); if (!o) continue;
-    const p = worldToScreen(o.root.position.x, o.root.position.z, o.root.position.y + o.height * 0.5);
-    const r = isNaval(k) ? 20 * BOAT_SCALE : 20;
-    const d = ((p.x - sx) ** 2 + (p.y - sy) ** 2) / (r * r);
-    if (d < bd) { bd = d; best = { x: E(i, F.x), y: E(i, F.y), id: E(i, F.id), what: "unit" }; }
-  }
-  if (best) return best;
+  // Buildings and resources first, by a ray against their meshes.
   pickRay(sx, sy);
   const targets = _pickTargets;
   targets.length = 0;
@@ -2752,8 +2878,25 @@ function pickAt(sx, sy) {
   // The ground: walked over the height grid (`groundHit`), not tested
   // against the terrain mesh; a building or resource in front of it wins.
   const ray = R3.raycaster.ray, tg = R3.terrain ? groundHit(ray) : -1;
-  const hit = R3.raycaster.intersectObjects(targets, false)[0];
-  if (!hit || (tg >= 0 && tg < hit.distance)) {
+  let hit = R3.raycaster.intersectObjects(targets, false)[0];
+  if (hit && tg >= 0 && tg < hit.distance) hit = null;
+  // Units: the nearest on screen within 20 px (more for the big boats) of
+  // the cursor. Over a building only one right under the cursor (8 px), so
+  // workers standing by a building don't take clicks meant for it.
+  // (Skipping units round the back of the camera: projected, they land
+  // mirrored on the screen, and a click once picked a far-off boat.)
+  let best = null, bd = hit ? 0.16 : 1;
+  for (let i = 0; i < entCount; i++) {
+    const k = E(i, F.kind); if (isBld(k)) continue;
+    const o = R3.objs.get(E(i, F.id)); if (!o || !o.root.visible) continue;
+    const p = worldToScreen(o.root.position.x, o.root.position.z, o.root.position.y + o.height * 0.5);
+    if (p.behind) continue;
+    const r = isNaval(k) ? 20 * BOAT_SCALE : 20;
+    const d = ((p.x - sx) ** 2 + (p.y - sy) ** 2) / (r * r);
+    if (d < bd) { bd = d; best = { x: E(i, F.x), y: E(i, F.y), id: E(i, F.id), what: "unit" }; }
+  }
+  if (best) return best;
+  if (!hit) {
     if (tg >= 0) return { x: ray.origin.x + ray.direction.x * tg, y: ray.origin.z + ray.direction.z * tg, what: "ground" };
     return screenToGround(sx, sy);
   }
@@ -2814,6 +2957,8 @@ function campfire() {
   return g;
 }
 function updateCampfires(now) {
+  // Radar dishes turn, one sweep every 4 seconds.
+  if (R3.dishes) { R3.dishes = R3.dishes.filter(d => d.parent && d.parent.parent); for (const d of R3.dishes) d.rotation.y = now * (d.userData.slow ? 0.00012 : 0.00157) + d.id; }
   if (!R3.flames) return;
   R3.flames = R3.flames.filter(f => f.parent && f.parent.parent && f.parent.parent.parent);
   for (const f of R3.flames) { const s = 0.85 + 0.2 * Math.sin(now * 0.017 + f.id) + 0.1 * Math.sin(now * 0.041); f.scale.set(1, s, 1); f.rotation.y = now * 0.002; }
@@ -2837,6 +2982,34 @@ function makeObj(i) {
     // A dock turns its pier (+z) to the water beside it.
     if (kind === K.Dock) root.rotation.y = waterSide(o.x, o.y, s);
     if (kind === K.Capitol) { o.campfire = campfire(); root.add(o.campfire); }
+    if (kind === K.RadarStation) {
+      if (!R3.dishGeo) {
+        const d = new Model();
+        // (A closed shallow funnel, not a cap of a sphere: seen from inside,
+        // a single-sided cap's faces are culled and the dish vanished.)
+        d.add(cyl(0.5, 0.12, 0.14, 18).rotateX(-Math.PI / 2 + 0.35), "#e6e8ea", 0, 0.05, 0.1);
+        d.add(cyl(0.015, 0.015, 0.5, 4).rotateX(Math.PI / 2), "#6f757c", 0, 0, -0.1).add(ball(0.04, 0), "#c8322a", 0, 0, -0.36);
+        d.add(cyl(0.05, 0.06, 0.18, 6), "#6f757c", 0, -0.12, 0.05);
+        R3.dishGeo = d.build();
+      }
+      o.dish = new THREE.Mesh(R3.dishGeo, entMat); o.dish.castShadow = true;
+      o.dish.position.set(0.4, 1.86, -0.26); o.dish.userData.obj = o;
+      root.add(o.dish);
+      (R3.dishes ??= []).push(o.dish);
+    }
+    if (kind === K.SatelliteUplink) {
+      if (!R3.bigDishGeo) {
+        const d = new Model();
+        d.add(cyl(0.62, 0.16, 0.18, 22).rotateX(-0.9), "#eef0f2", 0, 0.1, 0);
+        d.add(cyl(0.015, 0.015, 0.7, 4).rotateX(-0.9), "#6f757c", 0, 0.38, -0.2).add(cyl(0.05, 0.05, 0.08, 8), "#3c4047", 0, 0.62, -0.42);
+        d.add(box(0.2, 0.18, 0.2), "#8f969e", 0, -0.08, 0);
+        R3.bigDishGeo = d.build();
+      }
+      o.dish = new THREE.Mesh(R3.bigDishGeo, entMat); o.dish.castShadow = true;
+      o.dish.position.set(0.35, 0.95, -0.05); o.dish.userData.obj = o; o.dish.userData.slow = true;
+      root.add(o.dish);
+      (R3.dishes ??= []).push(o.dish);
+    }
   } else if (mdl.rig) {
     root.remove(body);
     makeRigged(o, mdl);
@@ -3669,7 +3842,7 @@ function addBlob(x, h, y, w, d = w, turn = 0) {
 // round puffs, hard little blocks (chips, debris) and glowing sparks. Only
 // drawing: nothing here touches the game, so it can use Math.random.
 // Each spawns only where the player can see (the "Small effects" setting).
-const FX_MAX = 700;
+const FX_MAX = 1000;
 const Fx = {
   list: [], meshes: null,
   build(scene) {
@@ -3784,7 +3957,7 @@ function fxHit(x, y, building, metal) {
 // earth (or a tall splash on water), clods flying out. Rockets are biggest.
 function fxBlast(x, y, kind) {
   if (!fxSeen(x, y)) return;
-  const big = kind === K.RocketArtillery ? 1.4 : kind === K.Trebuchet ? 0.8 : 1;
+  const big = kind === K.RocketArtillery ? 1.4 : kind === K.Trebuchet ? 0.8 : kind === K.Battleship ? 2.0 : kind === K.Ironclad ? 1.6 : kind === K.Galleon || kind === K.Destroyer ? 1.25 : 1;
   const h = groundAt(x, y);
   if (fxOnWater(x, y)) {
     for (let k = 0; k < 16; k++) Fx.add(0, x + fxRnd(-0.25, 0.25) * big, WATER_Y + 0.05, y + fxRnd(-0.25, 0.25) * big, fxRnd(-0.8, 0.8), fxRnd(3, 5.5) * big, fxRnd(-0.8, 0.8), fxRnd(700, 1100), 0.1 * big, 0.06, FX_FOAM, 9.8, 0.3);
@@ -3803,6 +3976,41 @@ function fxBlast(x, y, kind) {
   fxDustRing(x, y, 0.35 * big, 10);
 }
 
+// A bomber's bomb goes off: a fireball, a ring of dust rolling out over the
+// splash, debris thrown high, and a column of black smoke.
+function fxBomb(x, y) {
+  if (!fxSeen(x, y)) return;
+  const h = groundAt(x, y);
+  if (fxOnWater(x, y)) {
+    for (let k = 0; k < 40; k++) Fx.add(0, x + fxRnd(-0.5, 0.5), WATER_Y + 0.05, y + fxRnd(-0.5, 0.5), fxRnd(-1.2, 1.2), fxRnd(4, 8), fxRnd(-1.2, 1.2), fxRnd(900, 1500), 0.14, 0.1, FX_FOAM, 9.8, 0.3);
+    fxDustRing(x, y, 1.2, 20, FX_FOAM);
+    return;
+  }
+  for (let k = 0; k < 8; k++) Fx.add(2, x + fxRnd(-0.4, 0.4), h + fxRnd(0.1, 0.7), y + fxRnd(-0.4, 0.4), fxRnd(-1.2, 1.2), fxRnd(0.8, 2), fxRnd(-1.2, 1.2), fxRnd(220, 400), fxRnd(0.25, 0.4), fxRnd(0.55, 0.8), [1.6, 0.7, 0.2], 0, 3);
+  for (let k = 0; k < 16; k++) {
+    const a = fxRnd(0, 6.283), sp = fxRnd(1.5, 5);
+    Fx.add(1, x, h + 0.2, y, Math.cos(a) * sp, fxRnd(3, 7), Math.sin(a) * sp, fxRnd(1200, 1800), fxRnd(0.08, 0.16), fxRnd(0.08, 0.16), k % 2 ? FX_DUST2 : [0.25, 0.22, 0.2], 9.8, 0.2);
+  }
+  fxBlast(x, y, K.RocketArtillery);
+  fxDustRing(x, y, 1.3, 14, FX_DUST2);
+  for (let k = 0; k < 12; k++) Fx.add(0, x + fxRnd(-0.35, 0.35), h + fxRnd(0.2, 0.6), y + fxRnd(-0.35, 0.35), fxRnd(-0.15, 0.15), fxRnd(0.6, 1.4), fxRnd(-0.15, 0.15), fxRnd(2200, 3200), fxRnd(0.25, 0.35), fxRnd(0.7, 1.0), [0.13, 0.12, 0.12], -0.1, 0.4);
+}
+
+// Contrails: white trails from an aircraft's wingtips (a jet's and a
+// bomber's engines), drifting and spreading as they fade. A fighter leaves
+// a fainter single one.
+function fxContrail(o, kind) {
+  if (o.fxGone < 0.12) return;
+  o.fxGone = 0;
+  if (!fxSeen(o.x, o.y)) return;
+  const bx = -Math.cos(-o.face), by = -Math.sin(-o.face), h = o.root.position.y + 0.06;
+  const span = kind === K.Bomber ? 0.42 : kind === K.Jet ? 0.3 : 0;
+  for (const sd of span ? [-1, 1] : [0]) {
+    const px = o.x + bx * 0.35 - by * sd * span, pz = o.y + by * 0.35 + bx * sd * span;
+    Fx.add(0, px, h, pz, bx * 0.15, 0.03, by * 0.15, span ? 1000 : 600, 0.05, span ? 0.12 : 0.08, [0.93, 0.95, 0.97], -0.02, 0.8);
+  }
+}
+
 // Kinds that throw up dust as they go, and how much (0..1).
 function fxDustOf(kind) {
   if (isMounted(kind)) return 1;
@@ -3812,7 +4020,7 @@ function fxDustOf(kind) {
 // Called for each moving unit with how far it went this frame.
 function fxTrail(o, kind, dist) {
   o.fxGone = (o.fxGone || 0) + dist;
-  if (isAir(kind)) return;
+  if (isAir(kind)) { fxContrail(o, kind); return; }
   const naval = isNaval(kind), step = naval ? 0.35 : 0.5;
   if (o.fxGone < step) return;
   o.fxGone = 0;
@@ -3915,7 +4123,9 @@ function updateResources() {
     const v = 0.85 + h2 * 0.3;
     if (!m.instanceColor) m.setColorAt(m.count, _c.setRGB(v, v, v)); // (makes the colour array, once)
     const ca = m.instanceColor.array, co = m.count * 3;
-    ca[co] = v; ca[co + 1] = v; ca[co + 2] = v;
+    // Give neighbouring trees different warm/cool casts, independent of height.
+    const warmth = kind === 1 ? (hash2(tx + 31, ty + 73) - 0.5) * 0.66 : 0;
+    ca[co] = v * (1 + warmth); ca[co + 1] = v; ca[co + 2] = v * (1 - warmth);
     m.userData.res[m.count * 2] = tx; m.userData.res[m.count * 2 + 1] = ty;
     m.count++;
   }
@@ -3932,73 +4142,104 @@ function updateResources() {
 // simulation moves them in a straight line on the ground; height and tilt
 // are worked out here from how far along the way they are.
 const _e = new THREE.Euler();
+// Fired in bursts: draw a few streaks one behind the other for each shot.
+const burstOf = k => k === K.MachineGunner || k === K.Infantry || k === K.Fighter ? 3 : 1;
 function updateArrows(alpha) {
-  const a = R3.arrows, st = R3.stones, ms = R3.missiles, rk = R3.rockets, tr = R3.tracers, S = PROJ_STRIDE;
-  let na = 0, ns = 0, nm = 0, nr = 0, nt = 0;
+  const a = R3.arrows, st = R3.stones, ms = R3.missiles, rk = R3.rockets, tr = R3.tracers, bm = R3.bombs, S = PROJ_STRIDE;
+  let na = 0, ns = 0, nm = 0, nr = 0, nt = 0, nb = 0;
   for (let i = 0; i < Math.min(projCount, 256); i++) {
     const b = i * S, x = projBuf[b], y = projBuf[b + 1], px = projBuf[b + 2], py = projBuf[b + 3];
-    const sx = projBuf[b + 4], sy = projBuf[b + 5], shooter = projBuf[b + 6], atBuilding = projBuf[b + 7];
+    const sx = projBuf[b + 4], sy = projBuf[b + 5], shooter = projBuf[b + 6], at = projBuf[b + 7];
+    const atBuilding = at === 1, atAir = at === 2;
     const tx = projBuf[b + 8], ty = projBuf[b + 9];
     const [ix, iy] = lerpXY(px, py, x, y, alpha);
     // Which way it flies: towards the target (over a seam the short way).
     let [dx, dy] = GLOBE.on ? cubeDelta(ix, iy, tx, ty) : [tx - ix, ty - iy], d = Math.hypot(dx, dy);
     if (d < 1e-3) { dx = x - px; dy = y - py; d = Math.hypot(dx, dy) || 1; }
     dx /= d; dy /= d;
+    // What it hits: a plane up in the air, a building's walls, or a unit's chest.
+    const toAt = (h) => atAir ? groundAt(tx, ty) + AIR_ALT : h;
+    // A bomb: let go just short of its target, it falls faster and faster,
+    // tipping nose down as it goes.
+    if (shooter === K.Bomber) {
+      const flown = Math.hypot(ix - sx, iy - sy), total = Math.max(0.3, flown + Math.hypot(tx - ix, ty - iy));
+      const t = Math.min(1, flown / total);
+      const h0 = groundAt(sx, sy) + AIR_ALT - 0.25, h1 = groundAt(ix, iy) + (atBuilding ? 0.6 : 0.2);
+      _p.set(ix, h0 + (h1 - h0) * t * t, iy);
+      _q.setFromEuler(_e.set(0, -Math.atan2(dy, dx), Math.atan2(2 * t * (h1 - h0), total), "YZX"));
+      _s.setScalar(1.8);
+      _m4.compose(_p, _q, _s);
+      if (nb < 32) bm.setMatrixAt(nb++, _m4);
+      continue;
+    }
     // The bow: ahead of the shooter, at the height it holds it.
-    const stone = shooter === K.Trebuchet || shooter === K.Cannon || shooter === K.FieldGun || shooter === K.Tank || shooter === K.Galleon || shooter === K.Ironclad || shooter === K.Destroyer;
+    const stone = shooter === K.Trebuchet || shooter === K.Cannon || shooter === K.FieldGun || shooter === K.Tank || shooter === K.Galleon || shooter === K.Ironclad || shooter === K.Destroyer || shooter === K.Battleship;
     // A torpedo runs along the water, drawn like a rocket without the smoke.
     const torpedo = shooter === K.Submarine;
     const rocket = shooter === K.RocketArtillery || torpedo;
-    const bullet = shooter === K.Musketeer || shooter === K.Dragoon || shooter === K.Rifleman || shooter === K.MachineGunner || shooter === K.Infantry || shooter === K.Fighter || shooter === K.Jet;
+    const bullet = shooter === K.Musketeer || shooter === K.Dragoon || shooter === K.Rifleman || shooter === K.MachineGunner || shooter === K.Infantry || shooter === K.Fighter;
     if (bullet) {
-      // A tracer: a short bright streak, straight from the gun to the target.
-      if (nt >= 128) continue;
+      // Tracers: bright streaks from the gun towards the target, growing as
+      // they fly, a few at a time from automatic weapons.
       const air = isAir(shooter);
       const ox = sx + dx * 0.3, oy = sy + dy * 0.3;
       const flown = Math.hypot(ix - ox, iy - oy), total = Math.max(0.3, flown + Math.hypot(tx - ix, ty - iy));
-      const t = Math.min(1, flown / total);
-      const h0 = groundAt(ox, oy) + (air ? AIR_ALT : shooter === K.Dragoon ? 0.72 : 0.5), h1 = groundAt(tx, ty) + (atBuilding ? 0.8 : 0.45);
-      _p.set(ix, h0 + (h1 - h0) * t, iy);
-      _q.setFromEuler(_e.set(0, -Math.atan2(dy, dx), Math.atan2(h1 - h0, total), "YZX"));
-      _s.set(1, 1, 1);
-      _m4.compose(_p, _q, _s);
-      tr.setMatrixAt(nt++, _m4);
+      const h0 = groundAt(ox, oy) + (air ? AIR_ALT : shooter === K.Dragoon ? 0.72 : 0.5), h1 = toAt(groundAt(tx, ty) + (atBuilding ? 0.8 : 0.45));
+      const pitch = Math.atan2(h1 - h0, total);
+      const burst = burstOf(shooter);
+      for (let k = 0; k < burst && nt < 320; k++) {
+        const back = k * 0.55, along = flown - back;
+        if (along < 0.05) break;
+        const t = Math.min(1, along / total);
+        _p.set(ix - dx * back, h0 + (h1 - h0) * t, iy - dy * back);
+        _q.setFromEuler(_e.set(0, -Math.atan2(dy, dx), pitch, "YZX"));
+        _s.set(Math.min(along, air ? 2.2 : 1.5) * (k ? 0.6 : 1), k ? 0.8 : 1.15, k ? 0.8 : 1.15);
+        _m4.compose(_p, _q, _s);
+        tr.setMatrixAt(nt++, _m4);
+      }
       continue;
     }
-    const missile = shooter === K.AirDefense;
-    const fromH = torpedo ? 0.02 : missile ? 1.1 : rocket ? 0.85 : shooter === K.Tower ? 2.5 : shooter === K.Capitol ? 1.9 : shooter === K.Trebuchet ? 1.2 : shooter === K.Cannon || shooter === K.FieldGun ? 0.45 : shooter === K.Tank ? 0.6 : 0.62;
+    const missile = shooter === K.AirDefense || shooter === K.Jet;
+    const fromH = torpedo ? 0.02 : shooter === K.Jet ? AIR_ALT - 0.15 : missile ? 1.1 : rocket ? 0.85 : shooter === K.Tower ? 2.5 : shooter === K.Capitol ? 1.9 : shooter === K.Trebuchet ? 1.2 : shooter === K.Cannon || shooter === K.FieldGun ? 0.45 : shooter === K.Tank ? 0.6 : 0.62;
     const ahead = isBld(shooter) ? 0 : 0.3;
     const ox = sx + dx * ahead, oy = sy + dy * ahead;
-    const toH = torpedo ? 0.03 : missile ? AIR_ALT + 0.3 : atBuilding ? 0.9 : 0.55;
+    const toH = torpedo ? 0.03 : shooter === K.AirDefense ? AIR_ALT + 0.3 : atAir ? AIR_ALT : atBuilding ? 0.9 : 0.55;
     // How far along: distance flown over that plus the distance still to go.
     const flown = Math.hypot(ix - ox, iy - oy);
     const total = Math.max(0.3, flown + Math.hypot(tx - ix, ty - iy));
     const t = Math.min(1, flown / total);
-    const arc = torpedo ? 0 : missile ? total * 0.25 : rocket ? total * 0.22 : shooter === K.Trebuchet ? total * 0.3 : shooter === K.Cannon || shooter === K.Tank ? total * 0.05 : shooter === K.FieldGun ? total * 0.15 : Math.min(1.2, total * 0.12);
+    // (A jet's missile drops off its rail before the motor lights: a dip.)
+    const arc = torpedo ? 0 : shooter === K.Jet ? -Math.min(0.35, total * 0.05) : missile ? total * 0.25 : rocket ? total * 0.22 : shooter === K.Trebuchet ? total * 0.3 : shooter === K.Cannon || shooter === K.Tank ? total * 0.05 : shooter === K.FieldGun ? total * 0.15 : Math.min(1.2, total * 0.12);
     const h0 = groundAt(ox, oy) + fromH, h1 = groundAt(ix, iy) + toH;
     _p.set(ix, h0 + (h1 - h0) * t + arc * 4 * t * (1 - t), iy);
     // Pointing along its path: up as it leaves, down as it lands.
     const pitch = Math.atan2((h1 - h0) / total + arc * 4 * (1 - 2 * t) / total, 1);
     _q.setFromEuler(_e.set(0, -Math.atan2(dy, dx), pitch, "YZX"));
-    _s.setScalar(rocket ? 1.3 : 1);
+    _s.setScalar(rocket ? 1.3 : shooter === K.Jet ? 0.85 : shooter === K.Battleship ? 1.8 : stone && isNaval(shooter) ? 1.35 : 1);
     _m4.compose(_p, _q, _s);
     if (missile) {
-      if (nm < 32) ms.setMatrixAt(nm++, _m4);
-      // A trail of smoke behind it.
-      if (GFX.smoke && Math.random() < 0.5 && R3.puffs.length < 150) R3.puffs.push({ x: _p.x - dx * 0.3, y: _p.z - dy * 0.3, h: _p.y, t0: performance.now(), big: false, seed: Math.random() * 6.28 });
+      if (nm < 64) ms.setMatrixAt(nm++, _m4);
+      // A trail of smoke behind it, and a jet's missile a glowing motor.
+      if (GFX.smoke && Math.random() < (shooter === K.Jet ? 0.8 : 0.5) && R3.puffs.length < 150) R3.puffs.push({ x: _p.x - dx * 0.3, y: _p.z - dy * 0.3, h: _p.y, t0: performance.now(), big: false, seed: Math.random() * 6.28 });
+      if (shooter === K.Jet && GFX.effects) Fx.add(2, _p.x - dx * 0.3, _p.y, _p.z - dy * 0.3, 0, 0, 0, 90, 0.09, 0.03, FX_SPARK);
     } else if (rocket) {
       if (nr < 64) rk.setMatrixAt(nr++, _m4);
       // Smoke behind it: a rocket's trail is thicker than a missile's.
       if (!torpedo && GFX.smoke && Math.random() < 0.7 && R3.puffs.length < 150) R3.puffs.push({ x: _p.x - dx * 0.35, y: _p.z - dy * 0.35, h: _p.y, t0: performance.now(), big: false, seed: Math.random() * 6.28 });
-    } else if (stone) { if (ns < 64) st.setMatrixAt(ns++, _m4); }
+    } else if (stone) {
+      if (ns < 64) st.setMatrixAt(ns++, _m4);
+      // Shells from guns (not stones) glow hot and leave a thin trail.
+      if (shooter !== K.Trebuchet && GFX.effects && Math.random() < 0.6) Fx.add(2, _p.x - dx * 0.15, _p.y, _p.z - dy * 0.15, 0, 0, 0, 160, isNaval(shooter) ? 0.07 : 0.05, 0.015, FX_SPARK);
+    }
     else a.setMatrixAt(na++, _m4);
   }
-  a.count = na; st.count = ns; ms.count = nm; rk.count = nr; tr.count = nt;
+  a.count = na; st.count = ns; ms.count = nm; rk.count = nr; tr.count = nt; bm.count = nb;
   tr.instanceMatrix.needsUpdate = true;
   ms.instanceMatrix.needsUpdate = true;
   rk.instanceMatrix.needsUpdate = true;
   a.instanceMatrix.needsUpdate = true;
   st.instanceMatrix.needsUpdate = true;
+  bm.instanceMatrix.needsUpdate = true;
 }
 
 function updateRally() {

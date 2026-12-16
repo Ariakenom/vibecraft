@@ -212,6 +212,9 @@ pub enum Kind {
     Whaler = 31,
     /// Modern: a floating airfield. Aircraft refuel next to it.
     Carrier = 30,
+    /// Atomic: the biggest guns afloat. Slow, armoured, it outranges
+    /// everything on the coast but rocket artillery.
+    Battleship = 32,
     Capitol = 64,
     Barracks = 65,
     Range = 66,
@@ -273,7 +276,54 @@ pub enum Kind {
     Kiln = 117,
     /// Stands on the shore and builds boats, which come out on the water.
     Dock = 118,
+    /// Upgrade facilities: each, while it stands with its full crew, makes
+    /// everything its owner has better in one way (`Upgrade`). A second of
+    /// the same kind adds nothing more.
+    Blacksmith = 119,
+    FieldHospital = 120,
+    RailDepot = 121,
+    RadarStation = 122,
+    DrillGround = 123,
+    SatelliteUplink = 124,
 }
+
+/// What the upgrade facilities do, while one stands with its full crew.
+/// A bit each in a player's set (`Game::upgrades_of`).
+#[derive(Clone, Copy, PartialEq, Debug)]
+pub enum Upgrade {
+    /// Blacksmith (Medieval): soldiers, warships and aircraft hit harder.
+    Weapons = 1,
+    /// Field hospital (Gunpowder): units out of a fight heal.
+    Medicine = 2,
+    /// Rail depot (Industrial): everyone on land moves faster.
+    Rail = 4,
+    /// Radar station (Modern): everything sees further, and enemy aircraft
+    /// and ships near it show on the minimap (`RADAR_REACH`).
+    Radar = 8,
+    /// Satellite uplink (Atomic): the whole map in sight for a while,
+    /// every so often (`SATELLITE_EVERY`).
+    Satellite = 16,
+    /// Drill ground (Ancient): units train faster.
+    Drill = 32,
+}
+/// Weapons: damage (and splash) times this.
+pub const WEAPONS_DAMAGE: f32 = 1.25;
+/// Medicine: units not fighting, not hit for a moment and supplied heal
+/// this share of their maximum health a second.
+pub const MEDICINE_HEAL: f32 = 0.02;
+/// Rail: land units' speed times this.
+pub const RAIL_SPEED: f32 = 1.3;
+/// Radar: sight times this.
+pub const RADAR_SIGHT: f32 = 1.5;
+/// Radar: enemy aircraft and ships this close to a radar station show as
+/// blips, wherever the fog is.
+pub const RADAR_REACH: f32 = 40.0;
+/// Satellite: every `SATELLITE_EVERY` seconds of game time, its owner sees
+/// the whole map for `SATELLITE_SHOWS` seconds.
+pub const SATELLITE_EVERY: f32 = 120.0;
+pub const SATELLITE_SHOWS: f32 = 12.0;
+/// Drill: training takes this share of its time.
+pub const DRILL_TIME: f32 = 0.6;
 
 /// Kinds numbered from here on are buildings.
 pub const BUILDINGS_FROM: u32 = 64;
@@ -360,15 +410,17 @@ static RIFLEMAN: Stats = unit(240.0, 30.0, 6.0, 2.0, 2.1, 8.0, &[(Steel, 1), (Gu
 static MACHINE_GUNNER: Stats = unit(150.0, 9.0, 7.0, 0.5, 1.8, 9.0, &[(Steel, 1), (Gunpowder, 2)], 26.0);
 static FIELD_GUN: Stats = unit(320.0, 110.0, 12.0, 5.0, 1.6, 11.0, &[(Steel, 2), (Explosives, 1), (Horses, 1)], 34.0);
 // Modern: infantry with automatic weapons (they can shoot at aircraft),
-// tanks, and aircraft. Fighters fight in the air and strafe; bombers fly
-// over buildings and drop their bombs (range 1: right over the target).
+// tanks, and aircraft. Fighters fight in the air and strafe; a bomber
+// carries one heavy bomb, let go just short of the target so it falls the
+// rest of the way (`proj_speed`).
 static INFANTRY: Stats = unit(320.0, 20.0, 6.5, 1.0, 2.2, 9.0, &[(Steel, 1), (Explosives, 1)], 22.0);
 static TANK: Stats = unit(800.0, 60.0, 7.0, 2.0, 2.6, 9.0, &[(Steel, 2), (Oil, 1), (Explosives, 1)], 36.0);
 static FIGHTER: Stats = unit(240.0, 26.0, 4.0, 0.8, 6.0, 11.0, &[(Aluminum, 1), (Oil, 1)], 28.0);
-static BOMBER: Stats = unit(380.0, 200.0, 1.0, 4.0, 4.0, 10.0, &[(Aluminum, 2), (Oil, 1), (Explosives, 2)], 40.0);
-// Atomic: rocket artillery outranges everything; jets are faster, tougher fighters.
+static BOMBER: Stats = unit(380.0, 500.0, 2.0, 4.0, 4.0, 10.0, &[(Aluminum, 2), (Oil, 1), (Explosives, 2)], 40.0);
+// Atomic: rocket artillery outranges everything; jets are faster, tougher
+// fighters that fire a few heavy missiles (`air_ammo`) instead of guns.
 static ROCKET_ARTILLERY: Stats = unit(420.0, 100.0, 13.0, 3.5, 2.2, 12.0, &[(Steel, 2), (Oil, 1), (Explosives, 2)], 36.0);
-static JET: Stats = unit(340.0, 36.0, 4.5, 0.6, 9.0, 13.0, &[(Aluminum, 2), (Oil, 2)], 32.0);
+static JET: Stats = unit(340.0, 115.0, 7.0, 1.2, 9.0, 13.0, &[(Aluminum, 2), (Oil, 2)], 32.0);
 // Boats. A fishing boat makes fish while it lies still on a fish shoal
 // (it's crewed then, see `Game::resolve`); a transport carries `TRANSPORT_CAPACITY` land
 // units. Warships shoot from the water, so they hold the coasts: galleys
@@ -380,13 +432,14 @@ static WHALER: Stats = Stats { produces: &[(Oil, 3), (Meat, 3)], ..unit(160.0, 0
 static TRANSPORT: Stats = unit(220.0, 0.0, 0.0, 1.0, 2.8, 10.0, &[(Wood, 2)], 18.0);
 static GALLEY: Stats = unit(220.0, 7.0, 5.0, 1.8, 2.6, 11.0, &[(Wood, 2)], 20.0);
 static COG: Stats = unit(320.0, 11.0, 6.0, 1.9, 2.5, 11.0, &[(Wood, 2), (Iron, 1)], 24.0);
-static GALLEON: Stats = unit(480.0, 44.0, 8.0, 4.0, 2.4, 12.0, &[(Wood, 3), (Iron, 1), (Gunpowder, 1)], 32.0);
-static IRONCLAD: Stats = unit(760.0, 66.0, 10.0, 4.0, 2.6, 13.0, &[(Steel, 2), (Coal, 1), (Explosives, 1)], 36.0);
+static GALLEON: Stats = unit(480.0, 75.0, 8.0, 4.0, 2.4, 12.0, &[(Wood, 3), (Iron, 1), (Gunpowder, 1)], 32.0);
+static IRONCLAD: Stats = unit(760.0, 130.0, 10.0, 4.0, 2.6, 13.0, &[(Steel, 2), (Coal, 1), (Explosives, 1)], 36.0);
 static SUBMARINE: Stats = unit(500.0, 130.0, 5.0, 5.0, 2.8, 8.0, &[(Steel, 2), (Explosives, 1)], 34.0);
 static NUCLEAR_SUB: Stats = unit(750.0, 100.0, 5.0, 5.0, 3.0, 9.0, &[(Steel, 3), (Uranium, 1)], 45.0);
 // No guns of its own: it fights only through its aircraft.
 static CARRIER: Stats = unit(2000.0, 0.0, 0.0, 0.0, 2.2, 15.0, &[(Steel, 4), (Oil, 2), (Aluminum, 1)], 50.0);
-static DESTROYER: Stats = unit(1000.0, 34.0, 9.0, 1.4, 3.6, 14.0, &[(Steel, 2), (Oil, 1), (Explosives, 1)], 36.0);
+static BATTLESHIP: Stats = unit(2600.0, 230.0, 14.0, 5.0, 2.0, 15.0, &[(Steel, 4), (Oil, 2), (Explosives, 2)], 55.0);
+static DESTROYER: Stats = unit(1000.0, 70.0, 9.0, 1.8, 3.6, 14.0, &[(Steel, 2), (Oil, 1), (Explosives, 1)], 36.0);
 
 // The Capitol makes a little of the basics by itself, with no workers, and
 // has `CAPITOL_BEDS` beds, so a game can start with nobody and no houses:
@@ -486,6 +539,14 @@ static KILN: Stats = extractor(900.0, &[(Stone, 4)], &[(Brick, 20)], 2, Some(Dep
 // any aircraft in one hit (a bomber has 380 health).
 static AIR_DEFENSE: Stats = Stats { attack: 450.0, range: AIR_DEFENSE_COVER, cooldown: 5.0, ..building(1000.0, 12.0, &[(Steel, 2), (Brick, 1), (Explosives, 1)], 35.0, 2) };
 static MISSILE_SILO: Stats = Stats { builders: 2, ..building(1500.0, 6.0, &[(Steel, 4), (Brick, 2)], 60.0, 3) };
+// Upgrade facilities (`Upgrade`): costly and crewed, but felt everywhere.
+// The radar station itself sees far.
+static BLACKSMITH: Stats = Stats { workers: 2, ..building(700.0, 6.0, &[(Wood, 2), (Stone, 2), (Iron, 2)], 30.0, 2) };
+static FIELD_HOSPITAL: Stats = Stats { workers: 2, ..building(600.0, 6.0, &[(Wood, 2), (Brick, 2), (Wool, 1)], 30.0, 2) };
+static RAIL_DEPOT: Stats = Stats { workers: 3, ..building(1000.0, 6.0, &[(Brick, 2), (Steel, 2), (Coal, 1)], 35.0, 3) };
+static DRILL_GROUND: Stats = Stats { workers: 1, ..building(500.0, 6.0, &[(Wood, 3), (Stone, 1)], 25.0, 3) };
+static SATELLITE_UPLINK: Stats = Stats { workers: 4, builders: 2, ..building(1100.0, 10.0, &[(Steel, 3), (Aluminum, 2), (Electricity, 3)], 45.0, 2) };
+static RADAR_STATION: Stats = Stats { workers: 3, ..building(900.0, 22.0, &[(Steel, 2), (Aluminum, 1), (Electricity, 2)], 35.0, 2) };
 // Next to water. Its boats come out on that water.
 static DOCK: Stats = Stats { needs_deposit: Some(Dep::Water), ..building(700.0, 10.0, &[(Wood, 2)], 25.0, 2) };
 
@@ -507,13 +568,14 @@ pub fn air_fuel(k: Kind) -> f32 {
     }
 }
 pub const OUT_OF_FUEL_SPEED: f32 = 0.35;
-/// Shots an aircraft carries out (a bomber's are bomb runs). Empty, it
-/// can't attack until it rearms where it refuels, in `REFUEL_TIME`.
+/// Shots an aircraft carries out: a fighter's bursts of fire, a jet's
+/// missiles, a bomber's one bomb. Empty, it can't attack until it rearms
+/// where it refuels, in `REFUEL_TIME`.
 pub fn air_ammo(k: Kind) -> u8 {
     match k {
         Kind::Fighter => 12,
-        Kind::Jet => 14,
-        Kind::Bomber => 3,
+        Kind::Jet => 4,
+        Kind::Bomber => 1,
         _ => 0,
     }
 }
@@ -563,13 +625,29 @@ pub fn splash_radius(k: Kind) -> f32 {
         Kind::Cannon => 1.2,
         Kind::FieldGun => 1.6,
         Kind::RocketArtillery => 2.2,
-        Kind::Bomber => 2.0,
-        Kind::Galleon => 1.0,
-        Kind::Ironclad => 1.4,
+        Kind::Bomber => 2.6,
+        Kind::Galleon => 1.2,
+        Kind::Ironclad => 1.8,
+        Kind::Destroyer => 1.0,
+        Kind::Battleship => 2.2,
+        Kind::Jet => 0.8,
         _ => 0.0,
     }
 }
 pub const SPLASH_SHARE: f32 = 0.5;
+/// Bombers sent together at a building spread out over the enemy's
+/// buildings within this many tiles of it.
+pub const BOMB_SPREAD: f32 = 6.0;
+
+/// Tiles a second a shot flies (it homes on its target). A bomb falls
+/// slowly from where the bomber let it go; a jet's missile is quick.
+pub fn proj_speed(k: Kind) -> f32 {
+    match k {
+        Kind::Bomber => 3.2,
+        Kind::Jet => 15.0,
+        _ => 12.0,
+    }
+}
 
 /// Unsupplied units (more held than supplied, newest first) lose this
 /// fraction of their maximum health every second. 0 turns it off.
@@ -618,13 +696,14 @@ pub const LAST_ERA: u8 = 5;
 impl Kind {
     /// Every kind, for loops over all of them: units, then buildings in
     /// tech-tree order (the tech tree panel shows them in this order).
-    pub const ALL: [Kind; 84] = {
+    pub const ALL: [Kind; 91] = {
         use Kind::*;
         [
-            Worker, Spearman, Archer, Horseman, Swordsman, Crossbowman, Knight, Trebuchet, Musketeer, Dragoon, Cannon, Rifleman, MachineGunner, FieldGun, FishingBoat, Transport, Galley, Cog, Galleon, Ironclad, Submarine, Destroyer, Carrier, NuclearSub, Whaler, Capitol, Hut, Farm, LumberCamp, Quarry, Dock, HuntingLodge, Orchard, Pasture,
+            Worker, Spearman, Archer, Horseman, Swordsman, Crossbowman, Knight, Trebuchet, Musketeer, Dragoon, Cannon, Rifleman, MachineGunner, FieldGun, FishingBoat, Transport, Galley, Cog, Galleon, Ironclad, Submarine, Destroyer, Carrier, NuclearSub, Whaler, Battleship, Capitol, Hut, Farm, LumberCamp, Quarry, Dock, HuntingLodge, Orchard, Pasture,
             Barracks, Range, Stable, Tower, Cottage, SheepFarm, IronMine, Brickworks, Bakery, Weaver, Brewery, SiegeWorkshop, Townhouse, SaltpeterWorks, PowderMill, Carpenter, Printer, Circus, Tenement, CoalMine, SteelMill,
             ExplosivesWorks, Cannery, CoalYard, Press, Factory, Infantry, Tank, Fighter, Bomber, Apartment, OilWell, BauxiteMine, PowerPlant, HaberBosch, RadioFactory, TankWorks, Airfield,
             RocketArtillery, Jet, TowerBlock, UraniumMine, Reactor, CarPlant, TvPlant, MissileSilo, Sawmill, Stoneworks, Kiln, AirDefense,
+            Blacksmith, FieldHospital, RailDepot, RadarStation, DrillGround, SatelliteUplink,
         ]
     };
 
@@ -720,7 +799,14 @@ impl Kind {
             Submarine => &SUBMARINE,
             NuclearSub => &NUCLEAR_SUB,
             Carrier => &CARRIER,
+            Battleship => &BATTLESHIP,
             Dock => &DOCK,
+            Blacksmith => &BLACKSMITH,
+            FieldHospital => &FIELD_HOSPITAL,
+            RailDepot => &RAIL_DEPOT,
+            RadarStation => &RADAR_STATION,
+            DrillGround => &DRILL_GROUND,
+            SatelliteUplink => &SATELLITE_UPLINK,
         }
     }
 
@@ -746,6 +832,11 @@ impl Kind {
             TankWorks => &[Factory],
             TvPlant => &[PowerPlant],
             MissileSilo => &[UraniumMine],
+            Blacksmith => &[IronMine],
+            RailDepot => &[SteelMill],
+            RadarStation => &[PowerPlant],
+            DrillGround => &[Barracks],
+            SatelliteUplink => &[RadarStation],
             _ => &[],
         }
     }
@@ -753,14 +844,28 @@ impl Kind {
     /// Every buildable building, in tech-tree order (used by the UI and AI).
     /// Cottages aren't built: huts become cottages.
     #[allow(dead_code)]
-    pub const BUILDABLE: [Kind; 48] = {
+    pub const BUILDABLE: [Kind; 54] = {
         use Kind::*;
         [
             Capitol, Hut, Farm, LumberCamp, Quarry, Dock, HuntingLodge, Orchard, Pasture, Barracks, Range, Stable, Tower, SheepFarm, IronMine, Brickworks, Bakery, Weaver, Brewery, SiegeWorkshop, SaltpeterWorks, PowderMill,
             Carpenter, Printer, Circus, CoalMine, SteelMill, ExplosivesWorks, Cannery, CoalYard, Press, Factory, OilWell, BauxiteMine, PowerPlant, HaberBosch, RadioFactory, TankWorks, Airfield,
             UraniumMine, Reactor, CarPlant, TvPlant, MissileSilo, Sawmill, Stoneworks, Kiln, AirDefense,
+            Blacksmith, FieldHospital, RailDepot, RadarStation, DrillGround, SatelliteUplink,
         ]
     };
+
+    /// The upgrade this facility gives, if it is one.
+    pub fn upgrade_of(self) -> Option<Upgrade> {
+        match self {
+            Kind::Blacksmith => Some(Upgrade::Weapons),
+            Kind::FieldHospital => Some(Upgrade::Medicine),
+            Kind::RailDepot => Some(Upgrade::Rail),
+            Kind::RadarStation => Some(Upgrade::Radar),
+            Kind::SatelliteUplink => Some(Upgrade::Satellite),
+            Kind::DrillGround => Some(Upgrade::Drill),
+            _ => None,
+        }
+    }
 
     /// What fights it is: see `Class` and `damage_mult`.
     pub fn class(self) -> Class {
@@ -773,7 +878,7 @@ impl Kind {
             Horseman | Knight | Dragoon | Tank => Class::Mounted,
             Trebuchet | Cannon | FieldGun | Bomber | RocketArtillery => Class::Siege,
             Fighter | Jet => Class::Air,
-            Galley | Cog | Galleon | Ironclad | Submarine | NuclearSub | Destroyer | Carrier => Class::Naval,
+            Galley | Cog | Galleon | Ironclad | Submarine | NuclearSub | Destroyer | Carrier | Battleship => Class::Naval,
             FishingBoat | Transport | Whaler => Class::Civilian,
             _ => Class::Building,
         }
@@ -804,11 +909,11 @@ impl Kind {
     pub fn era(self) -> u8 {
         use Kind::*;
         match self {
-            Cog | Horseman | Stable | Pasture | Capitol | Sawmill | Swordsman | Crossbowman | Knight | Trebuchet | Cottage | SheepFarm | IronMine | Brickworks | Bakery | Weaver | Brewery | SiegeWorkshop => 1,
-            Galleon | Stoneworks | Kiln | Musketeer | Dragoon | Cannon | Townhouse | SaltpeterWorks | PowderMill | Carpenter | Printer | Circus => 2,
-            Ironclad | Submarine | Whaler | Rifleman | MachineGunner | FieldGun | Tenement | CoalMine | SteelMill | ExplosivesWorks | Cannery | CoalYard | Press | Factory => 3,
-            Carrier | Destroyer | Infantry | Tank | Fighter | Bomber | Apartment | OilWell | BauxiteMine | PowerPlant | HaberBosch | RadioFactory | TankWorks | Airfield | AirDefense => 4,
-            NuclearSub | RocketArtillery | Jet | TowerBlock | UraniumMine | Reactor | CarPlant | TvPlant | MissileSilo => 5,
+            Cog | Horseman | Stable | Pasture | Capitol | Sawmill | Swordsman | Crossbowman | Knight | Trebuchet | Cottage | SheepFarm | IronMine | Brickworks | Bakery | Weaver | Brewery | SiegeWorkshop | Blacksmith => 1,
+            Galleon | Stoneworks | Kiln | Musketeer | Dragoon | Cannon | Townhouse | SaltpeterWorks | PowderMill | Carpenter | Printer | Circus | FieldHospital => 2,
+            Ironclad | Submarine | Whaler | Rifleman | MachineGunner | FieldGun | Tenement | CoalMine | SteelMill | ExplosivesWorks | Cannery | CoalYard | Press | Factory | RailDepot => 3,
+            Carrier | Destroyer | Infantry | Tank | Fighter | Bomber | Apartment | OilWell | BauxiteMine | PowerPlant | HaberBosch | RadioFactory | TankWorks | Airfield | AirDefense | RadarStation => 4,
+            NuclearSub | Battleship | RocketArtillery | Jet | TowerBlock | UraniumMine | Reactor | CarPlant | TvPlant | MissileSilo | SatelliteUplink => 5,
             _ => 0,
         }
     }
@@ -844,7 +949,7 @@ impl Kind {
 
     /// Does it sail? Boats move on water only, land units on land only.
     pub fn is_naval(self) -> bool {
-        matches!(self, Kind::FishingBoat | Kind::Whaler | Kind::Transport | Kind::Galley | Kind::Cog | Kind::Galleon | Kind::Ironclad | Kind::Submarine | Kind::NuclearSub | Kind::Destroyer | Kind::Carrier)
+        matches!(self, Kind::FishingBoat | Kind::Whaler | Kind::Transport | Kind::Galley | Kind::Cog | Kind::Galleon | Kind::Ironclad | Kind::Submarine | Kind::NuclearSub | Kind::Destroyer | Kind::Carrier | Kind::Battleship)
     }
 
     /// Does it sail under the water? Hidden until spotted (`SUB_DETECT`),
@@ -895,7 +1000,7 @@ impl Kind {
             Kind::Factory => &[Kind::FieldGun, Kind::RocketArtillery],
             Kind::Stable => &[Kind::Horseman, Kind::Knight, Kind::Dragoon],
             Kind::SiegeWorkshop => &[Kind::Trebuchet, Kind::Cannon],
-            Kind::Dock => &[Kind::FishingBoat, Kind::Transport, Kind::Galley, Kind::Cog, Kind::Galleon, Kind::Ironclad, Kind::Submarine, Kind::Whaler, Kind::Destroyer, Kind::Carrier, Kind::NuclearSub],
+            Kind::Dock => &[Kind::FishingBoat, Kind::Transport, Kind::Galley, Kind::Cog, Kind::Galleon, Kind::Ironclad, Kind::Submarine, Kind::Whaler, Kind::Destroyer, Kind::Carrier, Kind::NuclearSub, Kind::Battleship],
             _ => &[],
         }
     }
@@ -921,7 +1026,7 @@ impl Kind {
             Kind::Transport | Kind::Galley | Kind::Cog => 0.48,
             Kind::Galleon | Kind::Ironclad | Kind::Destroyer => 0.55,
             Kind::Submarine | Kind::NuclearSub => 0.5,
-            Kind::Carrier => 0.7,
+            Kind::Carrier | Kind::Battleship => 0.7,
             _ => 0.32,
         }
     }
@@ -1019,7 +1124,7 @@ mod tests {
             let r = fight(a, n, b, m);
             println!("{n} {a:?} v {m} {b:?}: {} wins with {:.0}% left", if r > 0.0 { format!("{a:?}") } else { format!("{b:?}") }, r.abs() * 100.0);
         };
-        for line in [&[Spearman, Swordsman, Musketeer, Rifleman, Infantry][..], &[Archer, Crossbowman, MachineGunner], &[Horseman, Knight, Dragoon, Tank], &[Galley, Cog, Galleon, Ironclad, Destroyer]] {
+        for line in [&[Spearman, Swordsman, Musketeer, Rifleman, Infantry][..], &[Archer, Crossbowman, MachineGunner], &[Horseman, Knight, Dragoon, Tank], &[Galley, Cog, Galleon, Ironclad, Destroyer, Battleship]] {
             for w in line.windows(2) {
                 show(w[1], 1, w[0], 1);
                 show(w[1], 1, w[0], 2);

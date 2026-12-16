@@ -31,7 +31,8 @@ use std::cell::{Cell, RefCell};
 /// Floats per entity in the render buffer. Keep in sync with `ENT_STRIDE` in the JS.
 const ENT_STRIDE: usize = 18;
 /// Floats per projectile: x, y, previous x, y, where it was loosed (x, y),
-/// the shooter's kind, 1 if it flies at a building, where the target is now
+/// the shooter's kind, what it flies at (0 a unit on the ground or water,
+/// 1 a building, 2 an aircraft), where the target is now
 /// (x, y). `PROJ_STRIDE` in the JS.
 const PROJ_STRIDE: usize = 10;
 
@@ -42,6 +43,9 @@ struct World {
     ents: Vec<f32>,
     res: Vec<f32>,
     proj: Vec<f32>,
+    /// Radar blips: [x, y, kind] of enemy aircraft and ships near one of
+    /// the local player's working radar stations, out of sight.
+    blips: Vec<f32>,
     events: Vec<f32>,
     scratch: Vec<u32>,
     /// Bytes going out of (`save_game`) or into (`load_game`) a saved game.
@@ -75,7 +79,7 @@ fn game<R: Default>(f: impl FnOnce(&mut Game) -> R) -> R {
 /// `setup_multiplayer` says otherwise. The only way the page starts a game:
 /// single player, host, friends and Restart all come here.
 pub extern "C" fn init_game(seed: u32, difficulty: u32, players: u32, mode: u32) {
-    let world = World { game: Game::of_mode(seed, difficulty, players.clamp(2, 4) as u8, mode), other: None, ents: Vec::new(), res: Vec::new(), proj: Vec::new(), events: Vec::new(), scratch: vec![0; 512], save: Vec::new() };
+    let world = World { game: Game::of_mode(seed, difficulty, players.clamp(2, 4) as u8, mode), other: None, ents: Vec::new(), res: Vec::new(), proj: Vec::new(), blips: Vec::new(), events: Vec::new(), scratch: vec![0; 512], save: Vec::new() };
     WORLD.with(|w| *w.borrow_mut() = Some(world));
 }
 
@@ -319,12 +323,39 @@ pub extern "C" fn render() -> u32 {
         w.proj.clear();
         for p in g.proj.iter() {
             if g.visible_to_player(p.x, p.y) {
-                let (tx, ty) = g.ents.get(p.target as usize).map_or((p.x, p.y), |t| (t.x, t.y));
-                w.proj.extend_from_slice(&[p.x, p.y, p.px, p.py, p.sx, p.sy, p.shooter as u32 as f32, p.at_building as u32 as f32, tx, ty]);
+                let (tx, ty, air) = g.ents.get(p.target as usize).map_or((p.x, p.y, false), |t| (t.x, t.y, t.kind.is_air()));
+                let at = if p.at_building { 1.0 } else if air { 2.0 } else { 0.0 };
+                w.proj.extend_from_slice(&[p.x, p.y, p.px, p.py, p.sx, p.sy, p.shooter as u32 as f32, at, tx, ty]);
+            }
+        }
+        // Radar: enemy aircraft and ships near a working radar station of
+        // ours, wherever the fog is (not submarines: under the water).
+        w.blips.clear();
+        if g.has_up(g.local, defs::Upgrade::Radar) && !g.reveal {
+            let radars: Vec<&game::Entity> = g.ents.iter().filter(|e| e.alive && e.owner == g.local && e.kind == Kind::RadarStation && e.crewed).collect();
+            for e in g.ents.iter().filter(|e| e.alive && e.aboard == 0 && e.owner != g.local && e.owner != game::GAIA && (e.kind.is_air() || e.kind.is_naval()) && !e.kind.is_sub()) {
+                if !g.visible_to_player(e.x, e.y) && radars.iter().any(|r| r.edge_dist(e.x, e.y) <= defs::RADAR_REACH) {
+                    w.blips.extend_from_slice(&[e.x, e.y, e.kind as u32 as f32]);
+                }
             }
         }
         (w.ents.len() / ENT_STRIDE) as u32
     })
+}
+
+/// The radar blips `render` found: three floats each (x, y, kind).
+#[unsafe(no_mangle)]
+pub extern "C" fn blips_ptr() -> *const f32 {
+    with(|w| w.blips.as_ptr() as usize) as *const f32
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn blips_count() -> u32 {
+    with(|w| w.blips.len() / 3) as u32
+}
+/// 1 while the local player's satellite shows them the whole map.
+#[unsafe(no_mangle)]
+pub extern "C" fn satellite_on() -> u32 {
+    game(|g| g.satellite_on(g.local) as u32)
 }
 
 #[unsafe(no_mangle)]
@@ -924,6 +955,12 @@ pub extern "C" fn era() -> u32 {
     player_era(game(|g| g.local as u32))
 }
 
+/// The upgrades player `p` has working (`defs::Upgrade` bits).
+#[unsafe(no_mangle)]
+pub extern "C" fn upgrades(p: u32) -> u32 {
+    game(|g| g.ups.get(p as usize).copied().unwrap_or(0) as u32)
+}
+
 /// The n-th building `kind` requires, or -1 when there are no more.
 #[unsafe(no_mangle)]
 pub extern "C" fn requires(kind: u32, n: u32) -> i32 {
@@ -1123,7 +1160,7 @@ pub extern "C" fn load_buffer(n: u32) -> *mut u8 {
 pub extern "C" fn load_game(n: u32) -> u32 {
     let bytes = LOAD.with(|b| std::mem::take(&mut *b.borrow_mut()));
     let Some(game) = Game::load(&bytes[..(n as usize).min(bytes.len())]) else { return 0 };
-    let world = World { game, other: None, ents: Vec::new(), res: Vec::new(), proj: Vec::new(), events: Vec::new(), scratch: vec![0; 512], save: Vec::new() };
+    let world = World { game, other: None, ents: Vec::new(), res: Vec::new(), proj: Vec::new(), blips: Vec::new(), events: Vec::new(), scratch: vec![0; 512], save: Vec::new() };
     WORLD.with(|w| *w.borrow_mut() = Some(world));
     1
 }
