@@ -64,6 +64,14 @@ pub struct Ai {
     pub gather_until: f32,
     /// Kinds there was no room for, and until when not to look again.
     pub no_room: Vec<(Kind, f32)>,
+    /// An attack wave going overseas (Frontier, World, planets): the shore
+    /// it lands on, and until when the transports wait at home for the
+    /// soldiers still walking to them.
+    pub voyage: Option<(f32, f32)>,
+    pub voyage_until: f32,
+    /// Attack waves sent so far: in a town that can reach barbarians by
+    /// land and its rivals only by sea, every other wave sails.
+    pub waves: u32,
 }
 
 impl Ai {
@@ -73,7 +81,7 @@ impl Ai {
             1 => (420.0, 6),
             _ => (300.0, 8),
         };
-        Ai { on, timer: 1.0 + phase, difficulty, next_attack: first, wave_size: wave, alarm: None, scout: None, scout_leg: 0, last_grew: false, gather: None, gather_until: 0.0, no_room: Vec::new() }
+        Ai { on, timer: 1.0 + phase, difficulty, next_attack: first, wave_size: wave, alarm: None, scout: None, scout_leg: 0, last_grew: false, gather: None, gather_until: 0.0, no_room: Vec::new(), voyage: None, voyage_until: 0.0, waves: 0 }
     }
 }
 
@@ -120,6 +128,13 @@ const SCOUT_KEEP_AWAY: f32 = 26.0;
 const LOW_MATERIAL: i32 = 4;
 /// Foundations near home the computer builds at once.
 const PARALLEL: usize = 4;
+/// A wave overseas: how long the transports wait for the soldiers walking
+/// to them (seconds), how many of them at most, and how far from the
+/// rival's town square it goes ashore (tiles).
+const VOYAGE_BOARDING: f32 = 60.0;
+const VOYAGE_BOATS: usize = 3;
+const LANDING_OUT: i32 = 12;
+
 /// Fishing boats the computer keeps, and warships at each difficulty.
 const FISHING_BOATS: usize = 2;
 /// Whalers a town keeps, once it's in the Industrial era (if there are whales).
@@ -229,6 +244,10 @@ struct Census {
     /// Where its Capitol stands.
     home: (f32, f32),
     army: Vec<u32>,
+    /// Soldiers away overseas: walking to a transport, aboard one, or put
+    /// ashore where home's workers can't walk (Frontier and the other big
+    /// maps only).
+    abroad: Vec<u32>,
     /// Free workers at the campfire not yet spoken for: who can build,
     /// crew a new producer or become a soldier.
     spare: u32,
@@ -455,6 +474,9 @@ impl Game {
         }
         {
             let _s = span(Part::AiFight);
+            if self.frontier.is_some() {
+                self.ai_voyage(&c);
+            }
             self.ai_fight(&c);
         }
         let _s = span(Part::AiAir);
@@ -636,7 +658,11 @@ impl Game {
                     c.unfinished.push(e.id);
                 }
             } else if e.kind != Kind::Worker && !e.kind.is_naval() && Some(e.id) != scout {
-                c.army.push(e.id);
+                let away = self.frontier.is_some() && !e.kind.is_air() && (e.aboard != 0 || matches!(e.order, Order::Board(_)) || {
+                    let (tx, ty) = (e.x.floor() as i32, e.y.floor() as i32);
+                    self.map.inside(tx, ty) && !c.reach[self.map.idx(tx, ty)]
+                });
+                if away { c.abroad.push(e.id) } else { c.army.push(e.id) }
             }
         }
         // Foundations no worker can walk to never rise: they go.
@@ -998,7 +1024,11 @@ impl Game {
         const KEEP_SOLDIERS: u32 = 14;
         let held = |k: Kind| k.stats().cost.iter().find(|&&(q, _)| q == r).map_or(0, |&(_, n)| n);
         // Boats first: the town's next era is worth more than a fishing boat.
-        if let Some(b) = self.ents.iter().rev().find(|e| e.alive && e.owner == me && e.kind.is_naval() && held(e.kind) > 0 && !matches!(e.order, Order::Attack { .. })) {
+        // Not a transport: there are only any for waves overseas (one
+        // scrapped at sea took eight soldiers down with it), and the
+        // warships sailing with them.
+        let voyage = self.ais[me as usize].voyage.is_some();
+        if let Some(b) = self.ents.iter().rev().find(|e| e.alive && e.owner == me && e.kind.is_naval() && e.kind != Kind::Transport && !(voyage && e.kind.class() == Class::Naval) && held(e.kind) > 0 && !matches!(e.order, Order::Attack { .. })) {
             return Some(b.id);
         }
         if self.players[me as usize].soldiers <= KEEP_SOLDIERS {
@@ -1009,7 +1039,7 @@ impl Game {
         self.ents
             .iter()
             .filter(|e| e.alive && e.owner == me && !e.is_building() && e.kind.is_military() && held(e.kind) > 0)
-            .filter(|e| !matches!(e.order, Order::Attack { .. }) && Some(e.id) != self.ais[me as usize].scout)
+            .filter(|e| !matches!(e.order, Order::Attack { .. } | Order::Board(_)) && e.aboard == 0 && Some(e.id) != self.ais[me as usize].scout)
             .max_by_key(|e| (held(e.kind), std::cmp::Reverse(e.id)))
             .map(|e| e.id)
     }
@@ -1306,6 +1336,10 @@ impl Game {
                 Some(Kind::FishingBoat)
             } else if pods && count(self, Kind::Whaler) < WHALERS && affordable(Kind::Whaler) {
                 Some(Kind::Whaler)
+            } else if self.sails(me, c) && count(self, Kind::Transport) < VOYAGE_BOATS.min(self.ais[me as usize].wave_size.div_ceil(TRANSPORT_CAPACITY)) && Kind::Transport.stats().cost.iter().all(|&(r, k)| spare(r) >= k as i32) {
+                // Rivals only across the sea: transports for the next wave,
+                // ahead of time (wood is seldom free the moment it's due).
+                Some(Kind::Transport)
             } else if ships < want && c.army.len() >= 4 {
                 // The latest era's it can afford; of two (ironclads and
                 // submarines), whichever it has fewer of.
@@ -1562,7 +1596,33 @@ impl Game {
         let due = self.ais[me as usize].next_attack;
         let stuck = p.people >= p.beds && c.spare <= 1 && c.army.len() >= 4 && self.time >= due + 120.0;
         if (self.time >= due && c.army.len() >= wave) || stuck {
-            if let Some((tx, ty)) = self.wave_target(me, bx, by, &c.reach) {
+            // Rivals only across the sea (Frontier, the World, planets):
+            // the wave sails, every other time if there are barbarians to
+            // fight by land.
+            let land = self.wave_target(me, bx, by, &c.reach);
+            if self.ais[me as usize].voyage.is_none() {
+                let waves = self.ais[me as usize].waves;
+                if self.sails(me, c) && (land.is_none() || waves % 2 == 0) {
+                    if let Some(landing) = self.overseas_landing(me, c) {
+                        if self.ai_embark(c) {
+                            ailog!("voyage: P{me} sails for {:.0},{:.0}", landing.0, landing.1);
+                            let ai = &mut self.ais[me as usize];
+                            ai.voyage = Some(landing);
+                            ai.voyage_until = self.time + VOYAGE_BOARDING;
+                            ai.waves += 1;
+                            ai.next_attack = self.time + 170.0;
+                            ai.wave_size += 2 + diff as usize;
+                            return;
+                        }
+                        // Waiting for transports: by land meanwhile only if
+                        // they're long in coming (no wood for them, say).
+                        if land.is_none() || self.time < due + 90.0 {
+                            return;
+                        }
+                    }
+                }
+            }
+            if let Some((tx, ty)) = land {
                 // The warships sail for the coast nearest it.
                 for id in self.navy(me) {
                     self.order_attack_move(id, tx, ty);
@@ -1578,6 +1638,149 @@ impl Game {
                 ai.gather_until = self.time + 45.0;
                 ai.next_attack = self.time + 110.0;
                 ai.wave_size += 2 + diff as usize;
+                ai.waves += 1;
+            }
+        }
+    }
+
+    /// Where a wave sailing for the nearest rival (not a barbarian) whose
+    /// Capitol our workers can't walk to would go ashore: a beach on the
+    /// rival's land about `LANDING_OUT` tiles from their town square, on
+    /// the open sea our dock is on.
+    fn overseas_landing(&self, me: u8, c: &Census) -> Option<(f32, f32)> {
+        let (bx, by) = c.home;
+        let cap = (0..self.ents.len())
+            .filter(|&i| {
+                let e = &self.ents[i];
+                e.alive && e.kind == Kind::Capitol && e.owner != me && e.owner != 0 && !self.is_barb(e.owner) && !touches(&self.map, &c.reach, e.tx, e.ty, e.kind.stats().size)
+            })
+            .min_by(|&a, &b| pdist(bx, by, self.ents[a].x, self.ents[a].y).total_cmp(&pdist(bx, by, self.ents[b].x, self.ents[b].y)))?;
+        let (fx, fy) = self.campfire_of(cap);
+        let m = &self.map;
+        let (cx, cy) = (fx.floor() as i32, fy.floor() as i32);
+        let land = self.reachable_within(fx, fy, Some((cx, cy, LANDING_OUT * 3)));
+        let beach = |tx: i32, ty: i32| {
+            let i = m.idx(tx, ty);
+            land[i] && (ty - 1..=ty + 1).any(|y| (tx - 1..=tx + 1).any(|x| m.inside(x, y) && self.sea[m.idx(x, y)]))
+        };
+        // Nearest to `LANDING_OUT` first: not under the town's towers, not a
+        // long march either.
+        let mut radii: Vec<i32> = (4..=LANDING_OUT * 3).collect();
+        radii.sort_by_key(|&r| ((r - LANDING_OUT).abs(), r));
+        radii.into_iter().find_map(|r| {
+            (0..8 * r).map(|k| ring_point(r, k)).find_map(|(dx, dy)| {
+                if !m.inside(cx + dx, cy + dy) {
+                    return None;
+                }
+                let (tx, ty) = m.tile_on(cx + dx, cy + dy);
+                beach(tx, ty).then_some((tx as f32 + 0.5, ty as f32 + 0.5))
+            })
+        })
+    }
+
+    /// Are `me`'s rivals all across the sea, so its waves sail? (Only
+    /// rivals, not barbarians, and only on the big maps.)
+    fn sails(&self, me: u8, c: &Census) -> bool {
+        if self.frontier.is_none() || self.is_barb(me) {
+            return false;
+        }
+        let mut overseas = false;
+        for e in self.ents.iter().filter(|e| e.alive && e.kind == Kind::Capitol && e.owner != me && e.owner != 0 && !self.is_barb(e.owner)) {
+            if touches(&self.map, &c.reach, e.tx, e.ty, e.kind.stats().size) {
+                return false;
+            }
+            overseas = true;
+        }
+        overseas
+    }
+
+    /// The army goes aboard the transports waiting by the dock,
+    /// `TRANSPORT_CAPACITY` to a boat. With none there, one is ordered and
+    /// the wave waits (false).
+    fn ai_embark(&mut self, c: &Census) -> bool {
+        let me = c.me;
+        let Some(dock) = self.own(me).find(|e| e.kind == Kind::Dock && e.built >= 1.0 && touches(&self.map, &c.reach, e.tx, e.ty, e.kind.stats().size)).map(|e| e.id) else {
+            return false;
+        };
+        let (dx, dy) = (self.ents[dock as usize].x, self.ents[dock as usize].y);
+        let units: Vec<u32> = c.army.iter().copied().filter(|&id| self.ents[id as usize].kind.boards()).take(VOYAGE_BOATS * TRANSPORT_CAPACITY).collect();
+        if units.len() < 4 {
+            return false;
+        }
+        let boats: Vec<u32> = self.own(me).filter(|e| e.kind == Kind::Transport && e.order == Order::Idle && pdist(dx, dy, e.x, e.y) < 12.0).map(|e| e.id).filter(|&t| self.cargo(t).next().is_none()).collect();
+        if boats.is_empty() {
+            if !self.ents[dock as usize].queue.contains(&Kind::Transport) && self.queue_unit(dock, Kind::Transport).is_ok() {
+                ailog!("voyage: P{me} orders a transport");
+            }
+            return false;
+        }
+        // As many as the boats there are take: the rest stay to guard home.
+        for (k, &u) in units.iter().take(boats.len() * TRANSPORT_CAPACITY).enumerate() {
+            let e = &mut self.ents[u as usize];
+            e.set_order(Order::Board(boats[k / TRANSPORT_CAPACITY]));
+            e.resume = None;
+        }
+        true
+    }
+
+    /// A wave overseas: transports sail once everyone bound for them is
+    /// aboard (or the wait is over), and come back to the dock empty.
+    /// Soldiers put ashore attack the nearest enemy building.
+    fn ai_voyage(&mut self, c: &Census) {
+        let me = c.me;
+        let dock = self.own(me).find(|e| e.kind == Kind::Dock && e.built >= 1.0).map(|e| (e.x, e.y));
+        let boarding = |g: &Game, t: u32| g.own(me).filter(|e| e.order == Order::Board(t)).count();
+        let boats: Vec<u32> = self.own(me).filter(|e| e.kind == Kind::Transport).map(|e| e.id).collect();
+        if let Some(landing) = self.ais[me as usize].voyage {
+            let late = self.time >= self.ais[me as usize].voyage_until;
+            for &t in &boats {
+                let (full, waiting) = (self.cargo(t).next().is_some(), boarding(self, t));
+                if full {
+                    if self.ents[t as usize].order == Order::Idle && (waiting == 0 || late) {
+                        self.ents[t as usize].set_order(Order::Unload { x: landing.0, y: landing.1 });
+                        self.ents[t as usize].resume = None;
+                        // The warships go with them, ahead to the landing.
+                        for id in self.navy(me) {
+                            self.order_attack_move(id, landing.0, landing.1);
+                        }
+                    }
+                }
+            }
+            if late {
+                // Still on the quay when the boats left: back to the army.
+                let left: Vec<u32> = self.own(me).filter(|e| matches!(e.order, Order::Board(_))).map(|e| e.id).collect();
+                for id in left {
+                    self.order_move(id, c.home.0, c.home.1 + 4.0);
+                }
+                if boats.iter().all(|&t| self.cargo(t).next().is_none()) {
+                    self.ais[me as usize].voyage = None;
+                }
+            }
+        }
+        // Empty transports come home to the dock.
+        if let Some((dx, dy)) = dock {
+            for &t in &boats {
+                let e = &self.ents[t as usize];
+                if e.order == Order::Idle && pdist(dx, dy, e.x, e.y) > 10.0 && self.cargo(t).next().is_none() && boarding(self, t) == 0 {
+                    self.order_move(t, dx, dy);
+                }
+            }
+        }
+        // Ashore overseas: at the nearest enemy building, and on.
+        for &id in &c.abroad {
+            let e = &self.ents[id as usize];
+            if !e.alive || e.aboard != 0 || e.order != Order::Idle {
+                continue;
+            }
+            let (x, y) = (e.x, e.y);
+            let goal = self
+                .ents
+                .iter()
+                .filter(|b| b.alive && b.is_building() && b.owner != me && b.owner != 0 && pdist(x, y, b.x, b.y) < 80.0)
+                .min_by(|a, b| pdist(x, y, a.x, a.y).total_cmp(&pdist(x, y, b.x, b.y)))
+                .map(|b| (b.x, b.y));
+            if let Some((gx, gy)) = goal {
+                self.order_attack_move(id, gx, gy);
             }
         }
     }

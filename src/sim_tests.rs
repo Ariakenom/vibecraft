@@ -2778,3 +2778,28 @@ fn a_town_with_no_forest_in_sight_sends_a_worker_to_look() {
     assert!(seen(&g) > 0, "no forest seen in two minutes");
     assert!(g.own(4).any(|e| e.kind == Kind::LumberCamp), "no lumber camp in two minutes");
 }
+
+/// Large Frontier, seed 1: the rivals' towns are across the sea. Player 1
+/// (in cheat mode, so its economy keeps up) builds transports, sails a
+/// wave over, and its soldiers fight the other town on its own land.
+#[test]
+fn a_computer_player_sails_an_attack_wave_overseas() {
+    let mut g = Game::of_mode(1, 1, 2, 2);
+    for p in g.seat_ids() {
+        g.set_ai(p, true);
+    }
+    g.players[1].cheat = true;
+    let rival = g.ents.iter().find(|e| e.alive && e.kind == Kind::Capitol && e.owner == 2).map(|e| (e.x, e.y)).unwrap();
+    let mut sailed = false;
+    for _ in 0..15 * 6 {
+        run(&mut g, 10.0);
+        sailed |= g.ais[1].voyage.is_some() && g.own(1).any(|e| e.aboard != 0);
+        // Ashore by the rival's town, or fighting it.
+        let there = g.own(1).filter(|e| e.kind.is_military() && e.aboard == 0 && crate::map::pdist(e.x, e.y, rival.0, rival.1) < 40.0).count();
+        if there >= 4 || g.winner == 1 {
+            assert!(sailed, "got there without sailing");
+            return;
+        }
+    }
+    panic!("no wave landed in 15 minutes (sailed {sailed})");
+}

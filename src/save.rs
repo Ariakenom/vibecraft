@@ -43,7 +43,9 @@ const MAGIC: &[u8; 4] = b"VCSV";
 /// 21: computer players remember where there was no room (`Ai::no_room`).
 /// 22: the kind of game (`Game::mode`), after the local player. Older saves
 ///     still load: their kind is told from the map (`mode_of_old_save`).
-const VERSION: u32 = 22;
+/// 23: computer players' waves overseas (`Ai::voyage`, `voyage_until`,
+///     `waves`), after `no_room`.
+const VERSION: u32 = 23;
 /// The widest or tallest map a save may hold (a guard against damaged
 /// saves asking for gigabytes; every map today is well inside it).
 const MAX_SIDE: i32 = 2048;
@@ -361,6 +363,9 @@ impl Game {
                 w.u32(k as u32);
                 w.f32(until);
             }
+            w.opt_pt(a.voyage);
+            w.f32(a.voyage_until);
+            w.u32(a.waves);
         }
 
         w.f32(self.time);
@@ -573,6 +578,11 @@ impl Game {
                     let k = Kind::from_u32(r.u32()?)?;
                     a.no_room.push((k, r.f32()?));
                 }
+            }
+            if version >= 23 {
+                a.voyage = r.opt_pt()?;
+                a.voyage_until = r.f32()?;
+                a.waves = r.u32()?;
             }
             if a.scout.is_some_and(|s| s as usize >= ents.len()) {
                 return None;
