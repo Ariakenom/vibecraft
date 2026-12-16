@@ -2339,10 +2339,12 @@ fn the_whole_town_square_is_walkable() {
 /// pushed apart.
 #[test]
 fn the_globe_cube_seams() {
-    use crate::cube::{self, N};
+    use crate::cube;
     use crate::map::{pdist, wrap_pos, GRASS};
     let mut g = Game::new_frontier(3, 1, 2, crate::map_frontier::Size::Globe);
     assert!(g.map.wrap);
+    #[allow(non_snake_case)]
+    let N = cube::n();
     for p in g.seat_ids() {
         g.set_ai(p, false);
     }
@@ -2740,3 +2742,23 @@ fn ai_seat_progress() {
         }
     }
 }
+
+#[test]
+fn globes_come_in_sizes_and_keep_theirs_through_a_save() {
+    for (mode, n) in [(4, 160), (5, 320)] {
+        let mut g = Game::of_mode_sized(3, 1, 2, mode, n);
+        assert_eq!((g.map.w, g.map.h), (3 * n, 2 * n + crate::cube::GAP));
+        assert!(g.map.wrap);
+        run(&mut g, 5.0);
+        // A game of another size in between must not change this one's.
+        let other = Game::of_mode(3, 1, 2, 4);
+        assert_eq!(other.map.w, 3 * crate::cube::DEFAULT_N);
+        let mut h = Game::load(&g.save()).unwrap();
+        crate::map::use_wrap(&h.map);
+        assert_eq!(crate::cube::n(), n);
+        run(&mut h, 2.0);
+        run(&mut g, 2.0);
+        assert_eq!(h.checksum(), g.checksum(), "a {n}-tile globe plays on the same after loading");
+    }
+}
+

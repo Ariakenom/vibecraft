@@ -46,7 +46,7 @@ const MAGIC: &[u8; 4] = b"VCSV";
 const VERSION: u32 = 22;
 /// The widest or tallest map a save may hold (a guard against damaged
 /// saves asking for gigabytes; every map today is well inside it).
-const MAX_SIDE: i32 = 1024;
+const MAX_SIDE: i32 = 2048;
 
 // ---------------------------------------------------------------------------
 // Writer
@@ -420,8 +420,9 @@ impl Game {
         }
         // (The Globe was a Mercator map 640 by 492 until Nov 2026, now a
         // cube's faces: its old saves can't be played on the new one.)
-        // (Its faces were 160 tiles, 480 by 416 in all, until Dec 2026.)
-        if (mw, mh) == (640, 492) || (mw, mh) == (480, 416) {
+        // (A Globe of 160-tile faces, 480 by 416, loads as one again: the
+        // face size is the players' choice now.)
+        if (mw, mh) == (640, 492) {
             return None;
         }
         let n = (mw * mh) as usize;

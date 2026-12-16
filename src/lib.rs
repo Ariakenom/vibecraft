@@ -63,7 +63,12 @@ thread_local! {
 /// The `R: Default` bound means callers get 0 / false / () for free.
 fn with<R: Default>(f: impl FnOnce(&mut World) -> R) -> R {
     WORLD.with(|w| match w.borrow_mut().as_mut() {
-        Some(world) => f(world),
+        // (The game's wrapping and globe size first: a map preview of another
+        // size may have been made since.)
+        Some(world) => {
+            map::use_wrap(&world.game.map);
+            f(world)
+        }
         None => R::default(),
     })
 }
@@ -78,8 +83,10 @@ fn game<R: Default>(f: impl FnOnce(&mut Game) -> R) -> R {
 /// 4). Player 1 is this computer; the others are computer players until
 /// `setup_multiplayer` says otherwise. The only way the page starts a game:
 /// single player, host, friends and Restart all come here.
-pub extern "C" fn init_game(seed: u32, difficulty: u32, players: u32, mode: u32) {
-    let world = World { game: Game::of_mode(seed, difficulty, players.clamp(2, 4) as u8, mode), other: None, ents: Vec::new(), res: Vec::new(), proj: Vec::new(), blips: Vec::new(), events: Vec::new(), scratch: vec![0; 512], save: Vec::new() };
+pub extern "C" fn init_game(seed: u32, difficulty: u32, players: u32, mode: u32, globe: u32) {
+    // (`globe`: tiles along a globe's face, 0 for the usual `cube::DEFAULT_N`.)
+    let globe = if globe == 0 { crate::cube::DEFAULT_N } else { globe as i32 };
+    let world = World { game: Game::of_mode_sized(seed, difficulty, players.clamp(2, 4) as u8, mode, globe), other: None, ents: Vec::new(), res: Vec::new(), proj: Vec::new(), blips: Vec::new(), events: Vec::new(), scratch: vec![0; 512], save: Vec::new() };
     WORLD.with(|w| *w.borrow_mut() = Some(world));
 }
 
@@ -154,7 +161,7 @@ pub extern "C" fn map_globe() -> u32 {
 /// move past it, 0 its quarter turns (-1: the atlas joins it), 1-2 its shift.
 #[unsafe(no_mangle)]
 pub extern "C" fn cube_size(which: u32) -> i32 {
-    if which == 0 { cube::N } else { cube::GAP }
+    if which == 0 { cube::n() } else { cube::GAP }
 }
 /// How the Globe's cube is turned in the world (`map_world::TURN`), row by
 /// row: for the minimap's world map.
@@ -1205,14 +1212,14 @@ mod tests {
     /// The JS round trip: save_game/save_ptr out, load_buffer/load_game in.
     #[test]
     fn exported_save_and_load() {
-        init_game(99, 2, 3, 0);
+        init_game(99, 2, 3, 0, 0);
         for _ in 0..400 {
             tick();
         }
         let n = save_game();
         let bytes = unsafe { std::slice::from_raw_parts(save_ptr(), n as usize) }.to_vec();
         let sum = checksum();
-        init_game(5, 0, 2, 0); // a different game in between
+        init_game(5, 0, 2, 0, 0); // a different game in between
         assert_ne!(checksum(), sum);
         let dst = load_buffer(n);
         unsafe { std::ptr::copy_nonoverlapping(bytes.as_ptr(), dst, n as usize) };
@@ -1226,7 +1233,7 @@ mod tests {
     /// play on (you can watch); with one left, it has won.
     #[test]
     fn surrender_puts_you_out() {
-        init_game(3, 1, 3, 0);
+        init_game(3, 1, 3, 0, 0);
         for _ in 0..100 {
             tick();
         }
@@ -1236,7 +1243,7 @@ mod tests {
         assert_eq!(debug_count(1, 0) + debug_count(1, 64), 0, "everything of theirs fell");
         assert_eq!(command(1, 8, 0, 0.0, 0.0, 0), 0, "surrendering twice is harmless");
 
-        init_game(3, 1, 2, 0);
+        init_game(3, 1, 2, 0, 0);
         command(1, 8, 0, 0.0, 0.0, 0);
         tick();
         assert_eq!((state_of(1), state_of(2), winner_player()), (2, 1, 2));
@@ -1248,7 +1255,7 @@ mod tests {
     fn a_shared_last_tick_is_a_draw_for_everyone() {
         let mut winners = Vec::new();
         for view in [1, 2] {
-            init_game(3, 1, 2, 0);
+            init_game(3, 1, 2, 0, 0);
             setup_multiplayer(view);
             for _ in 0..40 {
                 tick();
@@ -1265,7 +1272,7 @@ mod tests {
     /// The host hands a seat back and forth between the computer and a person.
     #[test]
     fn seats_change_hands() {
-        init_game(5, 2, 3, 0);
+        init_game(5, 2, 3, 0, 0);
         let on = |p: usize| with(|w| w.game.ais[p].on);
         assert!(on(2) && on(3));
         command(0, 13, 0, 0.0, 0.0, 2);
@@ -1279,7 +1286,7 @@ mod tests {
     /// computer) keeps that player's explored map, not just what they see now.
     #[test]
     fn a_seat_keeps_its_explored_map() {
-        init_game(7, 2, 2, 0);
+        init_game(7, 2, 2, 0, 0);
         set_ai(1, 1);
         set_ai(2, 1);
         for _ in 0..1200 * 4 {
@@ -1300,7 +1307,7 @@ mod tests {
     /// only what's shown: the game runs exactly the same.
     #[test]
     fn the_view_never_changes_the_game() {
-        init_game(11, 2, 4, 0);
+        init_game(11, 2, 4, 0, 0);
         set_ai(1, 1);
         for _ in 0..1200 {
             tick();
@@ -1406,8 +1413,10 @@ thread_local! {
 /// `preview_ptr` the bytes.
 #[unsafe(no_mangle)]
 /// `mode`: 0 Skirmish, 1 Frontier Small, 2 Frontier Large, 3 the World map, 4 the Globe.
-pub extern "C" fn map_preview(seed: u32, players: u32, mode: u32) -> u32 {
+pub extern "C" fn map_preview(seed: u32, players: u32, mode: u32, globe: u32) -> u32 {
     let players = players.clamp(2, 4) as usize;
+    // (`globe`: tiles along a globe's face, 0 for the usual size.)
+    crate::cube::use_size(if globe == 0 { crate::cube::DEFAULT_N } else { globe as i32 });
     // (On a Frontier map, the barbarian sites are drawn in white too.)
     let (m, deps, bases) = if let Some(size) = map_frontier::Size::of_mode(mode) {
         let (m, d, mut b, sites) = map_frontier::generate_frontier(seed, players, size);

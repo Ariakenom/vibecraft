@@ -1665,12 +1665,14 @@ fn ring_point(r: i32, t: i32) -> (i32, i32) {
 #[cfg(test)]
 mod sphere_tests {
     use super::*;
-    use crate::cube::{self, GAP, N};
+    use crate::cube::{self, GAP};
 
     #[test]
     fn sphere_ai_land_crosses_the_entire_seam() {
         let mut g = Game::of_mode(1, 1, 2, 4);
         crate::map::use_wrap(&g.map);
+        #[allow(non_snake_case)]
+        let N = cube::n();
         // A narrow path off the bottom of the first face, longer than the
         // overlap between the two map strips. No other way around.
         let x = N / 2;

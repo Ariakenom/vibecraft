@@ -445,6 +445,7 @@ body.observing #hint { display: none; }
 .idle-btn.none { border-color: var(--line); color: var(--muted); }
 .idle-btn.none svg { color: var(--muted); }
 .idle-btn.gone { visibility: hidden; }
+.globe-size.off { visibility: hidden; }
 #chat { position: absolute; left: 10px; bottom: 60px; z-index: 3; width: min(420px, calc(100% - 20px)); display: grid; gap: 4px; pointer-events: none; }
 #chatLog { display: grid; gap: 2px; max-height: 40vh; overflow: hidden; }
 #chatLog.open { overflow: auto; pointer-events: auto; background: var(--float-soft); border: 1px solid var(--line); border-radius: 3px; padding: 4px 6px; }
@@ -704,6 +705,10 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
               <option value="surprise">Surprise me</option>
               <option value="pick">Pick one</option>
             </select>
+            <span class="row globe-size" id="globeSizeRow" title="A globe's six faces are each this many tiles a side. Bigger worlds take longer to make and to explore, and need a faster computer.">
+              <label for="globeSize">Size</label>
+              <select id="globeSize"></select>
+            </span>
             <span class="row" id="mapPickCtl" hidden>
               <input id="mapSeed" type="number" min="1" max="999999" inputmode="numeric" aria-label="Map number">
               <button class="ghost" id="mapAnother" title="Another map">Another</button>
