@@ -336,9 +336,9 @@ CURSORS[8] = svgCursor(`<path d="M16 3v16M9 13l7 7 7-7" fill="none" stroke="${DK
 
 // ===========================================================================
 // Boot the WebAssembly module
-let W, mem;
+let W, mem, wasmBin;
 async function loadWasm() {
-  const bin = Uint8Array.from(atob(WASM_B64), c => c.charCodeAt(0));
+  const bin = wasmBin = Uint8Array.from(atob(WASM_B64), c => c.charCodeAt(0));
   // (The game's clock for timing its parts in the trace: never for the game itself.)
   const { instance } = await WebAssembly.instantiate(bin, { env: { now_ms: () => performance.now() } });
   W = instance.exports;
@@ -3210,16 +3210,61 @@ function renderMapPick() {
   const key = `${mapSeed}:${players}:${gameMode}:${isGlobeMode(gameMode) ? globeSize : 0}`;
   if (key === previewKey) return;
   previewKey = key;
+  requestPreview({ key, seed: mapSeed, players, mode: gameMode, globe: globeSize });
+}
+// The preview is made in a worker with its own copy of the game: a big
+// globe takes seconds to make, and the lobby froze meanwhile (adding a
+// computer player changes where the towns go, so the whole map). The old
+// picture stays, dimmed, until the new one is ready; only the latest
+// request is made.
+let previewWorker = null, previewBusy = false, previewNext = null, previewShown = "", previewSize = [0, 0];
+function previewDraw(w, h, px) {
+  const cv = $("mapPreview");
   // (Not always square: the Globe is wider than tall. The
   // canvas keeps its square box and the map sits in it, sea round it.)
-  const w = W.map_preview(mapSeed, players, gameMode, globeSize), h = W.preview_height();
-  const px = new Uint8Array(W.memory.buffer, W.preview_ptr(), w * h);
-  const cv = $("mapPreview");
   cv.width = w; cv.height = h;
   const ctx = cv.getContext("2d"), img = ctx.createImageData(w, h);
   const rgb = PREVIEW_COL.map(c => [1, 3, 5].map(k => parseInt(c.slice(k, k + 2), 16)));
   for (let i = 0; i < w * h; i++) { const c = rgb[px[i]] || rgb[3]; img.data.set([c[0], c[1], c[2], 255], i * 4); }
   ctx.putImageData(img, 0, 0); // (town sites in white)
+  previewSize = [w, h];
+}
+function startPreviewWorker() {
+  const src = `let W, boot;
+onmessage = async e => {
+  const d = e.data;
+  if (d.bin) { boot = WebAssembly.instantiate(d.bin, { env: { now_ms: () => performance.now() } }).then(r => { W = r.instance.exports; }); return; }
+  await boot;
+  const w = W.map_preview(d.seed, d.players, d.mode, d.globe), h = W.preview_height();
+  const px = new Uint8Array(W.memory.buffer, W.preview_ptr(), w * h).slice();
+  postMessage({ key: d.key, w, h, px }, [px.buffer]);
+};`;
+  const worker = new Worker(URL.createObjectURL(new Blob([src], { type: "text/javascript" })));
+  worker.postMessage({ bin: wasmBin });
+  worker.onmessage = e => {
+    const { key, w, h, px } = e.data;
+    previewBusy = false;
+    if (key === previewKey) { previewDraw(w, h, px); previewShown = key; }
+    $("mapPreview").classList.toggle("stale", previewShown !== previewKey);
+    if (previewNext) { const r = previewNext; previewNext = null; requestPreview(r); }
+  };
+  // (A worker that fails: made right away from then on.)
+  worker.onerror = () => { previewWorker = false; previewBusy = false; previewNext = null; previewKey = ""; renderMapPick(); };
+  return worker;
+}
+function requestPreview(r) {
+  if (previewWorker === null) { try { previewWorker = startPreviewWorker(); } catch { previewWorker = false; } }
+  if (!previewWorker) {
+    // (No workers here: make it right away.)
+    const w = W.map_preview(r.seed, r.players, r.mode, r.globe), h = W.preview_height();
+    previewDraw(w, h, new Uint8Array(W.memory.buffer, W.preview_ptr(), w * h));
+    previewShown = r.key;
+    return;
+  }
+  $("mapPreview").classList.add("stale");
+  if (previewBusy) { previewNext = r; return; }
+  previewBusy = true;
+  previewWorker.postMessage(r);
 }
 $("gameMode").onchange = () => {
   gameMode = Math.max(0, MODES.indexOf($("gameMode").value));
