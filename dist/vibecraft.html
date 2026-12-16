@@ -157,6 +157,11 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--bronze
 #sel { min-width: 0; min-height: 0; display: flex; gap: 12px; align-items: flex-start; border: 1px solid var(--line); background: var(--well); border-radius: 3px; padding: 10px 12px; overflow: hidden; }
 #sel .portrait { width: 72px; height: 72px; flex: none; background: var(--slot); border: 1px solid var(--line); border-radius: 3px; }
 #sel .info { min-width: 0; flex: 1; display: grid; gap: 4px; align-content: start; }
+/* more than fits (fitPanel): closer, a size smaller, then scrolling */
+#sel .info.tight { gap: 2px; }
+#sel .info.tight .statline { font-size: 12px; }
+#sel .info.tight h3 { font-size: 16px; }
+#sel .info.scroll { align-self: stretch; overflow-y: auto; scrollbar-width: thin; }
 #sel h3 { margin: 0; font-family: var(--display); font-weight: 400; font-size: 18px; letter-spacing: .03em; }
 #sel .owner { font-size: 13px; color: var(--muted); }
 .bar { height: 7px; background: #0008; border-radius: 2px; overflow: hidden; max-width: 260px; }
@@ -7778,7 +7783,7 @@ function iconEl(k, owner, px) {
 
 // This build (filled in by build.sh; null when the page runs unbuilt), and
 // the commit the server says it deployed (fetched at start, live site only).
-const BUILD_INFO = {"sim": "59d5587bbcf1", "base": "9a1d8c3f93"};
+const BUILD_INFO = {"sim": "59d5587bbcf1", "base": "afc4859a61"};
 let deployedCommit = null;
 // (Only where a server writes version.txt: the live site, over https.)
 if (location.protocol === "https:" && !/claude\.ai|claudeusercontent/.test(location.hostname)) try { fetch("version.txt?t=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.text() : "").then(t => { const c = t.trim().split(/\s+/)[0]; if (/^[0-9a-f]{7,40}$/.test(c)) deployedCommit = c; }).catch(() => {}); } catch { /* no fetch here */ }
@@ -10089,6 +10094,9 @@ function singleInfo(panel, i) {
     <div class="statline"><b>${hp}</b> / ${max} hp`;
   const atk = stat(k, 1);
   if (atk > 0) html += ` · attack <b>${atk}</b> · ${stat(k, 2) > 1.5 ? `range <b>${stat(k, 2)}</b>` : "melee"}`;
+  // (A house's beds on the same line: its panel is the longest.)
+  const house = isBld(k) && !(E(i, F.flags) & 2) && stat(k, 10) >= 0;
+  if (house) html += ` · <b>${E(i, F.residents)}</b> of ${E(i, F.beds)} beds taken`;
   html += `</div>`;
   if (!isBld(k)) {
     const doing = (k !== K.FishingBoat && k !== K.Whaler) || E(i, F.order) !== 0 ? ORDER_TEXT[E(i, F.order)]
@@ -10121,7 +10129,6 @@ function singleInfo(panel, i) {
     // A house: which goods it has and which it wants; its beds.
     const goods = W.house_goods(id), { have, wants } = houseWants(k, goods);
     const icons = list => `<span class="cost inline">${list.map(r => `<span title="${RES_NAMES[r]}">${resIcon(r)}</span>`).join("")}</span>`;
-    html += `<div class="statline"><b>${E(i, F.residents)}</b> of ${E(i, F.beds)} beds taken</div>`;
     if (owner === ME || observe) {
       html += `<div class="statline">Has ${have.length ? icons(have) : "nothing yet"}</div>`;
       html += wants.length ? `<div class="statline">Wants ${icons(wants)} <span class="muted">(any ${wants.length > 1 ? `${house_room(k, goods)} of these` : "one"})</span></div>` : `<div class="statline">Has every good ${aN(NAMES[k])} can use.</div>`;
@@ -10170,6 +10177,18 @@ function singleInfo(panel, i) {
     info.append(line, bar, row);
   }
   panel.append(por, info);
+  fitPanel(panel, info);
+}
+// Text that doesn't fit the panel: closer lines and a size smaller, and if
+// that's not enough, it scrolls. Never cut off under the edge.
+function fitPanel(panel, info) {
+  const over = () => {
+    const r = panel.getBoundingClientRect(), cs = getComputedStyle(panel);
+    return info.getBoundingClientRect().bottom > r.bottom - parseFloat(cs.paddingBottom) - parseFloat(cs.borderBottomWidth) + 0.5;
+  };
+  if (!over()) return;
+  info.classList.add("tight");
+  if (over()) info.classList.add("scroll");
 }
 
 // Action icons: one line style (24 box, 1.75 stroke), drawn in the text colour.

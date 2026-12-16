@@ -1328,6 +1328,9 @@ function singleInfo(panel, i) {
     <div class="statline"><b>${hp}</b> / ${max} hp`;
   const atk = stat(k, 1);
   if (atk > 0) html += ` · attack <b>${atk}</b> · ${stat(k, 2) > 1.5 ? `range <b>${stat(k, 2)}</b>` : "melee"}`;
+  // (A house's beds on the same line: its panel is the longest.)
+  const house = isBld(k) && !(E(i, F.flags) & 2) && stat(k, 10) >= 0;
+  if (house) html += ` · <b>${E(i, F.residents)}</b> of ${E(i, F.beds)} beds taken`;
   html += `</div>`;
   if (!isBld(k)) {
     const doing = (k !== K.FishingBoat && k !== K.Whaler) || E(i, F.order) !== 0 ? ORDER_TEXT[E(i, F.order)]
@@ -1360,7 +1363,6 @@ function singleInfo(panel, i) {
     // A house: which goods it has and which it wants; its beds.
     const goods = W.house_goods(id), { have, wants } = houseWants(k, goods);
     const icons = list => `<span class="cost inline">${list.map(r => `<span title="${RES_NAMES[r]}">${resIcon(r)}</span>`).join("")}</span>`;
-    html += `<div class="statline"><b>${E(i, F.residents)}</b> of ${E(i, F.beds)} beds taken</div>`;
     if (owner === ME || observe) {
       html += `<div class="statline">Has ${have.length ? icons(have) : "nothing yet"}</div>`;
       html += wants.length ? `<div class="statline">Wants ${icons(wants)} <span class="muted">(any ${wants.length > 1 ? `${house_room(k, goods)} of these` : "one"})</span></div>` : `<div class="statline">Has every good ${aN(NAMES[k])} can use.</div>`;
@@ -1409,6 +1411,18 @@ function singleInfo(panel, i) {
     info.append(line, bar, row);
   }
   panel.append(por, info);
+  fitPanel(panel, info);
+}
+// Text that doesn't fit the panel: closer lines and a size smaller, and if
+// that's not enough, it scrolls. Never cut off under the edge.
+function fitPanel(panel, info) {
+  const over = () => {
+    const r = panel.getBoundingClientRect(), cs = getComputedStyle(panel);
+    return info.getBoundingClientRect().bottom > r.bottom - parseFloat(cs.paddingBottom) - parseFloat(cs.borderBottomWidth) + 0.5;
+  };
+  if (!over()) return;
+  info.classList.add("tight");
+  if (over()) info.classList.add("scroll");
 }
 
 // Action icons: one line style (24 box, 1.75 stroke), drawn in the text colour.
