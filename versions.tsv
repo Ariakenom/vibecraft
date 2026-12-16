@@ -103,3 +103,5 @@
 1797274487	2026-12-14	cd6f155c603b726e58d0846869e802c05eecbe86	Merge pull request #95 from Ariakenom/woodland-visuals
 1797447574	2026-12-16	63981785bf48761d2c0f66f0a035dbbce00de249	Rebuild dist after merging main
 1797447638	2026-12-16	760938349aaa9f03f5e99290dc3261a11476f466	Merge pull request #81 from Ariakenom/ui-rules
+1797450158	2026-12-16	1518acc0b9b7cbd97d73320479abebf3db13dcf0	Globe size: choose 160 to 512 tiles a face for the Globe and Random planet
+1797450180	2026-12-16	350e6cfd4c73818238ddb708b2d1c93c9ffaac04	Merge pull request #96 from Ariakenom/globe-size
