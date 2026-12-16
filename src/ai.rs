@@ -560,7 +560,7 @@ impl Game {
         self.reachable_from(x, y)
     }
     #[cfg(test)]
-    fn reachable_from(&self, x: f32, y: f32) -> Vec<bool> {
+    pub(crate) fn reachable_from(&self, x: f32, y: f32) -> Vec<bool> {
         self.reachable_within(x, y, None)
     }
 
@@ -1454,6 +1454,25 @@ impl Game {
         };
         let Some(id) = scout.filter(|&id| self.alive(id)) else {
             ailog!("scout: none (leg {leg}, army {})", c.army.len());
+            // No soldiers, and a producer had nowhere to go because none of
+            // its deposit has been seen: a free worker goes to look (World
+            // seed 1, the nearest forest was 18 tiles out, past what the
+            // Capitol sees; with no wood there were no soldiers to send, and
+            // the town stayed at 8 people all game).
+            let now = self.time;
+            let unseen = self.ais[me as usize].no_room.iter().any(|&(k, until)| until > now && matches!(k.stats().needs_deposit, Some(d) if d != Dep::Water));
+            if c.army.is_empty() && unseen && c.spare > 0 {
+                let worker = self.ents.iter().find(|e| e.alive && e.owner == me && e.kind == Kind::Worker && self.is_free_worker(e)).map(|e| e.id);
+                if let Some(id) = worker {
+                    if let Some(l) = next(self, (self.ents[id as usize].x, self.ents[id as usize].y), leg) {
+                        ailog!("scout: worker #{id} goes to look");
+                        c.spare -= 1;
+                        self.ais[me as usize].scout = Some(id);
+                        self.order_move(id, l.0, l.1);
+                    }
+                }
+                return;
+            }
             // Pick one: the newest soldier (an older one may be walled in).
             if let Some(&id) = c.army.last() {
                 if let Some(l) = next(self, (self.ents[id as usize].x, self.ents[id as usize].y), leg) {
