@@ -188,8 +188,9 @@ impl Game {
     /// 4. Converters take their inputs, in id order, if they're free.
     /// 5. Units over a shortage are unsupplied (`supply_units`).
     /// 6. Houses take one slot of each good they can use from what's left:
-    ///    the era's tier and better first, then each tier below, shared out
-    ///    evenly within each, nearest the Capitol first (`house_goods`).
+    ///    the era's tier and better first, then each tier below; within
+    ///    each, newest goods first to the houses with the most room left
+    ///    (`house_goods`).
     /// 7. If there are more people than beds, some leave.
     pub(crate) fn resolve(&mut self) {
         self.resolve_with(true);
@@ -559,49 +560,12 @@ impl Game {
             let p = &self.players[owner as usize];
             // What's left for houses after buildings and units.
             let mut left: [i32; N_RES] = std::array::from_fn(|r| p.free(Res::ALL[r]).max(0));
-            let wanted = |r: Res, tier: u8| r.is_house_good() && r.era() <= tier;
-            let mut goods = vec![0u32; houses.len()];
-            // Level by level: every house gets a first good, then a second,
-            // and so on, nearest first, so goods are shared out evenly and
-            // a shortage takes the furthest houses' last goods first. At
-            // each level a house keeps a good it already had before it takes
-            // a new one, so supply that doesn't change shuffles nothing.
-            //
-            // Better houses first: the houses an upgrade into the next era
-            // can come from (the era's own tier) and any better ones share
-            // first; each tier below gets only what they leave. So more huts
-            // never take goods from the houses an era is waiting for. (Not
-            // strictly best first: houses already past the era would then
-            // take everything, and the last upgrade the era needs could
-            // never fill up.)
-            let era = self.players[owner as usize].era;
-            let band_of = |t: u8| t.min(era);
-            let bands: std::collections::BTreeSet<u8> = houses.iter().filter_map(|&i| self.ents[i].kind.house_tier()).map(band_of).collect();
-            for &band in bands.iter().rev() {
-                let top = houses.iter().filter_map(|&i| self.ents[i].kind.house_tier()).filter(|&t| band_of(t) == band).map(house_max_goods).max().unwrap_or(0) as u32;
-                for level in 1..=top {
-                    for keep in [true, false] {
-                        for (h, &i) in houses.iter().enumerate() {
-                            let e = &self.ents[i];
-                            let Some(tier) = e.kind.house_tier().filter(|&t| band_of(t) == band && e.built >= 1.0) else { continue };
-                            let most = level.min(house_max_goods(tier) as u32);
-                            // New goods: the latest era's first, leaving older
-                            // goods to houses that can't use the new ones.
-                            let order: [Res; N_RES] = if keep { Res::ALL } else { std::array::from_fn(|k| Res::ALL[N_RES - 1 - k]) };
-                            for r in order {
-                                if goods[h].count_ones() >= most {
-                                    break;
-                                }
-                                let had = e.goods & (1 << r.idx()) != 0;
-                                if had == keep && goods[h] & (1 << r.idx()) == 0 && wanted(r, tier) && left[r.idx()] > 0 {
-                                    goods[h] |= 1 << r.idx();
-                                    left[r.idx()] -= 1;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+            // (Finished houses: their tier and the goods they had.)
+            let list: Vec<(Option<u8>, u32)> = houses.iter().map(|&i| {
+                let e = &self.ents[i];
+                (e.kind.house_tier().filter(|_| e.built >= 1.0), e.goods)
+            }).collect();
+            let goods = share_goods(&mut left, &list, self.players[owner as usize].era);
             for (h, &i) in houses.iter().enumerate() {
                 self.ents[i].goods = goods[h];
             }
@@ -1083,4 +1047,72 @@ impl Game {
             }
         }
     }
+}
+
+/// Step 6's sharing, for one player: which goods each house gets (a bit per
+/// good), from what's `left` (taken from it). `houses`: each one's tier
+/// (None if not finished) and the goods it had.
+pub(crate) fn share_goods(left: &mut [i32; N_RES], houses: &[(Option<u8>, u32)], era: u8) -> Vec<u32> {
+    let wanted = |r: Res, tier: u8| r.is_house_good() && r.era() <= tier;
+    let mut goods = vec![0u32; houses.len()];
+    // Better houses first: the houses an upgrade into the next era
+    // can come from (the era's own tier) and any better ones share
+    // first; each tier below gets only what they leave. Houses only
+    // upgrade, and eras only come, when a house has every good it
+    // can use, so the goods mustn't be spread thin. (Not strictly
+    // best first: houses already past the era would then take
+    // everything, and the last upgrade the era needs could never fill
+    // up.) Placing the most goods regardless left the computer in
+    // the Medieval era at 25 minutes instead of the Atomic.
+    //
+    // Within each group: newest goods first, each to the houses
+    // that have the fewest goods so far, so they're shared out
+    // evenly; first only what's spare beyond what the houses below
+    // could use, then the rest. What's left over for the groups
+    // below is what they can use. (Before, a house kept the
+    // goods it had: a full Tower Block kept its fish while Cars lay
+    // unused and huts went without, playtest.) Shared by room
+    // instead (the most goods placed, checked over 20,000 random
+    // towns) the bigger houses filled first and the ones an era
+    // waits on never did.
+    //
+    // Ties: a house that had the good keeps it, so supply that
+    // doesn't change shuffles nothing; then the oldest house.
+    let band_of = |t: u8| t.min(era);
+    let mut room: Vec<u32> = houses.iter().map(|h| h.0.map_or(0, |t| house_max_goods(t) as u32)).collect();
+    let bands: std::collections::BTreeSet<u8> = houses.iter().filter_map(|h| h.0).map(band_of).collect();
+    let mut order: Vec<Res> = Res::ALL.iter().copied().filter(|r| r.is_house_good()).collect();
+    order.sort_by_key(|r| std::cmp::Reverse(r.era()));
+    for &band in bands.iter().rev() {
+        // What the houses below could use of each good (one each):
+        // first the group takes only what's spare beyond that, then
+        // the rest. (A full Tower Block took the Electricity the
+        // Apartments needed while fish lay spare.)
+        let mut below = [0i32; N_RES];
+        for h in houses {
+            if let Some(t) = h.0.filter(|&t| band_of(t) < band) {
+                for r in Res::ALL.iter().filter(|&&r| wanted(r, t)) {
+                    below[r.idx()] += 1;
+                }
+            }
+        }
+        for spare_only in [true, false] {
+            for &r in &order {
+                let can = if spare_only { left[r.idx()] - below[r.idx()] } else { left[r.idx()] };
+                if can <= 0 {
+                    continue;
+                }
+                let mut takers: Vec<usize> = (0..houses.len())
+                    .filter(|&h| room[h] > 0 && goods[h] & (1 << r.idx()) == 0 && houses[h].0.is_some_and(|t| band_of(t) == band && wanted(r, t)))
+                    .collect();
+                takers.sort_by_key(|&h| (goods[h].count_ones(), houses[h].1 & (1 << r.idx()) == 0, h));
+                for h in takers.into_iter().take(can as usize) {
+                    goods[h] |= 1 << r.idx();
+                    room[h] -= 1;
+                    left[r.idx()] -= 1;
+                }
+            }
+        }
+    }
+    goods
 }

@@ -2875,3 +2875,26 @@ fn probe_saved_ai() {
     }
     println!("after: era {} people {} time {:.0}", g.players[p as usize].era, g.players[p as usize].people, g.time);
 }
+
+/// Playtest (47:18 of a game): full Tower Blocks kept their fish while
+/// Cars and TVs lay unused and huts went without. In small: a full
+/// Townhouse holding seven old goods, Furniture and Books free, one of each
+/// old good, and a hut. The Townhouse takes the new goods and leaves the
+/// hut two old ones; it used to keep its seven, and the hut got none.
+#[test]
+fn full_houses_take_new_goods_and_leave_old_ones_to_houses_below() {
+    use crate::people::share_goods;
+    let bit = |rs: &[Res]| rs.iter().fold(0u32, |m, r| m | 1 << r.idx());
+    let old = [Res::Grain, Res::Fish, Res::Meat, Res::Fruit, Res::Bread, Res::Clothes, Res::Beer];
+    let mut left = [0i32; N_RES];
+    for r in old.iter().chain(&[Res::Furniture, Res::Books]) {
+        left[r.idx()] = 1;
+    }
+    let houses = [(Kind::Townhouse.house_tier(), bit(&old)), (Kind::Hut.house_tier(), 0)];
+    let goods = share_goods(&mut left, &houses, 2);
+    assert_eq!(goods[0].count_ones(), 7, "the Townhouse stays full");
+    assert!(goods[0] & bit(&[Res::Furniture, Res::Books]) == bit(&[Res::Furniture, Res::Books]), "with the new goods");
+    assert_eq!(goods[1].count_ones(), 2, "and the hut gets two old ones");
+    // Nothing better left over: every good placed that could be.
+    assert_eq!(left.iter().sum::<i32>(), 0);
+}

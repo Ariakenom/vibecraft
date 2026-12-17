@@ -1360,12 +1360,16 @@ function singleInfo(panel, i) {
       ? `<div class="statline">Waiting for builders: ${got} of ${need} here. Free workers in the town square come by themselves.</div>`
       : `<div class="statline">Under construction · ${Math.floor(E(i, F.prog) * 100)}%</div><div class="bar prog"><i style="width:${E(i, F.prog) * 100}%"></i></div>`;
   } else if (stat(k, 10) >= 0) {
-    // A house: which goods it has and which it wants; its beds.
-    const goods = W.house_goods(id), { have, wants } = houseWants(k, goods);
-    const icons = list => `<span class="cost inline">${list.map(r => `<span title="${RES_NAMES[r]}">${resIcon(r)}</span>`).join("")}</span>`;
+    // A house: every good it can use in one row, lit if it has it, dimmed
+    // if not (playtest: Has/Wants didn't say clearly what it can use and
+    // uses); how many of how many it can hold; its beds.
+    const goods = W.house_goods(id), tier = stat(k, 10), max = W.house_max_goods(tier), n = popcount(goods);
     if (owner === ME || observe) {
-      html += `<div class="statline">Has ${have.length ? icons(have) : "nothing yet"}</div>`;
-      html += wants.length ? `<div class="statline">Wants ${icons(wants)} <span class="muted">(any ${wants.length > 1 ? `${house_room(k, goods)} of these` : "one"})</span></div>` : `<div class="statline">Has every good ${aN(NAMES[k])} can use.</div>`;
+      const usable = [];
+      for (let r = 0; r < W.n_res(); r++) if (W.is_house_good(r) && W.res_era(r) <= tier) usable.push(r);
+      const why = r => goods >> r & 1 ? "in use here" : n >= max ? "not used: the house is full" : free(r) - W.housed(r) > 0 ? "spare: it comes next" : "not used: none spare";
+      html += `<div class="statline house-goods">Goods <b>${n}</b> of ${max} <span class="cost inline">${usable.map(r =>
+        `<span class="${goods >> r & 1 ? "" : "off"}" title="${RES_NAMES[r]}: ${why(r)}">${resIcon(r)}</span>`).join("")}</span></div>`;
       if (owner === ME) html += houseTierLine(k, goods, E(i, F.residents), E(i, F.beds), id);
     }
   } else if (slotsOf(k, 1).length) {
