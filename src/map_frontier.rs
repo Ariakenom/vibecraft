@@ -99,6 +99,9 @@ pub struct Site {
     pub x: i32,
     pub y: i32,
     pub era: u8,
+    /// Set beside a town's nearest coal, oil, bauxite or uranium (the big
+    /// maps, `map_world`): its camps settle first.
+    pub guard: bool,
 }
 
 /// The era of a site at distance `d` from the map centre, where `far` is
@@ -377,7 +380,7 @@ pub fn generate_frontier(seed: u32, players: usize, size: Size) -> (Map, Vec<Dep
         if !(apart && from_bases && from_sites) {
             continue;
         }
-        sites.push(Site { x, y, era: site_era(dist(p, centre), far) });
+        sites.push(Site { x, y, era: site_era(dist(p, centre), far), guard: false });
     }
     for s in &sites {
         keep_clear.push((s.x as f32 + 0.5, s.y as f32 + 0.5, 6.0));
@@ -571,7 +574,7 @@ pub fn generate_frontier(seed: u32, players: usize, size: Size) -> (Map, Vec<Dep
     }
     let (mut terrain, mut shade, mut feat) = (t2, s2, f2);
     let bases: Vec<(i32, i32)> = bases.into_iter().map(|(x, y)| (x + OPEN_SEA, y + OPEN_SEA)).collect();
-    let sites: Vec<Site> = sites.iter().flat_map(|s| images(s.x, s.y).map(move |(x, y)| Site { x: x + OPEN_SEA, y: y + OPEN_SEA, era: s.era })).collect();
+    let sites: Vec<Site> = sites.iter().flat_map(|s| images(s.x, s.y).map(move |(x, y)| Site { x: x + OPEN_SEA, y: y + OPEN_SEA, era: s.era, guard: s.guard })).collect();
     raise_sheep_hills(&mut terrain, &mut shade, &feat, w, h);
     // (Last of the terrain's changes: what came after the first pass, the
     // towns' clearings and the shores, can leave a mountain by the lowland.)
