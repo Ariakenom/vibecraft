@@ -15,7 +15,8 @@ const Sfx = (() => {
   const buffers = {}, lastTake = {};
   const farms = ["Field recording", "Heavy loam", "Wet earth", "Light rake"];
   let farm = 0, townBus, battleBus, currentBus;
-  const town = new Set(["net", "till", "brush", "chop", "mine", "step", "hoof", "mill", "forage", "birds", "surf", "hammer"]);
+  const gathering = new Set(["net", "till", "brush", "chop", "mine", "mill", "hunt", "forage"]);
+  const town = new Set([...gathering, "step", "hoof", "birds", "surf", "hammer"]);
   function setFarm(index, save = true) {
     if (!Number.isInteger(index) || !farms[index]) return;
     farm = index;
@@ -204,6 +205,7 @@ const Sfx = (() => {
       tone(sfxBus, "triangle", f, f * 0.98, v * 0.22, p, t, 0.001, 0.16);
       tone(sfxBus, "sine", f * 1.51, f * 1.5, v * 0.1, p, t, 0.001, 0.09);
       noise(sfxBus, "highpass", 3000, 3000, 0.7, v * 0.25, p, t, 0.001, 0.025); },
+    hunt(v, p) { S.bow(v * .42, p); },
     forage(v, p) { const t = ac.currentTime;
       noise(sfxBus, "highpass", jit(3500), 5000, 0.8, v * 0.18, p, t, 0.02, 0.09); },
     // The blade cuts into the bed, drags through soil and lifts loose grains.
@@ -402,7 +404,9 @@ const Sfx = (() => {
     if (!allow(name, gapMs)) return;
     mix(quiet);
     currentBus = quiet ? townBus : battleBus;
-    try { S[name](v, panFor(x, y), ...args); }
+    // Keep repeated work sounds in the background even in a quiet town.
+    const gain = gathering.has(name) ? .25 : 1;
+    try { S[name](v * gain, panFor(x, y), ...args); }
     finally { currentBus = null; }
     played[name] = (played[name] || 0) + 1;
     return true;
