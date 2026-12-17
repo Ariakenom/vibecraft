@@ -119,6 +119,10 @@ impl W {
                 self.u8(8);
                 self.u32(id);
             }
+            Order::Rebase(id) => {
+                self.u8(11);
+                self.u32(id);
+            }
             Order::Board(id) => {
                 self.u8(9);
                 self.u32(id);
@@ -203,6 +207,7 @@ impl R<'_> {
             7 => Order::Work(self.u32()?),
             8 => Order::Enlist(self.u32()?),
             9 => Order::Board(self.u32()?),
+            11 => Order::Rebase(self.u32()?),
             10 => {
                 let (x, y) = self.pt()?;
                 Order::Unload { x, y }
@@ -643,7 +648,7 @@ impl Game {
         let ok_ent = |id: u32| (id as usize) < ents.len();
         let refs_ok = ents.iter().all(|e| match e.order {
             Order::Attack { target, .. } => ok_ent(target),
-            Order::Build(id) | Order::Work(id) | Order::Enlist(id) | Order::Board(id) => ok_ent(id),
+            Order::Build(id) | Order::Work(id) | Order::Enlist(id) | Order::Board(id) | Order::Rebase(id) => ok_ent(id),
             _ => true,
         }) && ents.iter().all(|e| e.aboard as usize <= ents.len()) && proj.iter().all(|p| ok_ent(p.target) && ok_ent(p.attacker))
             && map.dep_at.iter().all(|&v| v < deps.len() as i32)
