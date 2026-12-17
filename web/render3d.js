@@ -3149,6 +3149,11 @@ function pickAt(sx, sy) {
     if (tg >= 0) return { x: ray.origin.x + ray.direction.x * tg, y: ray.origin.z + ray.direction.z * tg, what: "ground" };
     return screenToGround(sx, sy);
   }
+  if (hit.object.userData.facesPerTile) {
+    const { tiles, facesPerTile } = hit.object.userData;
+    const tile = tiles[Math.floor(hit.faceIndex / facesPerTile)];
+    return { x: tile % MW + 0.5, y: Math.floor(tile / MW) + 0.5, what: "res" };
+  }
   if (hit.object.isInstancedMesh) {
     const r = hit.object.userData.res, i = hit.instanceId * 2; // tile x, y per instance
     const span = hit.object.userData.span[hit.instanceId];
@@ -5171,6 +5176,111 @@ function waterSide(x, y, s) {
 
 const resetCount = m => { m.count = 0; };
 const makeRoom = (n, key) => resMesh(Math.floor(key / 65536), key % 65536, n);
+function isDepositSurface(dep) {
+  return dep === 2 || dep === 6 || dep === 7 || (dep >= 9 && dep <= 12);
+}
+
+function depositSurface(key, dep, tiles, ore) {
+  // Cache by tile and its eight neighbours, including across block borders.
+  // Exploration elsewhere shouldn't rebuild or upload this geometry.
+  let m = R3.res.get(key);
+  const masks = [];
+  for (const tile of tiles) {
+    const x = tile % MW, z = Math.floor(tile / MW);
+    let mask = 0;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      if (x + i >= 0 && x + i < MW && ore[tile + i + j * MW] === dep)
+        mask |= 1 << (i + 1 + 3 * (j + 1));
+    }
+    masks.push(mask);
+  }
+  if (m && m.userData.tiles.length === tiles.length &&
+      tiles.every((t, i) => t === m.userData.tiles[i] && masks[i] === m.userData.masks[i])) {
+    m.count = 1;
+    return;
+  }
+  const iron = dep === 6, clay = dep === 7, salt = dep === 9;
+  const coal = dep === 10, oil = dep === 11, bauxite = dep === 12;
+  const n = clay || oil || bauxite ? 6 : 4;
+  const pos = [], colors = [], color = new THREE.Color();
+  // Shared lattice points use the same noise and distance to the nearest
+  // exposed edge from either side. Each tile still owns its triangles.
+  for (let k = 0; k < tiles.length; k++) {
+    const tx = tiles[k] % MW, tz = Math.floor(tiles[k] / MW), grid = [];
+    for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
+      const u = i / n, v = j / n, gx = tx * n + i, gz = tz * n + j;
+      const noise = hash2(gx + 9, gz + 51);
+      let d = 1;
+      for (let b = 0; b < 9; b++) if (!(masks[k] & (1 << b))) {
+        const dx = b % 3 - 1, dz = Math.floor(b / 3) - 1;
+        d = Math.min(d, Math.hypot(dx < 0 ? u : dx > 0 ? 1 - u : 0,
+                                  dz < 0 ? v : dz > 0 ? 1 - v : 0));
+      }
+      const x = gx / n + (hash2(gx, gz) - 0.5) * 0.56 / n;
+      const z = gz / n + (hash2(gz + 35, gx) - 0.5) * 0.56 / n;
+      const ridge = vnoise(x * 0.64, z * 0.64, 87);
+      let h;
+      if (d === 0) h = -0.07;
+      else if (clay) h = d < 0.21 ? 0.16 + 0.29 * ridge + 0.09 * noise
+        : d < 0.36 ? 0.115 + 0.05 * noise : 0.083;
+      else if (oil) h = d < 0.21 ? 0.09 + 0.14 * noise : 0.068;
+      else if (salt) h = 0.06 + 0.08 * noise + 0.055 * ridge;
+      else if (coal) {
+        const seam = Math.sin(6 * x + 2 * z + 2 * ridge);
+        h = Math.sqrt(d) * (0.42 + 0.28 * seam + 0.23 * noise);
+      } else if (bauxite) {
+        const cap = 0.53 + 0.57 * ridge;
+        h = cap * (d < 0.21 ? 0.35 : d < 0.4 ? 0.71 : 1) + 0.06 * noise;
+      } else h = Math.pow(d, 0.52) * (0.62 + 1.18 * ridge + 0.22 * noise);
+      grid.push([x, groundAt(x, z) + h, z, d, h]);
+    }
+    function face(a, b, c) {
+      const d = (a[3] + b[3] + c[3]) / 3;
+      const band = (a[4] + b[4] + c[4] + 0.32 * (a[0] + b[0] + c[0])) / 3;
+      const vein = band - Math.floor(band);
+      const tint = oil ? (d < 0.15 ? 0x987551 : d < 0.27 ? 0x534135 : d < 0.38 ? 0x283345 : 0x11151e)
+        : salt ? (d < 0.21 ? 0xb9a686 : vein < 0.26 ? 0xe9ddc9 : 0xfff9ea)
+        : coal ? (d < 0.18 ? 0x493e39 : vein < 0.18 ? 0x495160 : 0x222632)
+        : bauxite ? (d < 0.21 ? 0x983b22 : d < 0.31 ? 0xffb76b : d < 0.45 ? 0xb74220 : 0xda622d)
+        : clay ? (d < 0.15 ? 0xa9452b : d < 0.27 ? 0xe27b44 : d < 0.4 ? 0xbc5536 : 0xe39462)
+        : iron ? (vein < 0.23 ? 0xc75c30 : vein < 0.32 ? 0x94452c : 0x504b50)
+        : (d < 0.24 ? 0x797e85 : 0xa4a6aa);
+      color.setHex(tint);
+      for (const p of [a, b, c]) {
+        pos.push(p[0], p[1], p[2]);
+        colors.push(color.r, color.g, color.b);
+      }
+    }
+    for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
+      const a = j * (n + 1) + i, b = a + n + 1;
+      if (hash2(tx * n + i, tz * n + j) < 0.5) {
+        face(grid[a], grid[b], grid[b + 1]); face(grid[a], grid[b + 1], grid[a + 1]);
+      } else {
+        face(grid[a], grid[b], grid[a + 1]); face(grid[a + 1], grid[b], grid[b + 1]);
+      }
+    }
+  }
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
+  geo.setAttribute("aWave", new THREE.BufferAttribute(new Float32Array(pos.length / 3), 1));
+  geo.computeVertexNormals();
+  if (!m) {
+    const look = R3.resLook[RES_KINDS[Math.floor(key / 65536)]];
+    m = new THREE.Mesh(geo, look.mat);
+    m.customDepthMaterial = look.depth;
+    m.castShadow = m.receiveShadow = true;
+    m.dispose = () => m.geometry.dispose();
+    R3.res.set(key, m);
+    R3.scene.add(m);
+  } else {
+    m.geometry.dispose();
+    m.geometry = geo;
+  }
+  m.userData = { tiles, masks, facesPerTile: 2 * n * n };
+  m.count = 1;
+}
+
 function updateResources() {
   if (!R3.res) return;
   // A number that changes when resources do (was a string: garbage every frame).
@@ -5197,43 +5307,45 @@ function updateResources() {
   if (R3.oreTiles?.length !== MW * MH) R3.oreTiles = new Uint8Array(MW * MH);
   const ore = R3.oreTiles;
   ore.fill(0);
+  const surfaces = new Map();
   for (let i = 0; i < resCount; i++) {
     const tx = resBuf[i * 5], ty = resBuf[i * 5 + 1];
     const dep = resBuf[i * 5 + 2];
-    if (dep === 2 || dep === 6 || dep === 7 || dep === 9 || dep === 10 || dep === 12 || dep === 13) ore[ty * MW + tx] = dep;
+    if (isDepositSurface(dep) || dep === 13) ore[ty * MW + tx] = dep;
     const key = resKindOf(dep, tx, ty) * 65536 + Math.floor(ty / BLOCK) * bw + Math.floor(tx / BLOCK);
     place[i] = key;
-    need.set(key, (need.get(key) || 0) + 1);
+    if (isDepositSurface(dep)) {
+      if (!surfaces.has(key)) surfaces.set(key, []);
+      surfaces.get(key).push(ty * MW + tx);
+    } else need.set(key, (need.get(key) || 0) + 1);
   }
   need.forEach(makeRoom);
+  for (const [key, tiles] of surfaces) depositSurface(key, ore[tiles[0]], tiles, ore);
   for (let i = 0; i < resCount; i++) {
-    const tx = resBuf[i * 5], ty = resBuf[i * 5 + 1], kind = resBuf[i * 5 + 2], frac = resBuf[i * 5 + 3] / resBuf[i * 5 + 4];
+    const tx = resBuf[i * 5], ty = resBuf[i * 5 + 1], kind = resBuf[i * 5 + 2];
+    if (isDepositSurface(kind)) continue;
     const h = hash2(tx, ty), h2 = hash2(ty * 3 + 1, tx * 7);
     // Deposit kinds (defs::Dep): 0 fertile land, 1 forest, 2 stone, 3 horses, 4 game,
     // 6 iron ore, 7 clay, 8 sheep hills, 9 saltpeter, 10 coal, 11 oil, 12 bauxite, 13 uranium,
     // 14 fish shoals and 15 whales (out on the water).
-    let mesh, scale;
-    if (kind === 1) { mesh = h < 0.4 ? "pine" : "oak"; scale = 1.15 + h2 * 0.5; } // (big: a forest keeps gaps to walk in, so each tree fills more)
-    else if (kind === 0) { mesh = "bush"; scale = 0.8 + 0.4 * h2; }
-    else if (kind === 3) { mesh = "horse"; scale = 1; } // the size of a horseman's horse
-    else if (kind === 4) { mesh = "deer"; scale = 1; }
-    else if (kind === 6) { mesh = "iron"; scale = 0.85 + 0.25 * h2; }
-    else if (kind === 7) { mesh = "clay"; scale = 0.85 + 0.25 * h2; }
-    else if (kind === 8) { mesh = "sheep"; scale = UNIT_SCALE; } // like the sheep farm's sheep
-    else if (kind === 9) { mesh = "nitrate"; scale = 0.8 + 0.3 * h2; }
-    else if (kind === 10) { mesh = "coal"; scale = 0.8 + 0.3 * h2; }
-    else if (kind === 11) { mesh = "oil"; scale = 0.85 + 0.2 * h2; }
-    else if (kind === 12) { mesh = "bauxite"; scale = 0.8 + 0.3 * h2; }
-    else if (kind === 13) { mesh = "uranium"; scale = 0.8 + 0.3 * h2; }
-    else if (kind === 14) { mesh = "fish"; scale = 0.9 + 0.3 * h2; }
-    else if (kind === 15) { mesh = "whale"; scale = 2.2 + 0.4 * h2; }
-    else { mesh = "stone"; scale = 0.8 + 0.3 * frac * h2; }
+    let scale;
+    if (kind === 1) scale = 1.03 + h2 * 0.72;
+    else if (kind === 0) scale = 0.62 + 0.68 * h2;
+    else if (kind === 3 || kind === 4) scale = 0.85 + 0.23 * h2;
+    else if (kind === 8) scale = UNIT_SCALE * (0.83 + 0.23 * h2);
+    else if (kind === 14) scale = 0.76 + 0.49 * h2;
+    else if (kind === 15) scale = 1.95 + 0.72 * h2;
+    else scale = 1;
     const m = R3.res.get(place[i]);
     if (!m) continue;
     let span = 0;
     const tile = ty * MW + tx;
     if (ore[tile] === 255) continue;
-    if (ore[tile]) {
+    // Only larger outcrops absorb neighbours. Leave small satellites even
+    // on level ground. Tile-based sizes stay stable as fog lifts.
+    const crystals = kind === 13;
+    const size = crystals ? hash2(tx + 137, ty + 419) : 0;
+    if (ore[tile] && size > 0.53) {
       const height = groundAt(tx + 0.5, ty + 0.5);
       const fits = (dx, dy) => ore[tile + dy * MW + dx] === kind &&
         Math.abs(groundAt(tx + dx + 0.5, ty + dy + 0.5) - height) < 0.16;
@@ -5246,6 +5358,13 @@ function updateResources() {
       if (span & 2) ore[tile + MW] = 255;
       if (span === 3) ore[tile + MW + 1] = 255;
     }
+    let heightScale = scale;
+    if (crystals) {
+      // Limit merged footprints, but let ridges rise above smaller rocks.
+      const relief = hash2(ty + 83, tx + 271);
+      scale = span ? 0.82 + 0.22 * relief : 0.57 + 0.61 * size;
+      heightScale = 0.45 + 0.87 * size + 0.28 * relief;
+    }
     const x = tx + (span ? (span & 1 ? 1 : 0.5) : 0.5 + (h - 0.5) * 0.25);
     const y = ty + (span ? (span & 2 ? 1 : 0.5) : 0.5 + (h2 - 0.5) * 0.25);
     m.userData.span[m.count] = span;
@@ -5253,7 +5372,7 @@ function updateResources() {
     // instance arrays (passing numbers to three.js's setters boxes each).
     const c = Math.cos(h * 6.28) * scale, sn = Math.sin(h * 6.28) * scale, a = m.instanceMatrix.array, o = m.count * 16;
     a[o] = c; a[o + 1] = 0; a[o + 2] = -sn; a[o + 3] = 0;
-    a[o + 4] = 0; a[o + 5] = scale; a[o + 6] = 0; a[o + 7] = 0;
+    a[o + 4] = 0; a[o + 5] = heightScale; a[o + 6] = 0; a[o + 7] = 0;
     a[o + 8] = sn; a[o + 9] = 0; a[o + 10] = c; a[o + 11] = 0;
     if (span) {
       // Stretch in map space so the long axis always follows the vein.
@@ -5274,6 +5393,7 @@ function updateResources() {
   }
   for (const m of R3.res.values()) {
     m.visible = m.count > 0;
+    if (!m.isInstancedMesh) continue;
     m.instanceMatrix.needsUpdate = true;
     if (m.instanceColor) m.instanceColor.needsUpdate = true;
     m.computeBoundingSphere();
