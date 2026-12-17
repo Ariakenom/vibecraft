@@ -69,6 +69,30 @@ const picks = await pg.evaluate(() => {
   return { worst, n, at };
 });
 check(picks.n > 300 && picks.worst < 0.1, `the pointer picks where it points (${picks.n} spots, worst ${picks.worst.toFixed(3)} tiles off, ${picks.at})`);
+// Every row of both strips of faces has ground drawn on it, at every size
+// in the lobby. (A block of ground starting in the gap between the strips
+// was skipped whole, taking the second strip's first 16 rows with it at
+// the usual size: a black band across three faces, playtest.)
+const rows = await pg.evaluate(() => {
+  const out = [];
+  for (const [n] of GLOBE_SIZES) {
+    // (As the lobby starts one, with its size.)
+    startGame({ seed: 3, mode: 4, players: 2, difficulty: 0, hostSlot: 1, ai: [2], diffs: { 2: 0 }, globe: n }, 0);
+    $("startScreen").hidden = true; running = false;
+    if (W.cube_size(0) !== n) { out.push([n, -1, -1]); continue; }
+    const covered = new Uint8Array(MH);
+    for (const m of R3.terrain.children) { const [, y0, , d] = m.userData.block; for (let y = y0; y < y0 + d; y++) covered[y] = 1; }
+    let missing = 0, gapDrawn = 0;
+    for (let y = 0; y < MH; y++) {
+      const face = y < CUBE_N || y >= CUBE_B0;
+      if (face && !covered[y]) missing++;
+      if (!face && covered[y]) gapDrawn++;
+    }
+    out.push([n, missing, gapDrawn]);
+  }
+  return out;
+});
+for (const [n, missing, gap] of rows) check(missing === 0 && gap === 0, `${n} x ${n} globe: ground on every row of the faces (${missing} rows missing), none in the gap (${gap})`);
 // A nuke flies the great circle, the shortest way round the ball: every
 // point of its flight lies in the plane through the ball's middle, the silo
 // and the target, and it lands where it was aimed, here 150 tiles off on
@@ -212,7 +236,8 @@ const px = await pd.evaluate(() => {
     };
   });
 });
-check(px[2] > px[0] + 30 && px[2] > px[1] - 10, `a lake on the Globe has water in it (the middle is ${px})`);
+// (The water shimmers: its blue against its green moves by a few either way.)
+check(px[2] > px[0] + 30 && px[2] > px[1] - 14, `a lake on the Globe has water in it (the middle is ${px})`);
 check(pd.errors.length === 0, "no page errors drawing" + (pd.errors.length ? ": " + pd.errors.slice(0, 2).join(" / ") : ""));
 await b.close();
 process.exit(failed() ? 1 : 0);
