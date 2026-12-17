@@ -2983,7 +2983,12 @@ function hAt(x, y) {
   x = Math.max(0, Math.min(MW - 0.001, x)); y = Math.max(0, Math.min(MH - 0.001, y));
   const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0;
   const a = h[y0 * cw + x0], b = h[y0 * cw + x0 + 1], c = h[(y0 + 1) * cw + x0], d = h[(y0 + 1) * cw + x0 + 1];
-  return (a * (1 - fx) + b * fx) * (1 - fy) + (c * (1 - fx) + d * fx) * fy;
+  // On the two triangles the ground is drawn with (PlaneGeometry splits
+  // each tile along the diagonal from (x0, y0 + 1) to (x0 + 1, y0)), not
+  // blended over all four corners: on a steep tile the two differed by a
+  // tenth of a tile in height, and a click skimming over it landed 1.5
+  // tiles further on (pick.mjs).
+  return fx + fy <= 1 ? a + (b - a) * fx + (c - a) * fy : d + (c - d) * (1 - fx) + (b - d) * (1 - fy);
 }
 const groundAt = (x, y) => Math.max(hAt(x, y), WATER_Y + 0.02);
 
@@ -3056,20 +3061,37 @@ function groundHit(ray) {
   if (t0 > t1) return -1;
   // (Over water, the water's surface: what you see and point at. Going
   // down to the seabed put clicks on the sea a tile or two off.)
-  const above = t => o.y + d.y * t - Math.max(hAt(o.x + d.x * t, o.z + d.z * t), WATER_Y);
-  const step = 0.25 / Math.max(0.05, Math.hypot(d.x, d.z)); // a quarter tile across the ground
-  let prev = t0, fa = above(t0);
-  if (fa <= 0) return t0;
-  for (let t = t0 + step; ; t += step) {
-    const tt = Math.min(t, t1), f = above(tt);
-    if (f <= 0) {
-      let a = prev, b = tt;
-      for (let k = 0; k < 12; k++) { const m = (a + b) / 2; if (above(m) > 0) a = m; else b = m; }
-      return b;
+  // Exactly, piece by piece: the ground is flat on each of a tile's two
+  // triangles (`hAt`), so between the places where the ray crosses a tile
+  // edge (x or y a whole number) or a tile's diagonal (x + y a whole
+  // number) both the ground and the ray are straight lines, and where they
+  // meet can be solved. (Stepping a quarter tile at a time, a low ray
+  // skimmed over a ridge between two steps and landed 1.5 tiles on.)
+  const ry = t => o.y + d.y * t, ground = t => hAt(o.x + d.x * t, o.z + d.z * t);
+  if (ry(t0) - Math.max(ground(t0), WATER_Y) <= 0) return t0;
+  const lines = [[o.x, d.x], [o.z, d.z], [o.x + o.z, d.x + d.z]];
+  const nextLine = t => {
+    let best = Infinity;
+    for (const [p, v] of lines) {
+      if (Math.abs(v) < 1e-9) continue;
+      const c = p + v * t, k = v > 0 ? Math.floor(c + 1e-7) + 1 : Math.ceil(c - 1e-7) - 1;
+      const tk = (k - p) / v;
+      if (tk > t && tk < best) best = tk;
     }
-    if (tt >= t1) return -1;
-    prev = tt;
+    return best;
+  };
+  // (Where a straight piece, a at the start and b at the end, first drops
+  // to zero, as a share of the piece.)
+  const root = (a, b) => (a > 0 && b <= 0 ? a / (a - b) : Infinity);
+  for (let t = t0; t < t1;) {
+    const tn = Math.min(t1, nextLine(t));
+    // The ground on this piece runs straight between its two ends.
+    const gt = ground(t), gn = ground(tn);
+    const r = Math.min(root(ry(t) - gt, ry(tn) - gn), root(ry(t) - WATER_Y, ry(tn) - WATER_Y));
+    if (r <= 1) return t + (tn - t) * r;
+    t = tn;
   }
+  return -1;
 }
 // (When the ground changes: placing a building flattens it.)
 function groundChanged() { R3.hTop = null; }
