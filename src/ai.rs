@@ -1828,15 +1828,15 @@ impl Game {
         if self.frontier.is_none() {
             return self.target_for(me, bx, by);
         }
-        // A Frontier town: the nearest Capitol it can walk to (a barbarian
-        // camp's, most likely); one across the sea would only march the
-        // army to the shore.
+        // March on a reachable rival first. Only clear camps as a fallback
+        // on islands without a rival. Nearby raids are handled by intruder().
         if !self.is_barb(me) {
             return self
                 .ents
                 .iter()
                 .filter(|e| e.alive && e.kind == Kind::Capitol && e.owner != me && e.owner != 0 && touches(m, reach, e.tx, e.ty, e.kind.stats().size))
-                .min_by(|a, b| pdist(bx, by, a.x, a.y).total_cmp(&pdist(bx, by, b.x, b.y)))
+                .min_by(|a, b| self.is_barb(a.owner).cmp(&self.is_barb(b.owner))
+                    .then_with(|| pdist(bx, by, a.x, a.y).total_cmp(&pdist(bx, by, b.x, b.y))))
                 .map(|e| (e.x, e.y));
         }
         self.ents
@@ -1901,6 +1901,17 @@ fn ring_point(r: i32, t: i32) -> (i32, i32) {
 mod sphere_tests {
     use super::*;
     use crate::cube::{self, GAP};
+
+    #[test]
+    fn frontier_land_wave_prefers_a_rival_to_a_nearer_camp() {
+        let mut g = Game::of_mode(2, 1, 2, 2);
+        crate::map::use_wrap(&g.map);
+        let cap = &g.ents[g.home_capitol(1).unwrap()];
+        let (x, y) = (cap.x, cap.y);
+        let c = g.census(1, (x, y));
+        let foe = &g.ents[g.home_capitol(2).unwrap()];
+        assert_eq!(g.wave_target(1, x, y, &c.reach), Some((foe.x, foe.y)));
+    }
 
     #[test]
     fn sphere_ai_land_crosses_the_entire_seam() {

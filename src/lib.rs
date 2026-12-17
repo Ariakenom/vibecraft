@@ -209,6 +209,8 @@ pub extern "C" fn render() -> u32 {
     with(|w| {
         let g = &w.game;
         w.ents.clear();
+        // Compute service coverage once per snapshot from friendly bases.
+        let bases: Vec<_> = g.own(g.local).filter(|b| b.kind == Kind::Carrier || (b.kind == Kind::Airfield && b.built >= 1.0)).collect();
         // (Units aboard a transport aren't drawn: they're in its hold.)
         for e in g.ents.iter().filter(|e| e.alive && e.aboard == 0) {
             // (A submarine is seen only where it's spotted; see `spot_submarines`.)
@@ -244,6 +246,15 @@ pub extern "C" fn render() -> u32 {
             // A fishing boat on a shoal, fishing (1024).
             if e.kind.hunts().is_some() && e.crewed {
                 flags |= 1024;
+            }
+            // Friendly aircraft waiting for service. No enemy base information.
+            if e.owner == g.local && e.kind.is_air() && e.order == Order::Idle
+                && bases.iter().any(|b| b.edge_dist(e.x, e.y) <= defs::AIR_BASE_REACH)
+            {
+                flags |= 2048;
+                if e.ammo < defs::air_ammo(e.kind) || e.fuel < defs::air_fuel(e.kind) {
+                    flags |= 4096;
+                }
             }
             let progress = if e.built < 1.0 { e.built } else { e.progress };
             let order = match e.order {

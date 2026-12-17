@@ -4094,6 +4094,16 @@ function renderSaveList() {
 // Browsers only allow audio after the player interacts with the page.
 window.addEventListener("pointerdown", () => Sfx.init(), { capture: true });
 window.addEventListener("keydown", () => Sfx.init(), { capture: true });
+const farmMenus = [$("startFarmSound"), $("menuFarmSound")];
+for (const menu of farmMenus) {
+  Sfx.farms.forEach((name, i) => menu.add(new Option(name, String(i))));
+  menu.selectedIndex = Sfx.farm;
+  menu.onchange = () => {
+    Sfx.setFarm(menu.selectedIndex);
+    for (const other of farmMenus) other.selectedIndex = Sfx.farm;
+    menu.blur();
+  };
+}
 function syncSoundBtn() {
   for (const id of ["volume", "menuVolume", "startVolume"]) {
     $(id).value = String(Math.round(Sfx.volume * 100));

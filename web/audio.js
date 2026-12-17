@@ -1,6 +1,5 @@
 // ===========================================================================
-// Sound. Everything is synthesized with the Web Audio API: oscillators and
-// filtered noise shaped by quick volume envelopes. No audio files to load.
+// Recorded Foley and synthetic effects share the same spatial mixer.
 const Sfx = (() => {
   let ac = null, master, sfxBus, uiBus, noiseBuf;
   let muted = false, volume = 0.8, voices = 0;
@@ -12,6 +11,75 @@ const Sfx = (() => {
   } catch (e) {}
   const level = () => muted ? 0 : volume;
 
+  // One short PCM bank shared by the standalone build and Sound Stage.
+  const buffers = {}, lastTake = {};
+  const farms = ["Field recording", "Heavy loam", "Wet earth", "Light rake"];
+  let farm = 0, townBus, battleBus, currentBus;
+  const town = new Set(["net", "till", "brush", "chop", "mine", "step", "hoof", "mill", "forage", "birds", "surf", "hammer"]);
+  function setFarm(index, save = true) {
+    if (!Number.isInteger(index) || !farms[index]) return;
+    farm = index;
+    if (save) try { localStorage.setItem("vibecraftFarm", String(index)); } catch {}
+  }
+  try { setFarm(Number(localStorage.getItem("vibecraftFarm")), false); } catch {}
+
+  function loadFoley() {
+    if (typeof FOLEY === "undefined") return;
+    for (const [name, clips] of Object.entries(FOLEY)) {
+      buffers[name] = clips.map(clip => {
+        const bytes = atob(clip), buf = ac.createBuffer(1, bytes.length/2, 22050);
+        const dst = buf.getChannelData(0);
+        for (let i=0; i<dst.length; i++) {
+          const word = bytes.charCodeAt(2*i) | (bytes.charCodeAt(2*i+1) << 8);
+          dst[i] = (word > 32767 ? word - 65536 : word) / 32768;
+        }
+        return buf;
+      });
+    }
+  }
+
+  function sample(name, gain, pan, rate=1, delay=0) {
+    const clips = buffers[name];
+    if (!clips) return false;
+    const last = lastTake[name];
+    const index = last === undefined ? Math.floor(Math.random()*clips.length)
+      : (last + 1 + Math.floor(Math.random()*(clips.length-1))) % clips.length;
+    lastTake[name] = index;
+    const src = ac.createBufferSource(), g = ac.createGain();
+    src.buffer = clips[index];
+    src.playbackRate.value = jit(rate, .042);
+    g.gain.value = jit(gain, .06);
+    src.connect(g);
+    const bus = currentBus || sfxBus;
+    if (pan && ac.createStereoPanner) {
+      const stereo = ac.createStereoPanner();
+      stereo.pan.value = pan;
+      g.connect(stereo); stereo.connect(bus);
+    } else g.connect(bus);
+    voices++;
+    src.onended = () => voices--;
+    src.start(ac.currentTime + delay);
+    return true;
+  }
+
+  // A decaying event count adapts to volleys without a per-frame audio loop.
+  let pressure = 0, lastMix = 0;
+  function mix(quiet) {
+    const t = ac.currentTime;
+    pressure = pressure * Math.exp((lastMix - t) / .32) + (quiet ? .35 : 1);
+    lastMix = t;
+    const crowd = Math.max(0, pressure - 2);
+    const townGain = 1 / (1 + .33*crowd);
+    const battleGain = 1 / Math.sqrt(1 + .16*crowd);
+    for (const [bus, level] of [[townBus, townGain], [battleBus, battleGain]]) {
+      const gain = bus.gain;
+      gain.cancelScheduledValues(t);
+      gain.setTargetAtTime(level, t, .018);
+      gain.setTargetAtTime(1, t + .13, .32);
+    }
+    return quiet ? townGain : battleGain;
+  }
+
   function init() {
     if (ac) { if (ac.state === "suspended") ac.resume(); return; }
     const AC = window.AudioContext || window.webkitAudioContext;
@@ -22,6 +90,9 @@ const Sfx = (() => {
     master = ac.createGain(); master.gain.value = level();
     master.connect(comp); comp.connect(ac.destination);
     sfxBus = ac.createGain(); sfxBus.gain.value = 0.9; sfxBus.connect(master);
+    townBus = ac.createGain(); townBus.connect(sfxBus);
+    battleBus = ac.createGain(); battleBus.connect(sfxBus);
+    loadFoley();
     uiBus = ac.createGain(); uiBus.gain.value = 0.55; uiBus.connect(master);
     noiseBuf = ac.createBuffer(1, ac.sampleRate, ac.sampleRate);
     const d = noiseBuf.getChannelData(0);
@@ -43,6 +114,7 @@ const Sfx = (() => {
   // A voice is a chain ending in a gain node with an attack/decay envelope,
   // routed through an optional stereo panner to a bus.
   function out(bus, vol, pan, t, attack, decay) {
+    if (bus === sfxBus && currentBus) bus = currentBus;
     const g = ac.createGain();
     g.gain.setValueAtTime(0.0001, t);
     g.gain.exponentialRampToValueAtTime(Math.max(0.0002, vol), t + attack);
@@ -77,7 +149,7 @@ const Sfx = (() => {
   // Rate limiting: a big battle can produce dozens of hits per tick. Playing
   // them all is mud, so each sound has a minimum gap and there's a voice cap.
   function allow(name, gapMs) {
-    if (!ac || muted || volume === 0 || voices > 40) return false;
+    if (!ac || muted || volume === 0 || (voices > 40 && !name.startsWith("ui:"))) return false;
     const now = performance.now();
     if (lastPlayed[name] && now - lastPlayed[name] < gapMs) return false;
     lastPlayed[name] = now;
@@ -123,6 +195,7 @@ const Sfx = (() => {
       tone(sfxBus, "sine", f * 1.17, f, v * 0.029, p, t + 0.133, 0.025, 0.123);
       tone(sfxBus, "sine", f, f * 1.38, v * 0.023, p, t + 0.38, 0.027, 0.09); },
     chop(v, p) { const t = ac.currentTime;
+      if (sample("wood", .27*v, p)) v *= .68;
       tone(sfxBus, "sine", jit(190), 90, v * 0.5, p, t, 0.002, 0.07);
       noise(sfxBus, "bandpass", jit(1500), 700, 2, v * 0.6, p, t, 0.001, 0.06); },
     mine(v, p, gold) {
@@ -134,7 +207,20 @@ const Sfx = (() => {
     forage(v, p) { const t = ac.currentTime;
       noise(sfxBus, "highpass", jit(3500), 5000, 0.8, v * 0.18, p, t, 0.02, 0.09); },
     // The blade cuts into the bed, drags through soil and lifts loose grains.
+    brush(v, p) {
+      sample("brush", [.105, .11, .13, .17][farm]*v, p, [1, .84, .93, 1.14][farm]);
+      if (farm === 3) sample("earth", .075*v, p, 1.15, .06);
+    },
     till(v, p) {
+      if (sample("strike", [.39, .36, .29, .17][farm]*v, p, [1, .78, .91, 1.13][farm])) {
+        if (farm === 1) sample("clod", .26*v, p, .8, .03);
+        if (farm === 2) {
+          sample("soil", .17*v, p, .9, .025);
+          sample("water", .21*v, p, 1.26, .048);
+        }
+        if (farm === 3) sample("soil", .125*v, p, 1.18);
+        return;
+      }
       const t = ac.currentTime;
       noise(sfxBus, "lowpass", jit(470), 130, .65, .42*v, p, t, .005, .125);
       noise(sfxBus, "bandpass", jit(760), 2250, .54, .24*v, p, t+.018, .035, .185);
@@ -182,6 +268,7 @@ const Sfx = (() => {
       band(420, .35, .2, .012);
     },
     step(v, p) {
+      if (sample("earth", .095*v, p, .93)) v *= .55;
       const { band, grains } = texture(v, p);
       band(238, .35, .115, 0, 1, .005);
       grains(4, 1730, .06, .008, .046);
@@ -208,13 +295,32 @@ const Sfx = (() => {
       band(4270, .28, .46, .15);
     },
     waterHit(v, p) {
+      if (sample("water", .45*v, p, .85)) v *= .78;
       const { band, note, grains } = texture(v, p);
       band(625, .71, .64, 0, .65, .025, 2270);
       band(3850, .29, .8, .15, .7, .062, 670);
       grains(8, 2700, .11, .21, .35);
       note(106, 32, .65, .56);
     },
+    net(v, p) {
+      sample("water", .21*v, p, 1.28);
+      sample("earth", .06*v, p, .79, .08);
+    },
+    board(v, p, boarding) {
+      sample("wood", .18*v, p, boarding ? .86 : 1.14);
+      sample("water", .13*v, p, 1.15, .09);
+    },
+    runway(v, p, up) {
+      const t = ac.currentTime;
+      noise(sfxBus, "bandpass", up ? 320 : 1150, up ? 1650 : 280, .75, .24*v, p, t, .19, .84);
+      tone(sfxBus, "sine", up ? 95 : 240, up ? 275 : 80, .052*v, p, t, .16, .69);
+    },
+    serviced(v, p) {
+      const t = ac.currentTime;
+      for (let i=0; i<2; i++) tone(sfxBus, "sine", 610+i*200, 610+i*200, .065*v, p, t+i*.089, .006, .14);
+    },
     sink(v, p) {
+      sample("water", .36*v, p, .69, .23);
       const { band, grains } = texture(v, p);
       band(395, .57, 1.65, .18, .85, .23, 120);
       band(2440, .3, 1.24, .32, .78, .18, 390);
@@ -291,10 +397,15 @@ const Sfx = (() => {
     const v = hearing(x, y);
     if (v <= 0.02) return;
     // Leave room for combat and UI when a crowd is moving nearby.
-    if ((name === "step" || name === "till") && voices > 14) return;
+    const quiet = town.has(name);
+    if (quiet && voices > 18) return;
     if (!allow(name, gapMs)) return;
-    S[name](v, panFor(x, y), ...args);
+    mix(quiet);
+    currentBus = quiet ? townBus : battleBus;
+    try { S[name](v, panFor(x, y), ...args); }
+    finally { currentBus = null; }
     played[name] = (played[name] || 0) + 1;
+    return true;
   }
   function ui(name, ...args) { if (allow("ui:" + name, 60)) { S[name](...args); played[name] = (played[name] || 0) + 1; } }
 
@@ -317,7 +428,7 @@ const Sfx = (() => {
 
   // How many times each sound has played: handy when debugging in the console.
   const played = {};
-  return { init, setMuted, setVolume, get muted() { return muted; }, get volume() { return volume; }, at, ui, landscape, played };
+  return { init, farms, setFarm, get farm() { return farm; }, setMuted, setVolume, get muted() { return muted; }, get volume() { return volume; }, at, ui, landscape, played };
 })();
 
 // How loud a world-position sound is for the current camera (0..1):

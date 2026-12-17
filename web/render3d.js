@@ -941,6 +941,7 @@ function boatModel(kind, owner) {
   const m = new Model(), t = new Model();
   const GREY = "#91a5a9", DARKGREY = "#405464", SAIL = "#fff1cd", BLACK = "#222f3b", GOLD = "#e3b15b";
   let H = null;
+  const mounts = [];
   const hull = (x0, x1, w, h, col, deck, band, o) => {
     H = hullGeos(x0, x1, w, h, o);
     m.add(H.skin, col).add(H.deck, deck).add(H.band, band);
@@ -1175,10 +1176,7 @@ function boatModel(kind, owner) {
       hull(-0.95, 1.05, 0.42, 0.24, STEEL, "#8d969d", team, { stern: 0.6, sheer: 0.03, taper: 0.45, point: 1.7, rake: 0.12, strake: 0.03, n: 16 });
       const turret = (x, dir, lift = 0) => {
         on(cyl(0.1, 0.11, 0.04 + lift, 10), DARKGREY, x, 0.02 + lift / 2);
-        const tb = box(0.2, 0.08, 0.17), p = tb.attributes.position;
-        for (let i = 0; i < p.count; i++) if (p.getY(i) > 0 && p.getX(i) * dir > 0) p.setX(i, p.getX(i) * 0.6);
-        tb.computeVertexNormals(); on(tb, STEEL, x, 0.08 + lift);
-        for (const z of [-0.05, 0, 0.05]) on(cyl(0.014, 0.017, 0.3, 6).rotateZ(Math.PI / 2), BLACK, x + dir * 0.24, 0.085 + lift, z);
+        mounts.push([x, H.at(x).y + .08 + lift, dir]);
       };
       turret(0.62, 1); turret(0.36, 1, 0.07); turret(-0.6, -1);
       on(box(0.32, 0.14, 0.26), STEEL, 0.06, 0.07);                                         // the superstructure
@@ -1201,7 +1199,7 @@ function boatModel(kind, owner) {
   t.flag(0.14, 0.07, team, 0.07, 0, 0);
   // (A carrier is drawn larger, to look big beside the aircraft it carries.)
   const scale = kind === K.Carrier ? 1.7 : 1;
-  return { body: m.build(), tool: t.build(), pivot: [mx, flagY, mz], height: top, scale };
+  return { body: m.build(), tool: t.build(), pivot: [mx, flagY, mz], height: top, scale, mounts };
 }
 
 // Buildings are centred on their footprint; y = 0 is the ground.
@@ -3314,6 +3312,24 @@ function makeObj(i) {
     o.height = mdl.height * sc;
     body.scale.setScalar(sc);
   }
+  if (mdl.mounts?.length) {
+    o.turrets = mdl.mounts.map(([x, y, dir]) => {
+      const part = deckPart(o, "battleship", () => {
+        const m = new Model(), tb = box(.2,.08,.17), p = tb.attributes.position;
+        for (let i=0; i<p.count; i++) if (p.getY(i)>0 && p.getX(i)>0) p.setX(i,p.getX(i)*.6);
+        tb.computeVertexNormals();
+        m.add(tb, "#77818a",0,0,0);
+        for (const z of [-.05,0,.05]) m.add(cyl(.014,.017,.3,6).rotateZ(Math.PI/2),"#222f3b",.24,.005,z);
+        return m;
+      });
+      part.position.set(x,y,0);
+      part.userData.rest=x;
+      part.userData.aft=dir<0;
+      part.rotation.y=dir<0 ? Math.PI : 0;
+      part.castShadow=true;
+      return part;
+    });
+  }
   R3.scene.add(root);
   R3.objs.set(id, o);
   return o;
@@ -3373,7 +3389,21 @@ class RigState {
     this.wasHit = false;
   }
 }
+function workContact(o, cue) {
+  const audible = Sfx.at(cue, o.x, o.y, cue === "chop" ? 210 : cue === "mine" ? 228 : 340);
+  o.rs.struck = audible && cue === "till";
+  if (cam.dist > 26 || !fxSeen(o.x, o.y)) return;
+  const x = o.x + Math.cos(o.face) * .52, z = o.y - Math.sin(o.face) * .52;
+  const h = groundAt(o.x, o.y) + (cue === "till" ? .04 : .34);
+  const color = cue === "chop" ? FX_WOOD : cue === "mine" ? FX_SPARK : FX_DUST2;
+  for (let i=0; i<3; i++) {
+    Fx.add(1, x, h, z, fxRnd(-.5,.5), fxRnd(.85,1.7), fxRnd(-.5,.5),
+      fxRnd(180,340), .04, .015, color, 9.8);
+  }
+}
+
 function animateRig(o, kind, anim, t, dt, hit) {
+  const workDt = dt;
   const B = o.bones;
   // The bones' angles, worked out in plain numbers and set once at the end:
   // each change to a bone's rotation makes three.js work out its quaternion
@@ -3398,13 +3428,15 @@ function animateRig(o, kind, anim, t, dt, hit) {
   o.rs.flinchV += (-o.rs.flinch * 140 - o.rs.flinchV * 11) * dt; o.rs.flinch += o.rs.flinchV * dt;
   const f = o.rs.flinch;
   const T = t + o.rs.seed;
+  if (anim !== 2) { o.rs.workPhase = undefined; o.rs.struck = false; }
   const horse = isMounted(kind);
   // Integrate travel instead of restarting a cycle whenever speed changes.
   const stride = o.rs.stride ?? o.rs.seed;
   const advance = walking && !paused ? Math.min(0.95, dt * Math.min(22, o.rs.speed * (horse ? 3.7 : 6.6))) : 0;
   o.rs.stride = stride + advance;
-  if (advance && running && cam.dist < (horse ? 19 : 14) && Math.floor(stride / Math.PI) !== Math.floor(o.rs.stride / Math.PI)) {
-    Sfx.at(horse ? "hoof" : "step", o.x, o.y, horse ? 350 : 215);
+  if (advance && running && Math.floor(stride / Math.PI) !== Math.floor(o.rs.stride / Math.PI)) {
+    if (cam.dist < (horse ? 19 : 14)) Sfx.at(horse ? "hoof" : "step", o.x, o.y, horse ? 350 : 215);
+    if (GFX.effects && cam.dist < 34) fxTrail(o, kind, .5);
   }
   if (horse) {
     const ph = o.rs.stride;
@@ -3466,13 +3498,23 @@ function animateRig(o, kind, anim, t, dt, hit) {
       }
     } else if (anim === 2 || (anim === 3 && kind === K.Worker)) {
       // A big overhead chop: wind up, strike, recover.
-      const c = (T * 1.5) % 1;
-      if (anim === 2 && running && !paused && o.rs.workPhase < 0.68 && c >= 0.68) {
-        if (o.job === "axe") Sfx.at("chop", o.x, o.y, 210);
-        if (o.job === "pick") Sfx.at("mine", o.x, o.y, 228);
-        if (o.job === "shovel" || o.job === "fork" || o.residents === K.Farm) Sfx.at("till", o.x, o.y, 280);
+      const soil = o.job === "shovel" || o.job === "fork" || o.residents === K.Farm;
+      // The supplied recording has a 1.15 s cadence, the brush 0.64 s after impact.
+      const period = soil ? 1.15 : 2 / 3;
+      const prev = o.rs.workPhase;
+      const phase = prev === undefined ? (o.rs.seed % 1) : prev + (paused ? 0 : Math.min(.25, workDt) / period);
+      const c = anim === 2 ? phase % 1 : (T * 1.5) % 1;
+      if (anim === 2 && running && !paused && prev !== undefined) {
+        if (prev < .68 && phase >= .68) {
+          const cue = o.job === "axe" ? "chop" : o.job === "pick" ? "mine" : soil ? "till" : null;
+          if (cue) workContact(o, cue);
+        }
+        if (soil && prev < .24 && phase >= .24 && o.rs.struck) {
+          Sfx.at("brush", o.x, o.y, 340);
+          o.rs.struck = false;
+        }
       }
-      o.rs.workPhase = c;
+      o.rs.workPhase = anim === 2 ? c : undefined;
       const a = c < 0.55 ? 0.3 + (c / 0.55) * 2.4 : c < 0.68 ? 2.7 - ((c - 0.55) / 0.13) * 2.6 : 0.1 + ((c - 0.68) / 0.32) * 0.2;
       R.armR.z = a;
       R.body.z += c > 0.55 && c < 0.75 ? -0.3 : 0.08;
@@ -3548,6 +3590,112 @@ function animateRigDeath(d, p, dt) {
   if (p > 0.78) d.root.position.y -= dt * 0.35;
 }
 
+
+// Meshes are shared by all boats. Only the transforms belong to an individual boat.
+const deckParts = new Map();
+function deckPart(o, key, build) {
+  if (!deckParts.has(key)) deckParts.set(key, build().build());
+  const part = new THREE.Mesh(deckParts.get(key), entMat);
+  part.userData.obj = o;
+  o.body.add(part);
+  return part;
+}
+function fishingNet() {
+  const net = new Model();
+  for (let k=-4; k<=4; k++) {
+    const d = k*.071, length = 2*Math.sqrt(.32*.32-d*d);
+    net.add(box(length,.008,.008),"#d0c293",0,0,d);
+    net.add(box(.008,.008,length),"#d0c293",d,0,0);
+  }
+  for (let j=0;j<12;j++) {
+    const a=j*Math.PI/6;
+    net.add(ball(.021,0),j%2?"#f3d9a1":"#d34923",.31*Math.sin(a),.008,.31*Math.cos(a));
+  }
+  return net;
+}
+function updateDeck(o, flags, dt) {
+  const kind=o.kind;
+  if (kind === K.FishingBoat) {
+    const active = !!(flags & 1024) && GFX.effects && cam.dist<42;
+    if (o.net) o.net.visible=active;
+    if (!active) { o.cast=0; return; }
+    o.net ??= deckPart(o,"net",fishingNet);
+    const prev=o.cast ?? (o.id*.391)%1;
+    const c=o.cast=(prev+(paused?0:dt/5.4))%1;
+    const reach=smooth(c/.2)*(1-smooth((c-.59)/.34));
+    const arc=c<.2?Math.sin(c*5*Math.PI):0;
+    o.net.position.set(-.17,.23*(1-reach)+.022+.32*arc,.05+.61*reach);
+    o.net.scale.setScalar(.12+.88*reach);
+    o.net.rotation.x=-o.body.rotation.x;
+    o.net.rotation.y=c*.7;
+    if (prev<.2 && c>=.2 && fxSeen(o.x,o.y)) {
+      Sfx.at("net",o.x,o.y,650);
+      const x=o.x+1.4*Math.sin(o.face),z=o.y+1.4*Math.cos(o.face);
+      for (let j=0;j<9;j++) {
+        const a=j*.698;
+        Fx.add(2,x,WATER_Y+.04,z,Math.sin(a)*1.5,1.15,Math.cos(a)*1.5,410,.055,.014,FX_FOAM,6);
+      }
+    }
+  } else if (kind===K.Transport) {
+    const count=o.residents;
+    o.passengers ??= [];
+    if (o.load!==undefined && count!==o.load && !paused) {
+      Sfx.at("board",o.x,o.y,210,count>o.load);
+      o.roll=.42;
+    }
+    o.load=count;
+    o.roll=Math.max(0,(o.roll||0)-dt);
+    o.body.rotation.x+=Math.sin(o.roll*15)*o.roll*.24;
+    while(o.passengers.length<count) {
+      const j=o.passengers.length;
+      const crew=deckPart(o,"crew"+o.owner,()=>new Model()
+        .add(box(.066,.103,.06),PCOL[o.owner],0,.055,0)
+        .add(ball(.041,1),SKIN,0,.137,0)
+        .add(cyl(.043,.046,.026,7),PDARK[o.owner],0,.17,0));
+      crew.position.set(-.22+Math.floor(j/2)*.173,.24,j%2?.162:-.162);
+      o.passengers.push(crew);
+    }
+    for(let j=0;j<o.passengers.length;j++) {
+      const crew=o.passengers[j];
+      crew.visible=j<count;
+      if(crew.visible)crew.position.y=.24+.035*o.roll*Math.sin(o.roll*12+j);
+    }
+  } else if(o.turrets) {
+    const kick=recoil(sinceShot(o));
+    for (const turret of o.turrets) {
+      const aim=turret.userData.aft ? Math.PI : 0;
+      const idle=sinceShot(o)>2 ? .23*Math.sin(o.id+performance.now()*.0006) : 0;
+      if(!paused)turret.rotation.y+=(aim+idle-turret.rotation.y)*Math.min(1,dt*9);
+      turret.position.x=turret.userData.rest+(aim?1:-1)*kick*.045;
+      turret.rotation.z=kick*.075;
+    }
+    o.body.rotation.z+=kick*.028;
+  }
+}
+function updateFlight(o, flags, dt) {
+  const parked=!!(flags & 2048), filling=!!(flags & 4096);
+  if (!paused && o.parked!==undefined && parked!==o.parked) Sfx.at("runway",o.x,o.y,400,!parked);
+  if (!paused && parked && o.filling && !filling) Sfx.at("serviced",o.x,o.y,550);
+  o.parked=parked; o.filling=filling;
+  const before=o.lift ?? (parked ? 0 : 1);
+  o.lift=Math.max(0,Math.min(1,before+(paused?0:dt)*(parked?-1.05:1.35)));
+  const lift=smooth(o.lift);
+  // Keep the unit pickable over the base, including on a carrier deck.
+  o.root.position.y-=1.4*(1-lift);
+  o.body.rotation.z+=(parked?-.16:.25)*Math.sin(Math.PI*o.lift);
+  o.body.rotation.x*=lift;
+  if (o.tool) {
+    o.spin=(o.spin||0)+(paused?0:dt)*(4+36*lift);
+    o.tool.rotation.x=o.spin;
+  }
+  if (filling && GFX.effects && cam.dist<34) {
+    o.service=(o.service||0)+(paused?0:dt);
+    if(o.service>.35 && fxSeen(o.x,o.y)){
+      o.service=0;
+      Fx.add(2,o.x,o.root.position.y+.12,o.y,0,.88,0,480,.106,.024,[.24,2.1,2.6],0);
+    }
+  }
+}
 
 function setRing(o, on, size) {
   if (on && !o.ring) {
@@ -3768,7 +3916,7 @@ function render3d(alpha, now, dt) {
     if (GFX.effects) {
       // Dust kicked up, or a wake, for the distance it went this frame.
       const mv = o.fxX === undefined ? 0 : Math.hypot(x - o.fxX, y - o.fxY);
-      if (mv > 0.001 && mv < 1) fxTrail(o, kind, mv);
+      if (!o.bones && mv > 0.001 && mv < 1) fxTrail(o, kind, mv);
       if (o.pop === now) fxDustRing(x, y, 0.25, 6);
     }
     o.fxX = x; o.fxY = y;
@@ -3789,6 +3937,7 @@ function render3d(alpha, now, dt) {
       o.body.position.y = Math.sin(ph * 1.7) * 0.025 - 0.02;
       o.body.rotation.x = Math.sin(ph * 1.3) * 0.05;
       o.body.rotation.z = anim === 1 ? Math.sin(ph * 2.1) * 0.03 - 0.02 : Math.sin(ph * 0.9) * 0.02;
+      updateDeck(o, flags, dt);
     } else {
       o.body.position.y = anim === 1 ? Math.abs(Math.sin(ph * 11)) * 0.035 : 0;
       o.body.rotation.z = anim === 1 ? -0.06 : 0;
@@ -3820,6 +3969,7 @@ function render3d(alpha, now, dt) {
       o.body.position.y = 0;
       o.body.rotation.z = 0.035 * Math.sin(t * 1.3 + id);
       o.body.rotation.x = o.bank + Math.sin(t * 0.9 + id) * 0.035;
+      updateFlight(o, flags, dt);
     }
     const mat = (flags & 8) ? hitMat : entMat;
     o.body.material = o.body.isSkinnedMesh ? ((flags & 8) ? hitMatSkin : entMatSkin) : mat;
@@ -4268,6 +4418,10 @@ function trebuchetArm(s, cd) {
 function muzzle(x, y, kind, o) {
   o = o || shooterAt(x, y, kind);
   if (!o) return null;
+  if (o.turrets) {
+    const tip = o.turrets[0].localToWorld(_mz.set(.39,.005,0));
+    return {x:tip.x,y:tip.y,z:tip.z};
+  }
   const mesh = (!isBigGun(kind) && o.toolMesh) || o.body;
   if (!mesh || !mesh.geometry) return null;
   mesh.updateWorldMatrix(true, false);
@@ -4623,7 +4777,7 @@ function fxBomb(x, y) {
 // bomber's engines), drifting and spreading as they fade. A fighter leaves
 // a fainter single one.
 function fxContrail(o, kind) {
-  if (o.fxGone < 0.12) return;
+  if (o.fxGone < 0.12 || o.lift < .65) return;
   o.fxGone = 0;
   if (!fxSeen(o.x, o.y)) return;
   const bx = -Math.cos(-o.face), by = -Math.sin(-o.face), h = o.root.position.y + 0.06;

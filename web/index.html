@@ -761,6 +761,12 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
           <label for="startVolume">Volume</label>
           <input type="range" id="startVolume" min="0" max="100" step="1" aria-label="Volume">
         </div>
+        <div class="row menu-vol">
+          <label for="startFarmSound">Farming sound</label>
+          <select id="startFarmSound"></select>
+        </div>
+        <div class="hint">Water audio adapted from <a target="_blank" rel="noopener" href="https://freesound.org/people/AGFX/packs/1253/">AGFX</a> · <a target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>
+        </div>
       </section>
       <section class="tabpanel" data-tab="help" hidden>
         <dl class="keys">
@@ -852,6 +858,12 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
           <label for="menuVolume">Volume</label>
           <input type="range" id="menuVolume" min="0" max="100" step="1" aria-label="Volume">
         </div>
+        <div class="row menu-vol">
+          <label for="menuFarmSound">Farming sound</label>
+          <select id="menuFarmSound"></select>
+        </div>
+        <div class="hint">Water audio adapted from <a target="_blank" rel="noopener" href="https://freesound.org/people/AGFX/packs/1253/">AGFX</a> · <a target="_blank" rel="noopener" href="https://creativecommons.org/licenses/by/3.0/">CC BY 3.0</a>
+        </div>
       </section>
     </div>
   </div>
@@ -894,6 +906,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 <!-- three.js draws the 3D world. Everything else is our own code: build.sh
      inlines these files and the compiled Rust (.wasm) into one page. -->
 <script src="https://cdn.jsdelivr.net/npm/three@0.158.0/build/three.min.js"></script>
+<script src="foley.js"></script>
 <script src="audio.js"></script>
 <script src="net.js"></script>
 <script src="render3d.js"></script>
