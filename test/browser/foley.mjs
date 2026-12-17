@@ -30,7 +30,12 @@ try {
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     newGame(7,1,2,0);
     titleSpin=false; running=false; paused=true;
-    const i=findOwn(K.Capitol), x=E(i,F.x), y=E(i,F.y);
+    // Snapshot the new game before the next animation frame. Otherwise
+    // findOwn can still see the title scene, or an empty entity buffer.
+    readWorld();
+    const i=findOwn(K.Capitol);
+    if(i===null) throw Error("No local Capitol in audio test");
+    const x=E(i,F.x), y=E(i,F.y);
     centerOn(x,y); cam.x=x; cam.y=y;
     const check = (v, msg) => {if (!v) throw Error(msg)};
     // Drive the real rig at 60 fps. A held pause must neither replay a
@@ -61,9 +66,9 @@ try {
       menu.dispatchEvent(new Event("change"));
       check(Sfx.farm===k && document.getElementById("menuFarmSound").selectedIndex===k,"menu");
       const before=samples.length;
-      Sfx.at("till",x,y,0);
-      Sfx.at("brush",x,y,0);
-      check(samples.length-before===[2,3,4,4][k],"sample layers "+k);
+      const ok=Sfx.at("till",x,y,0);
+      const ok2=Sfx.at("brush",x,y,0);
+      check(samples.length-before===[2,3,4,4][k],"sample layers "+JSON.stringify({k,count:samples.length-before,ok,ok2,x,y,i,ME,cam:cam.dist,heard:hearing(x,y),played:Sfx.played}));
     }
     const before=samples.length;
     for(let k=0;k<5;k++) Sfx.at("chop",x,y,0);
