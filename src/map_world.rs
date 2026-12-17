@@ -547,6 +547,11 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
     };
     let place = |terrain: &mut Vec<u8>, feat: &mut Vec<Feat>, keep: &[(f32, f32, f32)], cx: i32, cy: i32, f: Feat, r: f32, ring_max: i32| -> bool {
         let far = reach(f, r);
+        // (Only the kept-clear spots in reach of this search: checking all
+        // of them for every tile made a 512 planet's 80 camp sites take 4 s.)
+        let span = ring_max as f32 + far + 6.0;
+        let keep: Vec<(f32, f32, f32)> = keep.iter().copied().filter(|&(kx, ky, k)| gdist((cx as f32, cy as f32), (kx, ky)) <= k + span).collect();
+        let keep = &keep[..];
         let fits = |terrain: &[u8], feat: &[Feat], x: i32, y: i32| {
             if !in_world((x as f32, y as f32), far + 3.0) {
                 return false;
@@ -633,15 +638,58 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
     // towns; the further from every town, the later the era they reach.
     let dry = |terrain: &[u8], cx: i32, cy: i32, r: i32| (-r..=r).all(|dy| (-r..=r).all(|dx| matches!(terrain[ix(cx + dx, cy + dy)], GRASS | HILL)));
     let mut sites: Vec<Site> = Vec::new();
+    // Guards first: for each town, a site beside its nearest coal, oil,
+    // bauxite and uranium, 60 to 90 tiles out (those are never put within
+    // 100 tiles of a town otherwise), whose camp can reach the era of what
+    // it guards. Playtest: on a 512 planet the nearest camp was 201 tiles
+    // from the first town, every deposit was closer to it than to any
+    // camp, and there was nothing to fight for until aluminium.
+    let guarded: [(Feat, u8, f32); 4] = [(Feat::Coal, 3, 1.6), (Feat::Oil, 4, 1.4), (Feat::Bauxite, 4, 1.4), (Feat::Uranium, 5, 1.3)];
+    // (Per guard site, what it guards. One that finds no spot puts what it
+    // would guard by another guard of the same town.)
+    let mut guards: Vec<Vec<(Feat, f32)>> = Vec::new();
+    for (bi, &(bx, by)) in bases.iter().enumerate() {
+        let turn = hash(bi as i32, 931, seed) * std::f32::consts::TAU;
+        let (mine, mut homeless) = (guards.len(), Vec::new());
+        for (j, &(f, era, r)) in guarded.iter().enumerate() {
+            let before = guards.len();
+            // (Past 40 tries, on a coast or among mountains, further out
+            // and a smaller patch of open land will do.)
+            for t in 0..120 {
+                let a = turn + j as f32 * std::f32::consts::FRAC_PI_2 + t as f32 * 0.9;
+                let d = if t < 40 { 60.0 + 30.0 * hash(bi as i32 * 16 + j as i32, 97 + t, seed) } else { 55.0 + 55.0 * hash(bi as i32 * 16 + j as i32, 97 + t, seed) };
+                let (x, y) = out_from(bx, by, a, d);
+                let p = (x as f32 + 0.5, y as f32 + 0.5);
+                // (On land, open enough for a camp, no nearer another town,
+                // apart from the other guards.)
+                if !in_world(p, 12.0) || !dry(&terrain, x, y, if t < 40 { 5 } else { 3 }) || near_base(p) < 55.0 || sites.iter().any(|s| gdist(p, (s.x as f32 + 0.5, s.y as f32 + 0.5)) < 24.0) {
+                    continue;
+                }
+                sites.push(Site { x, y, era, guard: true });
+                guards.push(vec![(f, r)]);
+                break;
+            }
+            if guards.len() == before {
+                homeless.push((f, r, era));
+            }
+        }
+        for (f, r, era) in homeless {
+            if let Some(k) = (mine..guards.len()).last() {
+                guards[k].push((f, r));
+                sites[k].era = sites[k].era.max(era);
+            }
+        }
+    }
     let mut tries = 0;
     // (More on the ball, which is bigger than the disc: 1.7 times as much
     // of everything at the usual size, and more again on a bigger ball, by
     // its area against the usual one's, `area`.)
     let area = if globe { (cube::n() as f32 / cube::DEFAULT_N as f32).powi(2) } else { 1.0 };
     let more = if globe { 1.7 * area } else { 1.0 };
-    // (At most 36: camps come and go from these, at most 16 at a time, and
-    // a gigantic globe's share, 140, took seconds to place.)
-    let site_count = if globe { ((22.0 * area).round() as usize).min(36) } else { 14 };
+    // (By the area, up to 64: capped at 36 it left a 512 planet a quarter
+    // of the sites a usual one has for its land; uncapped, its 141 took 14
+    // seconds to make. Only 24 camps live at once anyway, `MAX_BARBS`.)
+    let site_count = guards.len() + if globe { ((22.0 * area).round() as usize).min(64) } else { 14 };
     let max_tries = (20000.0 * area.min(1.6)) as i32;
     while sites.len() < site_count && tries < max_tries {
         tries += 1;
@@ -657,7 +705,7 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
         if from < SITE_FROM_BASE || sites.iter().any(|s| gdist(p, (s.x as f32 + 0.5, s.y as f32 + 0.5)) < if late { SITE_GAP * 0.75 } else { SITE_GAP }) {
             continue;
         }
-        sites.push(Site { x, y, era: (((from - SITE_FROM_BASE) / if globe { 45.0 } else { 20.0 }) as u8).min(5) });
+        sites.push(Site { x, y, era: (((from - SITE_FROM_BASE) / if globe { 45.0 } else { 20.0 }) as u8).min(5), guard: false });
     }
     for s in &sites {
         keep_clear.push((s.x as f32 + 0.5, s.y as f32 + 0.5, 6.0));
@@ -675,6 +723,10 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
         }
         if s.era >= 4 {
             kinds.extend([(Feat::Oil, 1.4), (Feat::Bauxite, 1.4), (Feat::Coal, 1.6)]);
+        }
+        // (A guard's own: two of what it guards, first.)
+        if let Some(g) = guards.get(si).filter(|_| s.guard) {
+            kinds.splice(0..0, g.iter().flat_map(|&k| [k, k]));
         }
         let n0 = kinds.len();
         for (j, &(f, r)) in kinds.iter().enumerate() {

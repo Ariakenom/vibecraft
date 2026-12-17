@@ -5424,7 +5424,6 @@ function updateRally(sel) {
 
 // Follow the terrain with world-space vertices so the globe shader bends
 // the boundary across faces. Radii match the local services in defs.rs.
-const serviceRadii = { [K.Church]:8, [K.Priest]:5, [K.Circus]:10 };
 function updateServiceCoverage(sel) {
   let x, y, color;
   const kind = placing ?? (sel.length === 1 ? E(sel[0], F.kind) : null);

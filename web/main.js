@@ -20,6 +20,7 @@ const K = { Worker: 0, Priest: 33, Spearman: 1, Archer: 2, Horseman: 3, Swordsma
   Sawmill: 114, Stoneworks: 115, AirDefense: 116, Kiln: 117, Dock: 118,
   Blacksmith: 119, Church: 120, RailDepot: 121, RadarStation: 122, DrillGround: 123, SatelliteUplink: 124 };
 // Aircraft fly above everything (drawn high up; see defs.rs Kind::is_air).
+const serviceRadii = { [K.Church]:8, [K.Priest]:5, [K.Circus]:10 };
 const isAir = k => k === K.Fighter || k === K.Bomber || k === K.Jet;
 // Boats sail on the water (see defs.rs Kind::is_naval).
 const isNaval = k => k >= K.FishingBoat && k <= K.Battleship;
@@ -1371,12 +1372,16 @@ function singleInfo(panel, i) {
       ? `<div class="statline">Waiting for builders: ${got} of ${need} here. Free workers in the town square come by themselves.</div>`
       : `<div class="statline">Under construction · ${Math.floor(E(i, F.prog) * 100)}%</div><div class="bar prog"><i style="width:${E(i, F.prog) * 100}%"></i></div>`;
   } else if (stat(k, 10) >= 0) {
-    // A house: which goods it has and which it wants; its beds.
-    const goods = W.house_goods(id), { have, wants } = houseWants(k, goods);
-    const icons = list => `<span class="cost inline">${list.map(r => `<span title="${RES_NAMES[r]}">${resIcon(r)}</span>`).join("")}</span>`;
+    // A house: every good it can use in one row, lit if it has it, dimmed
+    // if not (playtest: Has/Wants didn't say clearly what it can use and
+    // uses); how many of how many it can hold; its beds.
+    const goods = W.house_goods(id), tier = stat(k, 10), max = W.house_max_goods(tier), n = popcount(goods);
     if (owner === ME || observe) {
-      html += `<div class="statline">Has ${have.length ? icons(have) : "nothing yet"}</div>`;
-      html += wants.length ? `<div class="statline">Wants ${icons(wants)} <span class="muted">(any ${wants.length > 1 ? `${house_room(k, goods)} of these` : "one"})</span></div>` : `<div class="statline">Has every good ${aN(NAMES[k])} can use.</div>`;
+      const usable = [];
+      for (let r = 0; r < W.n_res(); r++) if ((goods >> r & 1) || canUseGood(r, tier)) usable.push(r);
+      const why = r => goods >> r & 1 ? "in use here" : n >= max ? "not used: the house is full" : r === 31 ? "needs a staffed Church within 8 tiles" : r === 17 ? "needs a working Circus within 10 tiles" : free(r) - W.housed(r) > 0 ? "spare: it comes next" : "not used: none spare";
+      html += `<div class="statline house-goods">Goods <b>${n}</b> of ${max} <span class="cost inline">${usable.map(r =>
+        `<span class="${goods >> r & 1 ? "" : "off"}" title="${RES_NAMES[r]}: ${why(r)}">${resIcon(r)}</span>`).join("")}</span></div>`;
       if (owner === ME) html += houseTierLine(k, goods, E(i, F.residents), E(i, F.beds), id);
     }
   } else if (k === K.Church || k === K.Circus) {
@@ -1664,12 +1669,15 @@ function toast(msg, cls = "", at = null, ms = 3300) {
 let demolishArm = null;
 // A house's goods: which it has, and which it could still take (house goods
 // of its era or earlier it doesn't have, while it has room for more).
+function canUseGood(r, tier) {
+  return W.is_house_good(r) && (W.res_era(r) <= tier || ((r === 31 || r === 17) && W.res_era(r) <= W.era()));
+}
 function houseWants(k, goods) {
   const tier = stat(k, 10), max = W.house_max_goods(tier);
   const have = [], could = [];
   for (let r = 0; r < W.n_res(); r++) {
     if (goods >> r & 1) have.push(r);
-    else if (W.is_house_good(r) && (W.res_era(r) <= tier || ((r===31 || r===17) && W.res_era(r)<=W.era()))) could.push(r);
+    else if (canUseGood(r, tier)) could.push(r);
   }
   return { have, wants: have.length < max ? could : [] };
 }

@@ -2875,3 +2875,43 @@ fn probe_saved_ai() {
     }
     println!("after: era {} people {} time {:.0}", g.players[p as usize].era, g.players[p as usize].people, g.time);
 }
+
+/// Playtest (47:18 of a game): full Tower Blocks kept their fish while
+/// Cars and TVs lay unused and huts went without. In small: a full
+/// Townhouse holding seven old goods, Furniture and Books free, one of each
+/// old good, and a hut. The Townhouse takes the new goods and leaves the
+/// hut two old ones; it used to keep its seven, and the hut got none.
+#[test]
+fn full_houses_take_new_goods_and_leave_old_ones_to_houses_below() {
+    use crate::people::share_goods;
+    let bit = |rs: &[Res]| rs.iter().fold(0u32, |m, r| m | 1 << r.idx());
+    let old = [Res::Grain, Res::Fish, Res::Meat, Res::Fruit, Res::Bread, Res::Clothes, Res::Beer];
+    let mut left = [0i32; N_RES];
+    for r in old.iter().chain(&[Res::Furniture, Res::Books]) {
+        left[r.idx()] = 1;
+    }
+    let houses = [(Kind::Townhouse.house_tier(), bit(&old)), (Kind::Hut.house_tier(), 0)];
+    let goods = share_goods(&mut left, &houses, 2);
+    assert_eq!(goods[0].count_ones(), 7, "the Townhouse stays full");
+    assert!(goods[0] & bit(&[Res::Furniture, Res::Books]) == bit(&[Res::Furniture, Res::Books]), "with the new goods");
+    assert_eq!(goods[1].count_ones(), 2, "and the hut gets two old ones");
+    // Nothing better left over: every good placed that could be.
+    assert_eq!(left.iter().sum::<i32>(), 0);
+}
+
+/// Playtest: on a big planet nothing stood between a player and any
+/// deposit (the nearest camp was 201 tiles off). Now each town's nearest
+/// coal, oil, bauxite and uranium has a barbarian camp by it.
+#[test]
+fn a_towns_nearest_coal_oil_bauxite_and_uranium_are_guarded() {
+    let g = Game::of_mode_sized(1, 1, 2, 5, 208);
+    let camps: Vec<(f32, f32)> = g.ents.iter().filter(|e| e.alive && e.kind == Kind::Capitol && g.is_barb(e.owner)).map(|e| (e.x, e.y)).collect();
+    for p in g.seat_ids() {
+        let (hx, hy) = g.ents.iter().find(|e| e.alive && e.kind == Kind::Capitol && e.owner == p).map(|e| (e.x, e.y)).unwrap();
+        for dep in [Dep::Coal, Dep::Oil, Dep::Bauxite, Dep::Uranium] {
+            let (x, y) = g.deps.iter().filter(|d| d.kind == dep).map(|d| d.center()).min_by(|a, b| crate::map::pdist(hx, hy, a.0, a.1).total_cmp(&crate::map::pdist(hx, hy, b.0, b.1))).unwrap();
+            let camp = camps.iter().map(|c| crate::map::pdist(c.0, c.1, x, y)).fold(f32::MAX, f32::min);
+            assert!(camp < 32.0, "P{p}'s nearest {dep:?} has no camp by it (nearest {camp:.0} tiles)");
+        }
+    }
+}

@@ -9,7 +9,8 @@ try {
   page.on("console", m=>{ if(m.type()==="error" && /shader|WebGLProgram/i.test(m.text())) errors.push(m.text()); });
   page.on("pageerror", e=>errors.push(e.message));
   await page.goto(pathToFileURL(process.argv[2]).href);
-  await page.waitForFunction(()=>typeof titleSpin !== "undefined" && titleSpin);
+  await page.waitForFunction(()=>typeof titleSpin !== "undefined" && titleSpin, null, {timeout:90000})
+    .catch(e=>{throw errors[0] || e});
   const result = await page.evaluate(()=>{
     newGame(7,1,2,0);
     titleSpin=false; running=true; paused=false; GFX.effects=true;
@@ -145,7 +146,25 @@ try {
         check(!worker.workItem.visible && worker.toolMesh.geometry===jobTool(worker.job),"stow after work");
       }
     } finally { Sfx.at=play; }
-    return {boat,ship,ferry,base,jet};
+    const church=W.debug_spawn(K.Church,9,12);
+    const circus=W.debug_spawn(K.Circus,16,12);
+    W.set_view(1,1);
+    readWorld();
+    check(W.kind_era(K.Church)===1 && W.kind_era(K.Priest)===1,"Medieval church and priest");
+    check(houseWants(K.Hut,1<<31).have.includes(31),"Faith icon from high bit");
+    check(applyCmd(0,[15,1,0,0])===0 && W.cheat(),"training sandbox");
+    setSelection([church]); readWorld(); frame(); renderSelection(true);
+    check(R3.serviceRing.visible && R3.objs.get(church).body.visible,"church coverage");
+    check(applyCmd(ME,[4,K.Priest,0,0,church])===0 && W.queue_kind(church,0)===K.Priest,"train Priest");
+    for(let i=0;i<500 && W.queue_len(church);i++) W.tick();
+    W.set_view(1,1); readWorld(); frame();
+    const priest=findOwn(K.Priest);
+    check(priest!==null && W.queue_len(church)===0,"Priest trained");
+    setSelection([E(priest,F.id)]); readWorld(); frame(); renderSelection(true);
+    check(R3.serviceRing.visible,"priest coverage");
+    setSelection([circus]); readWorld(); frame(); renderSelection(true);
+    check(R3.serviceRing.visible,"circus coverage");
+    return {boat,ship,ferry,base,jet,church,circus,priest};
   });
   console.log(result);
   assert.deepEqual(errors,[]);

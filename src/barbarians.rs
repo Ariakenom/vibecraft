@@ -13,8 +13,9 @@ use crate::game::{handicap, Game, Player, GAIA};
 use crate::map_frontier::Site;
 use crate::map::pdist;
 
-/// Barbarian owner slots: at most this many camps at once.
-pub const MAX_BARBS: usize = 16;
+/// Barbarian owner slots: at most this many camps at once (16, and one
+/// more for each guard site, `Site::guard`, up to this).
+pub const MAX_BARBS: usize = 24;
 /// Camps settled when the game starts; the rest come later.
 const FIRST_CAMPS: usize = 8;
 /// A new camp settles a free site this often (if a slot is free).
@@ -46,7 +47,8 @@ pub struct Frontier {
 
 impl Frontier {
     pub fn new(sites: Vec<Site>) -> Frontier {
-        let n = MAX_BARBS.min(sites.len());
+        let guards = sites.iter().filter(|s| s.guard).count();
+        let n = MAX_BARBS.min(16 + guards).min(sites.len());
         Frontier { sites, camps: vec![None; n], next_camp: CAMP_EVERY, settled: 0 }
     }
 }
@@ -78,7 +80,9 @@ impl Game {
             let cap = g.spawn_building(Kind::Capitol, i as u8 + 1, bx, by, 1.0);
             g.ents[cap as usize].starting = true;
         }
-        for _ in 0..FIRST_CAMPS {
+        // (Every guard site has its camp from the start.)
+        let guards = g.frontier.as_ref().unwrap().sites.iter().filter(|s| s.guard).count();
+        for _ in 0..FIRST_CAMPS + guards {
             g.settle_camp();
         }
         g.resolve();
@@ -161,7 +165,10 @@ impl Game {
         // Go round the sites from a different place each time.
         let start = (f.settled as usize * 7) % n;
         let owner = self.n_players + 1 + slot as u8;
-        let free = (0..n).map(|k| (start + k) % n).find(|&s| {
+        // (Guard sites first, so what they guard stays guarded.)
+        let mut order: Vec<usize> = (0..n).map(|k| (start + k) % n).collect();
+        order.sort_by_key(|&s| !f.sites[s].guard);
+        let free = order.into_iter().find(|&s| {
             let site = f.sites[s];
             let (sx, sy) = (site.x as f32 + 0.5, site.y as f32 + 0.5);
             !held.contains(&(s as u16))
