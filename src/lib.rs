@@ -267,6 +267,7 @@ pub extern "C" fn render() -> u32 {
                 Order::Enlist(_) => 8,
                 Order::Board(_) => 9,
                 Order::Unload { .. } => 10,
+                Order::Rebase(_) => 1, // (shown as a move)
             };
             // Yours only: a producer short of workers makes nothing (32),
             // one paused by you (64), a free worker at the campfire (128).

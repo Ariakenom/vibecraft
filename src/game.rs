@@ -43,6 +43,10 @@ pub enum Order {
     Board(u32),
     /// A transport taking its cargo to the shore near (x, y), to put it ashore.
     Unload { x: f32, y: f32 },
+    /// An aircraft flying back to its airfield or carrier, wherever that
+    /// is now: it follows a carrier that's moving, and stops once it's in
+    /// reach of one that isn't (or of an airfield).
+    Rebase(u32),
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -2253,24 +2257,49 @@ impl Game {
     }
 
     /// The nearest of `owner`'s airfields and carriers to (x, y).
-    fn nearest_air_base(&self, owner: u8, x: f32, y: f32) -> Option<(f32, f32)> {
+    fn nearest_air_base_id(&self, owner: u8, x: f32, y: f32) -> Option<u32> {
         self.ents
             .iter()
             .filter(|b| b.alive && b.owner == owner && ((b.kind == Kind::Airfield && b.built >= 1.0) || b.kind == Kind::Carrier))
-            .map(|b| (b.x, b.y))
-            .min_by(|a, b| pdist(x, y, a.0, a.1).total_cmp(&pdist(x, y, b.0, b.1)))
+            .min_by(|a, b| pdist(x, y, a.x, a.y).total_cmp(&pdist(x, y, b.x, b.y)))
+            .map(|b| b.id)
+    }
+
+    /// A carrier on the move takes the aircraft resting on it along
+    /// (`Order::Rebase`): they kept still and were left behind, out of
+    /// reach of fuel and ammunition (playtest).
+    fn carrier_takes_its_aircraft(&mut self, i: usize) {
+        let c = &self.ents[i];
+        if c.order == Order::Idle {
+            return;
+        }
+        let (owner, id) = (c.owner, c.id);
+        // (Not one resting at an airfield beside a carrier in harbour.)
+        let airfield = |a: &Entity| self.ents.iter().any(|b| b.alive && b.owner == owner && b.kind == Kind::Airfield && b.built >= 1.0 && b.edge_dist(a.x, a.y) <= AIR_BASE_REACH);
+        let resting: Vec<usize> = (0..self.ents.len())
+            .filter(|&k| {
+                let a = &self.ents[k];
+                a.alive && a.owner == owner && a.kind.is_air() && a.order == Order::Idle && c.edge_dist(a.x, a.y) <= AIR_BASE_REACH && !airfield(a)
+            })
+            .collect();
+        for k in resting {
+            self.ents[k].set_order(Order::Rebase(id));
+        }
     }
 
     /// An aircraft out of ammunition or fuel heads back to the nearest
     /// airfield or carrier by itself (unless it's been told to go somewhere).
+    /// It follows a carrier as it moves: sent to where the carrier was, it
+    /// found it gone (playtest).
     fn head_home_when_empty(&mut self, i: usize) {
         let e = &self.ents[i];
-        if !(e.ammo == 0 || e.fuel <= 0.0) || matches!(e.order, Order::Move { .. }) || self.at_air_base(i) {
+        if !(e.ammo == 0 || e.fuel <= 0.0) || matches!(e.order, Order::Move { .. } | Order::Rebase(_)) || self.at_air_base(i) {
             return;
         }
-        if let Some((x, y)) = self.nearest_air_base(e.owner, e.x, e.y) {
-            let id = e.id;
-            self.order_move(id, x, y);
+        if let Some(b) = self.nearest_air_base_id(e.owner, e.x, e.y) {
+            let e = &mut self.ents[i];
+            e.set_order(Order::Rebase(b));
+            e.resume = None;
         }
     }
 
@@ -2278,6 +2307,9 @@ impl Game {
         if self.ents[i].kind.is_air() {
             self.burn_fuel(i);
             self.head_home_when_empty(i);
+        }
+        if self.ents[i].kind == Kind::Carrier {
+            self.carrier_takes_its_aircraft(i);
         }
         // A nuclear submarine arms its nuke while it lies at a dock, and
         // pauses while it's away.
@@ -2324,6 +2356,37 @@ impl Game {
             Order::Enlist(target) => self.do_enlist(i, target),
             Order::Board(target) => self.do_board(i, target),
             Order::Unload { x, y } => self.do_unload(i, x, y),
+            Order::Rebase(base) => self.do_rebase(i, base),
+        }
+    }
+
+    /// Fly to an airfield or carrier as it is now (`Order::Rebase`): a
+    /// carrier gone, then the nearest other.
+    fn do_rebase(&mut self, i: usize, base: u32) {
+        let owner = self.ents[i].owner;
+        let ok = |b: &Entity| b.alive && b.owner == owner && ((b.kind == Kind::Airfield && b.built >= 1.0) || b.kind == Kind::Carrier);
+        let base = match self.ents.get(base as usize).filter(|b| ok(b)) {
+            Some(b) => b.id,
+            None => match self.nearest_air_base_id(owner, self.ents[i].x, self.ents[i].y) {
+                Some(b) => b,
+                None => return self.ents[i].set_order(Order::Idle),
+            },
+        };
+        let b = &self.ents[base as usize];
+        let (bx, by, still) = (b.x, b.y, b.kind == Kind::Airfield || b.order == Order::Idle);
+        let there = b.edge_dist(self.ents[i].x, self.ents[i].y) <= AIR_BASE_REACH * 0.6;
+        if there && still {
+            self.ents[i].set_order(Order::Idle);
+            return;
+        }
+        if !there {
+            self.ents[i].order = Order::Rebase(base);
+            self.travel(i, Goal::point(bx, by, 0.15), 1.0);
+        } else {
+            // In reach of a carrier on the move: keep station with it.
+            let e = &mut self.ents[i];
+            e.path.clear();
+            e.anim = Anim::Idle;
         }
     }
 

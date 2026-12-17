@@ -581,3 +581,39 @@ fn a_carrier_keeps_its_distance() {
     assert!(crate::map::pdist(c.x, c.y, cx, cy) < 0.5, "an attack order sent it in");
     assert!(g.ents[prey as usize].alive);
 }
+
+/// Playtest: aircraft and a moving carrier. Those resting on it go along
+/// (they stayed behind, out of reach of fuel and ammunition), and one
+/// flying home empty follows it to where it is (it flew to where the
+/// carrier had been).
+#[test]
+fn aircraft_keep_up_with_their_carrier() {
+    let mut g = quiet(4, 2);
+    let h = harbour(&g, 1).unwrap();
+    let (cx, cy) = water_between(&g, h, 10, 14);
+    let carrier = g.spawn_unit(Kind::Carrier, 1, cx, cy);
+    let resting = g.spawn_unit(Kind::Fighter, 1, cx + 0.5, cy);
+    // One out at sea with its guns empty, coming home.
+    let (ox, oy) = water_between(&g, (cx as i32, cy as i32), 16, 22);
+    let empty = g.spawn_unit(Kind::Fighter, 1, ox, oy);
+    g.ents[empty as usize].ammo = 0;
+    // The carrier sails off.
+    let (dx, dy) = water_between(&g, (cx as i32, cy as i32), 12, 18);
+    g.apply(1, Command::Smart { ids: vec![carrier], x: dx, y: dy }).unwrap();
+    let mut came_to_old_spot = false;
+    for _ in 0..20 * 40 {
+        g.tick();
+        let e = &g.ents[empty as usize];
+        let c = &g.ents[carrier as usize];
+        if crate::map::pdist(e.x, e.y, cx, cy) < 0.5 && crate::map::pdist(c.x, c.y, cx, cy) > 3.0 {
+            came_to_old_spot = true;
+        }
+    }
+    let c = &g.ents[carrier as usize];
+    assert!(crate::map::pdist(c.x, c.y, dx, dy) < 2.0, "test setup: the carrier didn't get there");
+    assert!(g.at_air_base(resting as usize), "the resting fighter stayed behind");
+    assert!(g.at_air_base(empty as usize), "the empty one isn't at the carrier");
+    assert!(!came_to_old_spot, "it flew to where the carrier had been");
+    run(&mut g, REFUEL_TIME + 1.0);
+    assert_eq!(g.ents[empty as usize].ammo, air_ammo(Kind::Fighter), "and fills up there");
+}
