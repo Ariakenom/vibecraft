@@ -3117,9 +3117,26 @@ function pickAt(sx, sy) {
   // workers standing by a building don't take clicks meant for it.
   // (Skipping units round the back of the camera: projected, they land
   // mirrored on the screen, and a click once picked a far-off boat.)
+  // Aircraft first: one under the cursor, within its own size on screen
+  // (8 to 16 px), wins over the airfield or carrier it's parked on
+  // (playtest: jets on an airfield couldn't be clicked at all, and of a
+  // carrier's deck only one); the rest of the base still picks the base.
+  let air = null, ad = 1;
+  for (let i = 0; i < entCount; i++) {
+    const k = E(i, F.kind); if (!isAir(k)) continue;
+    const o = R3.objs.get(E(i, F.id)); if (!o || !o.root.visible) continue;
+    const y = o.root.position.y, h = o.height * o.root.scale.y;
+    const p = worldToScreen(o.root.position.x, o.root.position.z, y + h * 0.5);
+    if (p.behind) continue;
+    const top = worldToScreen(o.root.position.x, o.root.position.z, y + h * 0.5 + o.root.scale.y);
+    const r = Math.max(8, Math.min(16, Math.hypot(top.x - p.x, top.y - p.y) * 1.2));
+    const d = ((p.x - sx) ** 2 + (p.y - sy) ** 2) / (r * r);
+    if (d < ad) { ad = d; air = { x: E(i, F.x), y: E(i, F.y), id: E(i, F.id), what: "unit" }; }
+  }
+  if (air) return air;
   let best = null, bd = hit ? 0.16 : 1;
   for (let i = 0; i < entCount; i++) {
-    const k = E(i, F.kind); if (isBld(k)) continue;
+    const k = E(i, F.kind); if (isBld(k) || isAir(k)) continue;
     const o = R3.objs.get(E(i, F.id)); if (!o || !o.root.visible) continue;
     const p = worldToScreen(o.root.position.x, o.root.position.z, o.root.position.y + o.height * o.root.scale.y * 0.5);
     if (p.behind) continue;
