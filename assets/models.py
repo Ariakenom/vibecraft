@@ -796,20 +796,24 @@ def bush():
     return m
 
 def stone():
-    """One big grey boulder. The game's shader paints a stony surface on the facets."""
+    """Fractured granite ledges with a deep cleft between the two faces."""
     m = Model("Stone")
-    m.boulder(0.41, "#939497", 0, 0, 0, flat=0.55, sx=1.08, sz=0.91, flecks=("#c4bcad", 0.1))
-    m.boulder(0.238, "#aaa9a1", -0.15, 0.13, -0.09, flat=0.89, sx=1.17, sz=0.91)
+    for x, z, w, h, d, angle, color in [
+        (-0.17, -0.07, 0.41, 0.65, 0.49, -0.18, "#969ba3"),
+        (0.18, -0.04, 0.31, 0.46, 0.54, 0.13, "#b0b1ae"),
+        (-0.07, 0.23, 0.49, 0.24, 0.28, 0.22, "#828791")]:
+        m.box(w, h, d, color, x, h/2-0.045, z, rx=0.11, ry=angle,
+              rz=angle*0.6, bevel=0.045, taper=0.76, vary=0.09)
+    m.rock(0.11, "#aba99f", 0.29, 0, 0.22)
+
     return m
 
 def gold():
-    """The same boulder; the game's shader runs gold veins through it."""
+    """A low quartz reef split by a crooked ribbon of native gold."""
     m = Model("Gold")
-    m.boulder(0.41, "#7b6251", 0, 0, 0, flat=0.55, sx=1.08, sz=0.91, flecks=("#ffbc39", 0.1))
-    for i, (x, z) in enumerate([(-0.159, 0.066), (0.023, -0.078), (0.173, 0.064)]):
-        h = 0.31 * (1 if i == 1 else 0.69)
-        m.cyl(0.108, 0.067, h, "#ffbc39", x, 0.127 + h/2, z, seg=5, rz=-x*1.3, vary=0.14)
-        m.cyl(0.069, 0.009, 0.068, "#ffbc39", x*(1+h*0.65), 0.15+h, z, seg=5, vary=0.08)
+    for x, z, r in [(-0.25, 0.07, 0.17), (-0.04, -0.04, 0.27), (0.22, 0.02, 0.2)]:
+        m.ball(r, "#94765b", x, 0.055, z, sz=1.26, jitter=0.14)
+        m.ball(r, "#ffbf35", x, 0.095, z, sy=1.04, sz=0.39, ry=-0.38, vary=0.12)
     return m
 
 # --- Units -----------------------------------------------------------------------------------
@@ -1271,25 +1275,29 @@ def siege_workshop():
     return m
 
 def iron_ore():
-    """Iron ore: one dark boulder streaked with rust."""
+    """Parallel fins of banded iron, dipping into the soil."""
     m = Model("IronOre")
-    m.boulder(0.41, "#544e4c", 0, 0, 0, flat=0.55, sx=1.08, sz=0.91, flecks=("#c16138", 0.1))
-    for i, (x, z) in enumerate([(-0.159, 0.066), (0.023, -0.078), (0.173, 0.064)]):
-        h = 0.25 * (1 if i == 1 else 0.69)
-        m.cyl(0.108, 0.067, h, "#c16138", x, 0.127 + h/2, z, seg=4, rz=-x*1.3, vary=0.14)
-        m.cyl(0.069, 0.009, 0.068, "#c16138", x*(1+h*0.65), 0.15+h, z, seg=4, vary=0.08)
+    for x, z, h, depth in [(-0.21, 0.05, 0.31, 0.4), (0, -0.03, 0.59, 0.64),
+                           (0.2, 0.04, 0.43, 0.5)]:
+        tilt = 0.39
+        for lo, hi, color in [(0, 0.56, "#423e42"), (0.56, 0.78, "#ce5929"),
+                              (0.78, 1, "#68616a")]:
+            t = h * ((lo + hi) / 2 - 0.5)
+            m.box(0.165, h*(hi-lo), depth, color, x-t*math.sin(tilt),
+                  h/2-0.045+t*math.cos(tilt), z, rz=tilt, vary=0.13)
     return m
 
 def clay_pit():
-    """A low terracotta basin with a glossy puddle and crumbly banks."""
+    """A horseshoe of terracotta banks around a wet clay pan."""
     m = Model("ClayPit")
-    m.cyl(0.437, 0.396, 0.083, "#ad5139", 0, 0.026, 0, seg=11, vary=0.15)
-    m.cyl(0.262, 0.262, 0.008, "#e29061", 0.062, 0.069, -0.02, seg=9)
-    for i, size in enumerate((0.115, 0.144, 0.173, 0.135, 0.106)):
-        a = i * 0.69 + 1.86
-        m.ball(size, CLAY, 0.298*math.cos(a), 0.075, 0.298*math.sin(a),
-               sy=0.81, jitter=0.19, vary=0.17)
-    m.ball(0.102, "#ffc991", 0.118, 0.073, 0.039, sy=0.085, sz=0.36)
+    m.cyl(0.46, 0.43, 0.09, "#a94e37", y=0.025, seg=13)
+    m.cyl(0.31, 0.3, 0.026, "#ed9968", 0.055, 0.074, 0.055, seg=11)
+    for i, h in enumerate((0.08, 0.14, 0.21, 0.24, 0.2, 0.13, 0.09)):
+        a = 1.94 + i*0.55
+        x, z = 0.33*math.cos(a), 0.33*math.sin(a)
+        m.cyl(0.15, 0.115, h, "#bb563a", x, 0.045+h/2, z, seg=7, vary=0.12)
+        m.cyl(0.12, 0.1, 0.04, "#e98251", x, 0.06+h, z, seg=7)
+    m.ball(0.115, "#ffd39c", 0.13, 0.087, 0.1, sy=0.06, sz=0.32)
     return m
 
 def sheep_herd():
@@ -1436,13 +1444,15 @@ def circus():
     return m
 
 def saltpeter():
-    """A saltpeter deposit: one big mound crusted white."""
+    """A salt flat broken into white polygonal crusts."""
     m = Model("Saltpeter")
-    m.boulder(0.41, "#b3ac9d", 0, 0, 0, flat=0.55, sx=1.08, sz=0.91, flecks=("#fff3d4", 0.1))
-    for i, (x, z) in enumerate([(-0.159, 0.066), (0.023, -0.078), (0.173, 0.064)]):
-        h = 0.2 * (1 if i == 1 else 0.69)
-        m.cyl(0.108, 0.067, h, "#fff3d4", x, 0.127 + h/2, z, seg=5, rz=-x*1.3, vary=0.14)
-        m.cyl(0.069, 0.009, 0.068, "#fff3d4", x*(1+h*0.65), 0.15+h, z, seg=5, vary=0.08)
+    m.cyl(0.45, 0.42, 0.085, "#a99c83", y=0.025, seg=12)
+    m.cyl(0.15, 0.14, 0.065, "#fffce7", y=0.09, seg=6)
+    for i in range(6):
+        a = math.pi*i/3
+        h = (0.09, 0.06, 0.12)[i % 3]
+        m.cyl(0.15, 0.139, h, "#fff4d8", 0.264*math.cos(a), 0.053+h/2,
+              0.264*math.sin(a), seg=6, vary=0.05)
     return m
 
 
@@ -1906,13 +1916,12 @@ def oil_field():
     return m
 
 def bauxite():
-    """A split rust-coloured outcrop with a stripe of pale ochre."""
+    """Twin flat-topped mesas with a pale band beneath the red cap."""
     m = Model("Bauxite")
-    m.boulder(0.419, "#9d432b", 0, 0, 0, flat=0.46, flecks=("#eb8540", 0.23))
-    for x, z, r in [(-0.142, -0.063, 0.244), (0.17, 0.071, 0.181)]:
-        m.cyl(r, r*0.81, r, "#bd4c2b", x, r*0.6, z, seg=7, vary=0.17)
-        m.cyl(r*0.82, r*0.76, r*0.18, "#efab65", x, r*1.17, z, seg=7)
-        m.ball(r*0.84, "#a4422c", x, r*1.25, z, sy=0.57, jitter=0.15, vary=0.16)
+    for x, z, r, h in [(-0.13, -0.07, 0.307, 0.49), (0.19, 0.12, 0.228, 0.28)]:
+        m.cyl(r, r*0.68, h*0.65, "#a03e24", x, h*0.315, z, seg=7, vary=0.15)
+        m.cyl(r*0.69, r*0.66, h*0.18, "#ffbf79", x, h*0.72, z, seg=7)
+        m.cyl(r*0.78, r*0.73, h*0.2, "#da602d", x, h*0.9, z, seg=7, vary=0.12)
     return m
 
 
@@ -2076,13 +2085,15 @@ def missile_silo():
     return m
 
 def uranium_ore():
-    """Uranium ore: one dark boulder with sickly green-yellow flecks."""
+    """A fan of yellow-green crystals in dark host rock."""
     m = Model("UraniumOre")
-    m.boulder(0.41, "#45493e", 0, 0, 0, flat=0.55, sx=1.08, sz=0.91, flecks=("#b9ce46", 0.1))
-    for i, (x, z) in enumerate([(-0.159, 0.066), (0.023, -0.078), (0.173, 0.064)]):
-        h = 0.34 * (1 if i == 1 else 0.69)
-        m.cyl(0.108, 0.067, h, "#b9ce46", x, 0.127 + h/2, z, seg=5, rz=-x*1.3, vary=0.14)
-        m.cyl(0.069, 0.009, 0.068, "#b9ce46", x*(1+h*0.65), 0.15+h, z, seg=5, vary=0.08)
+    m.boulder(0.37, "#343d39", 0, 0, 0, flat=0.38, flecks=("#b9ce46", 0.13))
+    for x, z, r, h, tilt in [(-0.11, 0, 0.098, 0.41, 0.44), (0, -0.08, 0.121, 0.67, -0.08),
+                              (0.12, 0.07, 0.087, 0.35, -0.55), (-0.04, 0.16, 0.076, 0.26, 0.1)]:
+        for t, base, tip, length, color in [(h/2, r, r*0.81, h, URANIUM_GREEN),
+                                            (h+r/2, r*0.81, 0, r, "#e6ff76")]:
+            m.cyl(base, tip, length, color, x-t*math.sin(tilt), 0.06+t*math.cos(tilt),
+                  z, seg=5, rz=tilt, vary=0.13)
     return m
 
 
