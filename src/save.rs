@@ -46,7 +46,7 @@ const MAGIC: &[u8; 4] = b"VCSV";
 /// 23: computer players' waves overseas (`Ai::voyage`, `voyage_until`,
 ///     `waves`), after `no_room`.
 /// 24: which shell of a salvo a projectile is (`Projectile::spread`).
-const VERSION: u32 = 24;
+const VERSION: u32 = 25;
 /// The widest or tallest map a save may hold (a guard against damaged
 /// saves asking for gigabytes; every map today is well inside it).
 const MAX_SIDE: i32 = 2048;
@@ -527,7 +527,7 @@ impl Game {
             p.lost = r.u32()?;
             p.built = r.u32()?;
             if version >= 20 {
-                for k in 0..crate::defs::N_RES {
+                for k in 0..(if version >= 25 { crate::defs::N_RES } else { 31 }) {
                     let v = r.u32()?;
                     (p.supply[k], p.used[k]) = (v as u16, (v >> 16) as u16);
                 }

@@ -361,11 +361,11 @@ impl Game {
         // of barbarian camps, passes over every entity for each player were
         // most of a tick. (Nothing below makes or removes a house or a
         // Capitol, so the lists hold all the way through.)
-        let (houses_of, caps_of) = self.houses_and_capitols();
+        let (houses_of, caps_of, services) = self.housing_sites();
         for owner in self.player_ids() {
             let houses = self.by_distance(&houses_of[owner as usize], &caps_of[owner as usize]);
             let caps = caps_of[owner as usize].len() as u32;
-            self.house_goods(owner, settle, &houses, caps);
+            self.house_goods(owner, settle, &houses, caps, &services[owner as usize]);
             if settle {
                 self.leave(owner);
             }
@@ -536,8 +536,9 @@ impl Game {
     }
 
     /// Every player's houses, and finished Capitols, in id order.
-    fn houses_and_capitols(&self) -> (Vec<Vec<usize>>, Vec<Vec<usize>>) {
+    fn housing_sites(&self) -> (Vec<Vec<usize>>, Vec<Vec<usize>>, Vec<Vec<usize>>) {
         let n = self.players.len();
+        let mut services = vec![Vec::new(); n];
         let (mut houses, mut caps) = (vec![Vec::new(); n], vec![Vec::new(); n]);
         for (i, e) in self.ents.iter().enumerate() {
             if !e.alive || e.owner as usize >= n {
@@ -547,20 +548,34 @@ impl Game {
                 houses[e.owner as usize].push(i);
             } else if e.kind == Kind::Capitol && e.built >= 1.0 {
                 caps[e.owner as usize].push(i);
+            } else if e.built >= 1.0 && e.crewed && (e.kind == Kind::Church || (e.kind == Kind::Circus && e.fed)) {
+                services[e.owner as usize].push(i);
             }
         }
-        (houses, caps)
+        (houses, caps, services)
     }
 
     /// Step 6 for one player: the goods each house gets, and so its beds.
     /// With `settle` false, only count what the houses hold now.
-    fn house_goods(&mut self, owner: u8, settle: bool, houses: &[usize], capitols: u32) {
+    fn house_goods(&mut self, owner: u8, settle: bool, houses: &[usize], capitols: u32, services: &[usize]) {
         if settle {
             let p = &self.players[owner as usize];
             // What's left for houses after buildings and units.
             let mut left: [i32; N_RES] = std::array::from_fn(|r| p.free(Res::ALL[r]).max(0));
-            let wanted = |r: Res, tier: u8| r.is_house_good() && r.era() <= tier;
+            let wanted = |r: Res, tier: u8| r.is_house_good() && r.era() <= tier && !matches!(r, Res::Faith | Res::Circus);
             let mut goods = vec![0u32; houses.len()];
+            // Give local services first so portable goods reach outlying
+            // houses. A second provider cannot add a second copy of a bit.
+            for &id in services {
+                let b = &self.ents[id];
+                let (service, radius) = if b.kind == Kind::Church { (Res::Faith, CHURCH_RADIUS) } else { (Res::Circus, CIRCUS_RADIUS) };
+                for (h, &i) in houses.iter().enumerate() {
+                    let e = &self.ents[i];
+                    if e.built >= 1.0 && pdist(b.x, b.y, e.x, e.y) <= radius {
+                        goods[h] |= 1u32 << service.idx();
+                    }
+                }
+            }
             // Level by level: every house gets a first good, then a second,
             // and so on, nearest first, so goods are shared out evenly and
             // a shortage takes the furthest houses' last goods first. At
@@ -616,6 +631,10 @@ impl Game {
                 *slot += (e.goods >> r & 1) as u16;
             }
             p.beds += e.beds() as u32;
+        }
+        // The ledger reports houses served, with no surplus for export.
+        for r in [Res::Faith, Res::Circus] {
+            p.supply[r.idx()] = p.housed[r.idx()];
         }
     }
 
@@ -1082,5 +1101,41 @@ impl Game {
                 e.hp -= e.kind.stats().hp * UNSUPPLIED_DAMAGE * DT;
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod service_tests {
+    use super::*;
+
+    #[test]
+    fn faith_and_shows_follow_local_staff_and_horses() {
+        let mut g = Game::new(1, 1, 2);
+        let church = g.spawn_building(Kind::Church, 1, 41, 41, 1.0) as usize;
+        let circus = g.spawn_building(Kind::Circus, 1, 45, 41, 1.0) as usize;
+        let near = g.spawn_building(Kind::Hut, 1, 43, 45, 1.0) as usize;
+        let far = g.spawn_building(Kind::Hut, 1, 60, 45, 1.0) as usize;
+        let other = g.spawn_building(Kind::Hut, 2, 45, 45, 1.0) as usize;
+        let faith = 1u32 << Res::Faith.idx();
+        let show = 1u32 << Res::Circus.idx();
+        let settle = |g: &mut Game| {
+            let (_, _, services) = g.housing_sites();
+            g.house_goods(1, true, &[near, far], 1, &services[1]);
+            g.house_goods(2, true, &[other], 1, &services[2]);
+        };
+        g.ents[church].crewed = true;
+        g.ents[circus].crewed = true;
+        g.ents[circus].fed = false;
+        settle(&mut g);
+        assert_eq!(g.ents[near].goods & (faith|show), faith);
+        g.ents[circus].fed = true;
+        settle(&mut g);
+        assert_eq!(g.ents[near].goods & (faith|show), faith|show);
+        assert_eq!(g.ents[far].goods & (faith|show), 0);
+        assert_eq!(g.ents[other].goods & (faith|show), 0);
+        g.ents[church].crewed = false;
+        settle(&mut g);
+        assert_eq!(g.ents[near].goods & (faith|show), show);
+        assert_eq!(g.players[1].supply[Res::Faith.idx()], 0);
     }
 }

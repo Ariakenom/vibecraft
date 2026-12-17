@@ -47,17 +47,18 @@ pub enum Res {
     Uranium = 28,
     Cars = 29,
     Tvs = 30,
+    Faith = 31,
 }
 
 /// How many kinds of resource there are. Arrays indexed by resource have this length.
-pub const N_RES: usize = 31;
+pub const N_RES: usize = 32;
 
 impl Res {
     /// Every resource, in index order (`Res::ALL[r.idx()] == r`).
     pub const ALL: [Res; N_RES] = {
         use Res::*;
         [
-            Wood, Stone, Grain, Fish, Meat, Fruit, Horses, Wool, Iron, Brick, Bread, Clothes, Beer, Nitrate, Gunpowder, Furniture, Books, Circus, Coal, Steel, Explosives, CannedFood, Heating, Newspapers, Electricity, Oil, Aluminum, Radios, Uranium, Cars, Tvs,
+            Wood, Stone, Grain, Fish, Meat, Fruit, Horses, Wool, Iron, Brick, Bread, Clothes, Beer, Nitrate, Gunpowder, Furniture, Books, Circus, Coal, Steel, Explosives, CannedFood, Heating, Newspapers, Electricity, Oil, Aluminum, Radios, Uranium, Cars, Tvs, Faith,
         ]
     };
 
@@ -76,14 +77,14 @@ impl Res {
     /// Each house holds one slot of each good it uses; see `house_max_goods`.
     pub fn is_house_good(self) -> bool {
         use Res::*;
-        matches!(self, Grain | Fish | Meat | Fruit | Bread | Clothes | Beer | Furniture | Books | Circus | CannedFood | Heating | Newspapers | Electricity | Radios | Cars | Tvs)
+        matches!(self, Grain | Fish | Meat | Fruit | Bread | Clothes | Beer | Furniture | Books | Circus | CannedFood | Heating | Newspapers | Electricity | Radios | Cars | Tvs | Faith)
     }
 
     pub fn era(self) -> u8 {
         use Res::*;
         match self {
             Wood | Stone | Grain | Fish | Meat | Fruit | Horses => 0,
-            Wool | Iron | Brick | Bread | Clothes | Beer => 1,
+            Wool | Iron | Brick | Bread | Clothes | Beer | Faith => 1,
             Nitrate | Gunpowder | Furniture | Books | Circus => 2,
             Coal | Steel | Explosives | CannedFood | Heating | Newspapers => 3,
             Electricity | Oil | Aluminum | Radios => 4,
@@ -215,6 +216,7 @@ pub enum Kind {
     /// Atomic: the biggest guns afloat. Slow, armoured, it outranges
     /// everything on the coast but rocket artillery.
     Battleship = 32,
+    Priest = 33,
     Capitol = 64,
     Barracks = 65,
     Range = 66,
@@ -280,7 +282,7 @@ pub enum Kind {
     /// everything its owner has better in one way (`Upgrade`). A second of
     /// the same kind adds nothing more.
     Blacksmith = 119,
-    FieldHospital = 120,
+    Church = 120,
     RailDepot = 121,
     RadarStation = 122,
     DrillGround = 123,
@@ -291,8 +293,6 @@ pub enum Kind {
 /// A bit each in a player's set (`Game::upgrades_of`).
 #[derive(Clone, Copy, PartialEq, Debug)]
 pub enum Upgrade {
-    /// Field hospital (Gunpowder): units out of a fight heal.
-    Medicine = 2,
     /// Radar station (Modern): everything sees further, and enemy aircraft
     /// and ships near it show on the minimap (`RADAR_REACH`).
     Radar = 8,
@@ -300,7 +300,9 @@ pub enum Upgrade {
     /// every so often (`SATELLITE_EVERY`).
     Satellite = 16,
 }
-pub const HOSPITAL_RADIUS: f32 = 10.0;
+pub const CHURCH_RADIUS: f32 = 8.0;
+pub const CIRCUS_RADIUS: f32 = 10.0;
+pub const PRIEST_RADIUS: f32 = 5.0;
 /// Medicine: units not fighting, not hit for a moment and supplied heal
 /// this share of their maximum health a second.
 pub const MEDICINE_HEAL: f32 = 0.02;
@@ -378,6 +380,7 @@ use Res::*;
 // the new (`diag_fights` prints these fights). Riders and ships see far
 // (scouts); guns see about as far as they shoot.
 //                                    hp   atk  range  cd   speed sight cost          time
+static PRIEST: Stats = unit(55.0, 0.0, 0.0, 1.0, 2.1, 7.0, &[(Clothes, 1)], 20.0);
 static WORKER: Stats = unit(25.0, 3.0, 0.4, 1.5, 2.3, 6.0, &[], 10.0);
 static SPEARMAN: Stats = unit(95.0, 8.0, 0.4, 1.5, 2.1, 6.0, &[(Wood, 1)], 15.0);
 static ARCHER: Stats = unit(55.0, 6.0, 5.5, 1.8, 2.1, 8.0, &[(Wood, 1)], 16.0);
@@ -486,8 +489,8 @@ static SALTPETER_WORKS: Stats = extractor(400.0, &[(Wood, 1), (Brick, 1)], &[(Ni
 static POWDER_MILL: Stats = converter(450.0, &[(Wood, 2), (Brick, 1)], &[(Nitrate, 2), (Wood, 1)], &[(Gunpowder, 10)], 2, 20.0);
 static CARPENTER: Stats = converter(400.0, &[(Wood, 1), (Brick, 1)], &[(Wood, 2)], &[(Furniture, 6)], 1, 16.0);
 static PRINTER: Stats = converter(400.0, &[(Stone, 1), (Brick, 2)], &[(Wood, 2)], &[(Books, 6)], 1, 18.0);
-// The circus: costly, and it borrows horses, but four houses get a show.
-static CIRCUS: Stats = Stats { produces: &[(Circus, 8)], consumes: &[(Horses, 2)], workers: 3, ..building(900.0, 5.0, &[(Wood, 4), (Stone, 3), (Brick, 3)], 40.0, 3) };
+// Local services are allocated by distance in house_goods.
+static CIRCUS: Stats = Stats { consumes: &[(Horses, 2)], workers: 3, ..building(900.0, 5.0, &[(Wood, 4), (Stone, 3), (Brick, 3)], 40.0, 3) };
 
 // Industrial.
 static COAL_MINE: Stats = extractor(600.0, &[(Wood, 2), (Brick, 1)], &[(Coal, 16)], 3, Some(Dep::Coal), 20.0, 2);
@@ -531,7 +534,7 @@ static MISSILE_SILO: Stats = Stats { builders: 2, ..building(1500.0, 6.0, &[(Ste
 // Upgrade facilities (`Upgrade`): costly and crewed, but felt everywhere.
 // The radar station itself sees far.
 static BLACKSMITH: Stats = building(700.0, 6.0, &[(Wood, 2), (Stone, 2), (Iron, 2)], 30.0, 2);
-static FIELD_HOSPITAL: Stats = Stats { workers: 2, ..building(600.0, 6.0, &[(Wood, 2), (Brick, 2), (Wool, 1)], 30.0, 2) };
+static CHURCH: Stats = Stats { workers: 2, ..building(600.0, 8.0, &[(Wood, 4), (Stone, 4), (Brick, 2)], 30.0, 2) };
 static RAIL_DEPOT: Stats = building(1000.0, 6.0, &[(Brick, 2), (Steel, 2), (Coal, 1)], 35.0, 3);
 static DRILL_GROUND: Stats = building(500.0, 6.0, &[(Wood, 3), (Stone, 1)], 25.0, 3);
 static SATELLITE_UPLINK: Stats = Stats { workers: 4, builders: 2, ..building(1100.0, 10.0, &[(Steel, 3), (Aluminum, 2), (Electricity, 3)], 45.0, 2) };
@@ -698,14 +701,14 @@ pub const LAST_ERA: u8 = 5;
 impl Kind {
     /// Every kind, for loops over all of them: units, then buildings in
     /// tech-tree order (the tech tree panel shows them in this order).
-    pub const ALL: [Kind; 91] = {
+    pub const ALL: [Kind; 92] = {
         use Kind::*;
         [
-            Worker, Spearman, Archer, Horseman, Swordsman, Crossbowman, Knight, Trebuchet, Musketeer, Dragoon, Cannon, Rifleman, MachineGunner, FieldGun, FishingBoat, Transport, Galley, Cog, Galleon, Ironclad, Submarine, Destroyer, Carrier, NuclearSub, Whaler, Battleship, Capitol, Hut, Farm, LumberCamp, Quarry, Dock, HuntingLodge, Orchard, Pasture,
+            Worker, Priest, Spearman, Archer, Horseman, Swordsman, Crossbowman, Knight, Trebuchet, Musketeer, Dragoon, Cannon, Rifleman, MachineGunner, FieldGun, FishingBoat, Transport, Galley, Cog, Galleon, Ironclad, Submarine, Destroyer, Carrier, NuclearSub, Whaler, Battleship, Capitol, Hut, Farm, LumberCamp, Quarry, Dock, HuntingLodge, Orchard, Pasture,
             Barracks, Range, Stable, Tower, Cottage, SheepFarm, IronMine, Brickworks, Bakery, Weaver, Brewery, SiegeWorkshop, Townhouse, SaltpeterWorks, PowderMill, Carpenter, Printer, Circus, Tenement, CoalMine, SteelMill,
             ExplosivesWorks, Cannery, CoalYard, Press, Factory, Infantry, Tank, Fighter, Bomber, Apartment, OilWell, BauxiteMine, PowerPlant, HaberBosch, RadioFactory, TankWorks, Airfield,
             RocketArtillery, Jet, TowerBlock, UraniumMine, Reactor, CarPlant, TvPlant, MissileSilo, Sawmill, Stoneworks, Kiln, AirDefense,
-            Blacksmith, FieldHospital, RailDepot, RadarStation, DrillGround, SatelliteUplink,
+            Blacksmith, Church, RailDepot, RadarStation, DrillGround, SatelliteUplink,
         ]
     };
 
@@ -719,6 +722,7 @@ impl Kind {
         use Kind::*;
         match self {
             Worker => &WORKER,
+            Priest => &PRIEST,
             Spearman => &SPEARMAN,
             Archer => &ARCHER,
             Horseman => &HORSEMAN,
@@ -804,7 +808,7 @@ impl Kind {
             Battleship => &BATTLESHIP,
             Dock => &DOCK,
             Blacksmith => &BLACKSMITH,
-            FieldHospital => &FIELD_HOSPITAL,
+            Church => &CHURCH,
             RailDepot => &RAIL_DEPOT,
             RadarStation => &RADAR_STATION,
             DrillGround => &DRILL_GROUND,
@@ -852,7 +856,7 @@ impl Kind {
             Capitol, Hut, Farm, LumberCamp, Quarry, Dock, HuntingLodge, Orchard, Pasture, Barracks, Range, Stable, Tower, SheepFarm, IronMine, Brickworks, Bakery, Weaver, Brewery, SiegeWorkshop, SaltpeterWorks, PowderMill,
             Carpenter, Printer, Circus, CoalMine, SteelMill, ExplosivesWorks, Cannery, CoalYard, Press, Factory, OilWell, BauxiteMine, PowerPlant, HaberBosch, RadioFactory, TankWorks, Airfield,
             UraniumMine, Reactor, CarPlant, TvPlant, MissileSilo, Sawmill, Stoneworks, Kiln, AirDefense,
-            FieldHospital, RadarStation, SatelliteUplink,
+            Church, RadarStation, SatelliteUplink,
         ]
     };
 
@@ -864,7 +868,6 @@ impl Kind {
     /// The upgrade this facility gives, if it is one.
     pub fn upgrade_of(self) -> Option<Upgrade> {
         match self {
-            Kind::FieldHospital => Some(Upgrade::Medicine),
             Kind::RadarStation => Some(Upgrade::Radar),
             Kind::SatelliteUplink => Some(Upgrade::Satellite),
             _ => None,
@@ -875,7 +878,7 @@ impl Kind {
     pub fn class(self) -> Class {
         use Kind::*;
         match self {
-            Worker => Class::Civilian,
+            Worker | Priest => Class::Civilian,
             Spearman | Swordsman | Musketeer | Rifleman | Infantry => Class::Line,
             Archer | Crossbowman | MachineGunner => Class::Ranged,
             // Armour fills the mounted role: fast, hits hard, beats the guns.
@@ -913,8 +916,8 @@ impl Kind {
     pub fn era(self) -> u8 {
         use Kind::*;
         match self {
-            Cog | Horseman | Stable | Pasture | Capitol | Sawmill | Swordsman | Crossbowman | Knight | Trebuchet | Cottage | SheepFarm | IronMine | Brickworks | Bakery | Weaver | Brewery | SiegeWorkshop | Blacksmith => 1,
-            Galleon | Stoneworks | Kiln | Musketeer | Dragoon | Cannon | Townhouse | SaltpeterWorks | PowderMill | Carpenter | Printer | Circus | FieldHospital => 2,
+            Church | Priest | Cog | Horseman | Stable | Pasture | Capitol | Sawmill | Swordsman | Crossbowman | Knight | Trebuchet | Cottage | SheepFarm | IronMine | Brickworks | Bakery | Weaver | Brewery | SiegeWorkshop | Blacksmith => 1,
+            Galleon | Stoneworks | Kiln | Musketeer | Dragoon | Cannon | Townhouse | SaltpeterWorks | PowderMill | Carpenter | Printer | Circus => 2,
             Ironclad | Submarine | Whaler | Rifleman | MachineGunner | FieldGun | Tenement | CoalMine | SteelMill | ExplosivesWorks | Cannery | CoalYard | Press | Factory | RailDepot => 3,
             Carrier | Destroyer | Infantry | Tank | Fighter | Bomber | Apartment | OilWell | BauxiteMine | PowerPlant | HaberBosch | RadioFactory | TankWorks | Airfield | AirDefense | RadarStation => 4,
             NuclearSub | Battleship | RocketArtillery | Jet | TowerBlock | UraniumMine | Reactor | CarPlant | TvPlant | MissileSilo | SatelliteUplink => 5,
@@ -997,6 +1000,7 @@ impl Kind {
     /// Which units this building can train. A slice of a static array.
     pub fn trains(self) -> &'static [Kind] {
         match self {
+            Kind::Church => &[Kind::Priest],
             Kind::Barracks => &[Kind::Spearman, Kind::Swordsman, Kind::Musketeer, Kind::Rifleman, Kind::Infantry],
             Kind::TankWorks => &[Kind::Tank],
             Kind::Airfield => &[Kind::Fighter, Kind::Bomber, Kind::Jet],

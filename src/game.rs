@@ -2553,19 +2553,21 @@ impl Game {
         }
     }
 
-    /// A field hospital's medicine: its owner's units heal while they
-    /// aren't fighting, haven't just been hit, and are supplied.
+    /// One recovery rate, even where several friendly auras overlap.
     fn heal(&mut self) {
-        if self.ups.iter().all(|&b| b & Upgrade::Medicine as u8 == 0) {
-            return;
-        }
-        let hospitals: Vec<_> = self.blds.iter().map(|&id| &self.ents[id as usize])
-            .filter(|b| b.kind == Kind::FieldHospital && b.alive && b.built >= 1.0 && b.crewed)
-            .map(|b| (b.owner, b.x, b.y)).collect();
+        let sources: Vec<_> = self.ents.iter().filter(|e| e.alive).filter_map(|e| {
+            let radius = match e.kind {
+                Kind::Church if e.built >= 1.0 && e.crewed => CHURCH_RADIUS,
+                Kind::Priest if e.aboard == 0 && !e.unsupplied => PRIEST_RADIUS,
+                _ => return None,
+            };
+            Some((e.owner, e.x, e.y, radius))
+        }).collect();
+        if sources.is_empty() { return; }
         for e in self.ents.iter_mut().filter(|e| e.alive && !e.is_building() && e.aboard == 0) {
             let max = e.kind.stats().hp;
             if e.hp < max && e.anim != Anim::Fight && e.hit_flash <= 0.0 && !e.unsupplied
-                && hospitals.iter().any(|&(p, x, y)| p == e.owner && pdist(x, y, e.x, e.y) <= HOSPITAL_RADIUS) {
+                && sources.iter().any(|&(p, x, y, r)| p == e.owner && pdist(x, y, e.x, e.y) <= r) {
                 e.hp = (e.hp + max * MEDICINE_HEAL * DT).min(max);
             }
         }
@@ -3301,7 +3303,7 @@ mod local_effect_tests {
     use super::*;
 
     #[test]
-    fn hospital_area_requires_staff_and_does_not_stack() {
+    fn church_area_requires_staff_and_does_not_stack() {
         let mut g = Game::new(1, 1, 2);
         for k in [Kind::Blacksmith, Kind::RailDepot, Kind::DrillGround] {
             assert_eq!(k.stats().workers, 0);
@@ -3309,9 +3311,8 @@ mod local_effect_tests {
             assert!(!g.unlocked(1, k) && !Kind::BUILDABLE.contains(&k));
             assert!(g.place(1, k, 50, 50, &[]).is_err());
         }
-        let h = g.spawn_building(Kind::FieldHospital, 1, 49, 49, 1.0) as usize;
-        let h2 = g.spawn_building(Kind::FieldHospital, 1, 49, 53, 1.0) as usize;
-        g.ups[1] = Upgrade::Medicine as u8;
+        let h = g.spawn_building(Kind::Church, 1, 49, 49, 1.0) as usize;
+        let h2 = g.spawn_building(Kind::Church, 1, 49, 53, 1.0) as usize;
         let unit = |g: &mut Game, p, x| {
             let i = g.spawn_unit(Kind::Worker, p, x, 50.0) as usize;
             g.ents[i].hp = 5.0;
@@ -3328,6 +3329,18 @@ mod local_effect_tests {
         assert_eq!(g.ents[near].hp, 5.0 + Kind::Worker.stats().hp * MEDICINE_HEAL * DT);
         assert_eq!(g.ents[far].hp, 5.0);
         assert_eq!(g.ents[other].hp, 5.0);
+        let priest = g.spawn_unit(Kind::Priest, 1, 57.0, 50.0) as usize;
+        let tick = Kind::Worker.stats().hp * MEDICINE_HEAL * DT;
+        g.heal();
+        assert_eq!(g.ents[near].hp, 5.0 + tick + tick);
+        assert_eq!(g.ents[far].hp, 5.0 + tick);
+        g.ents[priest].unsupplied = true;
+        g.heal();
+        assert_eq!(g.ents[far].hp, 5.0 + tick);
+        g.ents[priest].unsupplied = false;
+        g.ents[priest].aboard = 1;
+        g.heal();
+        assert_eq!(g.ents[far].hp, 5.0 + tick);
     }
 
     #[test]

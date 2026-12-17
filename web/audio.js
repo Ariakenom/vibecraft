@@ -16,7 +16,7 @@ const Sfx = (() => {
   const farms = ["Field recording", "Heavy loam", "Wet earth", "Light rake"];
   let farm = 0, townBus, battleBus, currentBus;
   const gathering = new Set(["net", "till", "brush", "chop", "mine", "mill", "hunt", "forage"]);
-  const town = new Set([...gathering, "step", "hoof", "birds", "surf", "hammer"]);
+  const town = new Set([...gathering, "step", "hoof", "birds", "surf", "hammer", "buildStrike"]);
   function setFarm(index, save = true) {
     if (!Number.isInteger(index) || !farms[index]) return;
     farm = index;
@@ -228,6 +228,7 @@ const Sfx = (() => {
       noise(sfxBus, "bandpass", jit(760), 2250, .54, .24*v, p, t+.018, .035, .185);
       noise(sfxBus, "bandpass", jit(2100), 650, .8, .12*v, p, t+.085, .022, .14);
     },
+    buildStrike(v, p) { S.hammer(v * .22, p); },
     hammer(v, p) { const t = ac.currentTime;
       tone(sfxBus, "square", jit(420), 260, v * 0.12, p, t, 0.001, 0.05);
       noise(sfxBus, "bandpass", jit(900), 900, 3, v * 0.5, p, t, 0.001, 0.05);

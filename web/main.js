@@ -8,7 +8,7 @@ const PROJ_STRIDE = 10; // x, y, px, py, loosed from x, y, shooter kind, at a bu
 const TILE = 32; // pixels per tile in the baked terrain texture
 const SIM_MS = 50;
 // Units are kinds 0–63, buildings 64 and up (defs.rs).
-const K = { Worker: 0, Spearman: 1, Archer: 2, Horseman: 3, Swordsman: 5, Crossbowman: 6, Knight: 7, Trebuchet: 8, Musketeer: 9, Dragoon: 10, Cannon: 11, Rifleman: 12, MachineGunner: 13, FieldGun: 14, Infantry: 15, Tank: 16, Fighter: 17, Bomber: 18, RocketArtillery: 19, Jet: 20,
+const K = { Worker: 0, Priest: 33, Spearman: 1, Archer: 2, Horseman: 3, Swordsman: 5, Crossbowman: 6, Knight: 7, Trebuchet: 8, Musketeer: 9, Dragoon: 10, Cannon: 11, Rifleman: 12, MachineGunner: 13, FieldGun: 14, Infantry: 15, Tank: 16, Fighter: 17, Bomber: 18, RocketArtillery: 19, Jet: 20,
   FishingBoat: 21, Transport: 22, Galley: 23, Cog: 24, Galleon: 25, Ironclad: 26, Destroyer: 27, Submarine: 28, NuclearSub: 29, Carrier: 30, Whaler: 31, Battleship: 32,
   Capitol: 64, Barracks: 65, Range: 66, Stable: 67, Tower: 68, Farm: 69,
   LumberCamp: 70, Quarry: 71, HuntingLodge: 73, Orchard: 74, Pasture: 75, Hut: 77,
@@ -18,7 +18,7 @@ const K = { Worker: 0, Spearman: 1, Archer: 2, Horseman: 3, Swordsman: 5, Crossb
   Apartment: 100, OilWell: 101, BauxiteMine: 102, PowerPlant: 103, HaberBosch: 104, RadioFactory: 105, TankWorks: 106, Airfield: 107,
   TowerBlock: 108, UraniumMine: 109, Reactor: 110, CarPlant: 111, TvPlant: 112, MissileSilo: 113,
   Sawmill: 114, Stoneworks: 115, AirDefense: 116, Kiln: 117, Dock: 118,
-  Blacksmith: 119, FieldHospital: 120, RailDepot: 121, RadarStation: 122, DrillGround: 123, SatelliteUplink: 124 };
+  Blacksmith: 119, Church: 120, RailDepot: 121, RadarStation: 122, DrillGround: 123, SatelliteUplink: 124 };
 // Aircraft fly above everything (drawn high up; see defs.rs Kind::is_air).
 const isAir = k => k === K.Fighter || k === K.Bomber || k === K.Jet;
 // Boats sail on the water (see defs.rs Kind::is_naval).
@@ -32,7 +32,7 @@ const isGun = k => k === K.AirDefense || k === K.Musketeer || k === K.Dragoon ||
 const isTracer = k => k === K.Musketeer || k === K.Dragoon || k === K.Rifleman || k === K.MachineGunner || k === K.Infantry || k === K.Fighter;
 const isBigGun = k => k === K.AirDefense || k === K.Cannon || k === K.FieldGun || k === K.Tank || k === K.RocketArtillery || k === K.Galleon || k === K.Ironclad || k === K.Destroyer || k === K.Battleship;
 const isBld = k => k >= 64;
-const NAMES = { [K.Worker]: "Worker", [K.Hut]: "Hut", [K.Spearman]: "Spearman", [K.Archer]: "Archer", [K.Horseman]: "Horseman", [K.Capitol]: "Town Square", [K.Barracks]: "Barracks",
+const NAMES = { [K.Worker]: "Worker", [K.Priest]: "Priest", [K.Hut]: "Hut", [K.Spearman]: "Spearman", [K.Archer]: "Archer", [K.Horseman]: "Horseman", [K.Capitol]: "Town Square", [K.Barracks]: "Barracks",
   [K.Range]: "Archery Range", [K.Stable]: "Stable", [K.Tower]: "Watch Tower", [K.Farm]: "Farm", [K.LumberCamp]: "Lumber Camp", [K.Quarry]: "Quarry",
   [K.HuntingLodge]: "Hunting Lodge", [K.Orchard]: "Orchard", [K.Pasture]: "Pasture",
   [K.Swordsman]: "Swordsman", [K.Crossbowman]: "Crossbowman", [K.Knight]: "Knight", [K.Trebuchet]: "Trebuchet",
@@ -50,7 +50,7 @@ const NAMES = { [K.Worker]: "Worker", [K.Hut]: "Hut", [K.Spearman]: "Spearman", 
   [K.RocketArtillery]: "Rocket Artillery", [K.Jet]: "Jet", [K.TowerBlock]: "Tower Block", [K.UraniumMine]: "Uranium Mine",
   [K.Reactor]: "Reactor", [K.CarPlant]: "Car Plant", [K.TvPlant]: "TV Plant", [K.MissileSilo]: "Missile Silo",
   [K.Sawmill]: "Sawmill", [K.Stoneworks]: "Stone Works", [K.Kiln]: "Kiln", [K.AirDefense]: "Air Defense",
-  [K.Blacksmith]: "Blacksmith", [K.FieldHospital]: "Field Hospital", [K.RailDepot]: "Rail Depot", [K.RadarStation]: "Radar Station", [K.DrillGround]: "Drill Ground", [K.SatelliteUplink]: "Satellite Uplink",
+  [K.Blacksmith]: "Blacksmith", [K.Church]: "Church", [K.RailDepot]: "Rail Depot", [K.RadarStation]: "Radar Station", [K.DrillGround]: "Drill Ground", [K.SatelliteUplink]: "Satellite Uplink",
   [K.Dock]: "Dock", [K.FishingBoat]: "Fishing Boat", [K.Transport]: "Transport", [K.Galley]: "Galley", [K.Cog]: "War Cog",
   [K.Galleon]: "Galleon", [K.Ironclad]: "Ironclad", [K.Destroyer]: "Destroyer", [K.Submarine]: "Submarine", [K.NuclearSub]: "Nuclear Submarine", [K.Carrier]: "Aircraft Carrier", [K.Whaler]: "Whaler", [K.Battleship]: "Battleship" };
 const DESC = {
@@ -61,6 +61,7 @@ const DESC = {
   [K.Tenement]: "A tall tenement block, grown from a full townhouse with 7 goods. It uses up to 9 goods, Industrial ones too (24 people). Ten bring the Industrial era. Full, with 9 goods, you can upgrade it to an Apartment Block from the Industrial era (2 steel).",
   [K.Apartment]: "A modern apartment block, grown from a full tenement with 9 goods. It uses up to 11 goods, electricity and radios too (30 people). Ten bring the Modern era. Full, with 11 goods, you can upgrade it to a Tower Block from the Modern era (1 more steel and 1 aluminum).",
   [K.TowerBlock]: "A high-rise, grown from a full apartment block with 11 goods. It uses up to 13 goods, cars and TVs too (36 people). Ten bring the Atomic era.",
+  [K.Priest]: "A mobile, unarmed healer. Restores 2% health per second to supplied friendly units within 5 tiles outside combat. Needs clothes. Healing does not stack.",
   [K.Spearman]: "Sturdy infantry. Deals heavy damage to horsemen.",
   [K.Swordsman]: "Armoured infantry. Like spearmen, deadly to riders, but tougher and harder-hitting. Costs iron.",
   [K.Crossbowman]: "Shoots further and harder than an archer. Strong against infantry, weak against riders. Costs iron.",
@@ -115,7 +116,7 @@ const DESC = {
   [K.PowderMill]: "Grinds nitrate and wood into gunpowder, for muskets, dragoons and cannon.",
   [K.Carpenter]: "Makes furniture from wood, for townhouses.",
   [K.Printer]: "Prints books (on paper made from wood), for townhouses.",
-  [K.Circus]: "Puts on shows for four houses. Costly, and it holds two horses while it stands.",
+  [K.Circus]: "Provides a show to every friendly house within 10 tiles. Needs three workers and two horses. Overlapping shows count once.",
   [K.CoalMine]: "Digs coal from the seam next to it.",
   [K.SteelMill]: "Makes a great deal of steel from iron and coal: one mill takes half an iron mine. Steel builds tenements, factories and the modern army.",
   [K.ExplosivesWorks]: "Makes explosives from nitrate and coal: shells for field guns.",
@@ -140,7 +141,7 @@ const DESC = {
   [K.Blacksmith]: "Retired building. Demolish it to free its resources.",
   [K.RailDepot]: "Retired building. Demolish it to free its resources.",
   [K.DrillGround]: "Retired building. Demolish it to free its resources.",
-  [K.FieldHospital]: "Two nurses heal supplied units within 10 tiles for 2% of maximum health per second outside combat. Green shows active coverage, amber shows inactive coverage. Healing does not stack.",
+  [K.Church]: "Two workers provide Faith to every friendly house within 8 tiles and heal supplied friendly units there for 2% of maximum health per second outside combat. Trains Priests. Overlapping healing and Faith do not stack.",
   [K.RadarStation]: "Upgrade: while it has its 3 operators, everything of yours sees half as far again, the station itself watches 22 tiles around, and enemy aircraft and ships within 40 tiles of it show on the minimap through the fog. Uses electricity.",
   [K.SatelliteUplink]: "Upgrade: while it has its 4 controllers, a satellite passes over every 2 minutes and shows you the whole map for 12 seconds. One is enough. Needs a radar station.",
   [K.AirDefense]: "A surface-to-air missile battery. Every 5 seconds it fires a missile that brings down any aircraft in one hit, out to 10 tiles. It shoots down any nuke falling within 10 tiles of it, then needs 90 seconds to reload. It can't hit anything on the ground.",
@@ -154,7 +155,7 @@ const HOUSE_NAMES = ["Hut", "Cottage", "Townhouse", "Tenement", "Apartment", "To
 // Resources, in the order of `enum Res` in defs.rs.
 const RES_NAMES = ["wood", "stone", "grain", "fish", "meat", "fruit", "horses", "wool", "iron", "brick", "bread", "clothes", "beer", "nitrate",
   "gunpowder", "furniture", "books", "circus shows", "coal", "steel", "explosives", "canned food", "heating", "newspapers", "electricity", "oil",
-  "aluminum", "radios", "uranium", "cars", "TVs"];
+  "aluminum", "radios", "uranium", "cars", "TVs", "Faith"];
 const R = { wood: 0, stone: 1, grain: 2, fish: 3, meat: 4, fruit: 5, horses: 6 };
 // What an extractor has to stand next to, in the order of `enum Dep`.
 const DEP_NAMES = ["wild fruit bushes", "a forest", "rock", "wild horses", "game", "water", "iron ore", "clay", "sheep hills", "saltpeter", "a coal seam", "an oil field", "bauxite", "uranium ore", "a fish shoal", "whales"];
@@ -230,8 +231,8 @@ function setNames(o) {
 // back. Each page hands out the same hotkeys in order (`PAGE_KEYS`, which
 // avoid W, A, S and D, the camera keys). Buildings in tech-tree order:
 const BUILD_ORDER = [K.Hut, K.Farm, K.LumberCamp, K.Quarry, K.Dock, K.HuntingLodge, K.Orchard, K.Pasture, K.Barracks, K.Range, K.Stable, K.Tower,
-  K.Sawmill, K.SheepFarm, K.Weaver, K.IronMine, K.Brickworks, K.Bakery, K.Brewery, K.SiegeWorkshop, K.Capitol,
-  K.Stoneworks, K.Kiln, K.SaltpeterWorks, K.PowderMill, K.Carpenter, K.Printer, K.Circus, K.FieldHospital,
+  K.Sawmill, K.SheepFarm, K.Weaver, K.IronMine, K.Brickworks, K.Bakery, K.Brewery, K.SiegeWorkshop, K.Capitol, K.Church,
+  K.Stoneworks, K.Kiln, K.SaltpeterWorks, K.PowderMill, K.Carpenter, K.Printer, K.Circus,
   K.CoalMine, K.SteelMill, K.ExplosivesWorks, K.Cannery, K.CoalYard, K.Press, K.Factory,
   K.OilWell, K.BauxiteMine, K.PowerPlant, K.HaberBosch, K.RadioFactory, K.TankWorks, K.Airfield, K.AirDefense, K.RadarStation,
   K.UraniumMine, K.Reactor, K.CarPlant, K.TvPlant, K.MissileSilo, K.SatelliteUplink]; // (the dock has the fishing hut's old place: F)
@@ -257,7 +258,7 @@ const TRAIN_KEYS = PAGE_KEYS; // enough for every unit when several kinds of bui
 // X the second (stop), C and V a nuke's launch and arming, and the last slot
 // demolish or disband (Shift+Q or Delete). One slot is kept free.
 const ACTION_SLOTS = ["Z", "X", "C", "V", "", "⇧Q"];
-const TRAINS = { [K.Barracks]: [K.Spearman, K.Swordsman, K.Musketeer, K.Rifleman, K.Infantry], [K.Range]: [K.Archer, K.Crossbowman, K.MachineGunner],
+const TRAINS = { [K.Church]: [K.Priest], [K.Barracks]: [K.Spearman, K.Swordsman, K.Musketeer, K.Rifleman, K.Infantry], [K.Range]: [K.Archer, K.Crossbowman, K.MachineGunner],
   [K.Stable]: [K.Horseman, K.Knight, K.Dragoon], [K.SiegeWorkshop]: [K.Trebuchet, K.Cannon], [K.Factory]: [K.FieldGun, K.RocketArtillery],
   [K.TankWorks]: [K.Tank], [K.Airfield]: [K.Fighter, K.Bomber, K.Jet],
   [K.Dock]: [K.FishingBoat, K.Transport, K.Galley, K.Cog, K.Galleon, K.Ironclad, K.Submarine, K.Whaler, K.Destroyer, K.Carrier, K.NuclearSub, K.Battleship] };
@@ -300,6 +301,7 @@ const RES_ICON = [
   '<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="#2a2c20"/><circle cx="8" cy="8" r="1.4" fill="#9ed14a"/><path d="M8 6.2L5.6 2.1A6.5 6.5 0 0 1 10.4 2.1zM9.6 8.9l4.5.1a6.5 6.5 0 0 1-2.4 4.2zM6.4 8.9l-2.1 4.3A6.5 6.5 0 0 1 1.9 9z" fill="#9ed14a"/></svg>',
   '<svg viewBox="0 0 16 16"><path d="M1.5 11V8.5l2.5-.5 2-3h5l2.5 3H15v3z" fill="#c8453a"/><path d="M6.5 5.7h4l1.7 2.3H5z" fill="#9fc3d6"/><circle cx="4.5" cy="11.5" r="1.7" fill="#2a2a2a"/><circle cx="11.5" cy="11.5" r="1.7" fill="#2a2a2a"/></svg>',
   '<svg viewBox="0 0 16 16"><path d="M1.5 4h13v9h-13z" fill="#5b4a3a"/><path d="M3 5.5h8v6H3z" fill="#9fc3d6"/><circle cx="12.7" cy="7" r=".9" fill="#d8c8a4"/><circle cx="12.7" cy="10" r=".9" fill="#d8c8a4"/><path d="M5 4L3.5 1.5M11 4l1.5-2.5" stroke="#3e4146"/></svg>',
+  '<svg viewBox="0 0 16 16"><path d="M6.5 1h3v4H14v3H9.5v7h-3V8H2V5h4.5Z" fill="#ffcf60" stroke="#99652a" stroke-width=".7"/></svg>',
 ];
 const resIcon = r => RES_ICON[r] || `<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5" fill="#6d6455"/><text x="8" y="11" text-anchor="middle" font-size="8" fill="#efe6d1" font-family="sans-serif">${RES_NAMES[r][0].toUpperCase()}</text></svg>`;
 
@@ -1025,6 +1027,10 @@ function renderTopBar() {
   // included (they give it up if something new needs it).
   for (const c of topBar.chips) {
     const r = +c.dataset.r, f = free(r) - W.housed(r);
+    if (r === 17 || r === 31) {
+      c.querySelector("b").textContent = W.housed(r);
+      continue;
+    }
     c.querySelector("b").textContent = f;
     const sm = c.querySelector("small");
     sm.textContent = `/ ${W.supply(r)}`;
@@ -1093,6 +1099,10 @@ function renderResTip() {
   if (free(r) < 0) html += `<p class="bad">You hold more ${RES_NAMES[r]} than you make: your newest units that need it are losing health.</p>`;
   const p = producerOf(r);
   html += `<p class="note">Slots are borrowed, not spent: whatever holds them gives them back when it's gone.${p != null ? ` A ${NAMES[p]} makes more.` : ""}</p>`;
+  if (r === 17 || r === 31) {
+    const service = r === 31 ? "a staffed Church within 8 tiles" : "a staffed Circus with two horses within 10 tiles";
+    html = `<h4>${name}</h4>${line("Houses served",W.housed(r))}<p class="note">Each house near ${service} gains one local good. Overlapping coverage counts once.</p>`;
+  }
   tip.innerHTML = html;
   const chip = chipEl.getBoundingClientRect(), app = $("app").getBoundingClientRect();
   tip.style.left = `${Math.max(8, Math.min(app.width - 270, chip.left - app.left))}px`;
@@ -1301,18 +1311,18 @@ function renderSelection(force) {
 }
 
 // The upgrade facilities: their bit in W.upgrades(p), and what they do.
-function hospitalActive(i) {
-  return !(E(i, F.flags) & (2 | 32 | 512)) && E(i, F.residents) >= stat(K.FieldHospital, 7);
+function serviceActive(i) {
+  const k = E(i,F.kind);
+  if (k === K.Priest) return !(E(i,F.flags) & 16);
+  return !(E(i,F.flags) & (2 | 32 | 64 | 256 | 512)) && E(i,F.residents) >= stat(k,7);
 }
-
-const UPGRADE_OF = { [K.FieldHospital]: [2, "your supplied units within 10 tiles heal outside combat"],
+const UPGRADE_OF = {
   [K.RadarStation]: [8, "everything of yours sees half as far again; enemy aircraft and ships near it show on the minimap"],
   [K.SatelliteUplink]: [16, "a satellite shows you the whole map for 12 seconds every 2 minutes"] };
 // A unit's line of upgrades at work for it ("" if none).
 function upgradeNotes(k, ups) {
   const n = [];
   if (ups & 1 && stat(k, 1) > 0 && k !== K.Worker) n.push("+25% damage");
-  if (ups & 2) n.push("heals out of a fight");
   if (ups & 4 && !isNaval(k) && !isAir(k)) n.push("+30% speed");
   if (ups & 8) n.push("+50% sight");
   return n.length ? "Upgrades: " + n.join(" · ") : "";
@@ -1346,6 +1356,7 @@ function singleInfo(panel, i) {
       ? `<div class="statline">${k === K.Bomber ? "Bombs" : k === K.Jet ? "Missiles" : "Ammunition"} <b>${W.ammo(id, 0)}</b> of ${W.ammo(id, 1)} · rearms where it refuels, and flies back by itself when empty</div>`
       : `<div class="statline bad">${k === K.Bomber ? "Bomb dropped" : k === K.Jet ? "Out of missiles" : "Out of ammunition"}: it can't attack until it's back at an airfield or carrier.</div>`;
     if (k === K.Transport) html += `<div class="statline"><b>${E(i, F.residents)}</b> of ${E(i, F.beds)} aboard${owner === ME && E(i, F.residents) > 0 ? " · right-click the shore to put them ashore" : ""}</div>`;
+    if (k === K.Priest) html += `<div class="statline">Healing · 5 tiles · ${serviceActive(i) ? "Active" : "Needs clothes"}</div>`;
     if (E(i, F.flags) & 16) html += `<div class="statline bad">Unsupplied: losing health. Make more ${slotsOf(k).map(([r]) => RES_NAMES[r]).join(" and ")}.</div>`;
     if (k === K.NuclearSub && (owner === ME || observe)) {
       // Like a silo's, but it arms only while it lies at a dock.
@@ -1368,6 +1379,11 @@ function singleInfo(panel, i) {
       html += wants.length ? `<div class="statline">Wants ${icons(wants)} <span class="muted">(any ${wants.length > 1 ? `${house_room(k, goods)} of these` : "one"})</span></div>` : `<div class="statline">Has every good ${aN(NAMES[k])} can use.</div>`;
       if (owner === ME) html += houseTierLine(k, goods, E(i, F.residents), E(i, F.beds), id);
     }
+  } else if (k === K.Church || k === K.Circus) {
+    const active = serviceActive(i);
+    const label = k === K.Church ? "Faith and healing · 8 tiles" : "Circus shows · 10 tiles";
+    const state = active ? "Active" : E(i,F.flags)&64 ? "Paused" : E(i,F.flags)&256 ? "Needs two horses" : "Waiting for workers";
+    html += `<div class="statline">Workers <b>${E(i,F.residents)}</b> of ${stat(k,7)}</div><div class="statline ${active?"good":"bad"}">${state} · ${label}</div>`;
   } else if (slotsOf(k, 1).length) {
     const need = stat(k, 7), takes = slotsOf(k, 2);
     html += `<div class="statline">${takes.length ? `Takes <span class="cost inline">${slotsHtml(takes, false)}</span>, makes` : "Makes"} <span class="cost inline">${slotsHtml(slotsOf(k, 1), false)}</span>${need ? ` · workers <b>${E(i, F.residents)}</b> of ${need}` : ""}</div>`;
@@ -1377,7 +1393,7 @@ function singleInfo(panel, i) {
   } else if (UPGRADE_OF[k]) {
     const need = stat(k, 7), here = E(i, F.residents), [bit, what] = UPGRADE_OF[k];
     html += `<div class="statline">Workers <b>${here}</b> of ${need}</div>`;
-    if (owner === ME || observe) html += (k === K.FieldHospital ? hospitalActive(i) : W.upgrades(owner) & bit)
+    if (owner === ME || observe) html += (W.upgrades(owner) & bit)
       ? `<div class="statline good">Working: ${what}.</div>`
       : `<div class="statline bad">Not working until its crew of ${need} is here: free workers in the town square come by themselves.</div>`;
   } else if (k === K.MissileSilo) {
@@ -1653,7 +1669,7 @@ function houseWants(k, goods) {
   const have = [], could = [];
   for (let r = 0; r < W.n_res(); r++) {
     if (goods >> r & 1) have.push(r);
-    else if (W.is_house_good(r) && W.res_era(r) <= tier) could.push(r);
+    else if (W.is_house_good(r) && (W.res_era(r) <= tier || ((r===31 || r===17) && W.res_era(r)<=W.era()))) could.push(r);
   }
   return { have, wants: have.length < max ? could : [] };
 }
@@ -2344,7 +2360,10 @@ function handleEvents() {
         else if (isTracer(by)) fxTracerHit(x, y, bld, air);
         else fxHit(x, y, bld, !isGun(by));
         break; }
-      case EV.Hammer: Sfx.at("hammer", x, y, 90); fxHammer(x, y); break;
+      case EV.Hammer:
+        // Detailed workers trigger impacts from the animated hammer head.
+        if (!cachedModel(K.Worker, ME).rig) { Sfx.at("buildStrike", x, y, 180); fxHammer(x, y); }
+        break;
       case EV.Eliminated:
         if (d !== ME) toast(`${pnc(d)} has been eliminated.`, "good");
         break;

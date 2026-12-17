@@ -6,6 +6,7 @@ const b = await browser();
 try {
   const page = await b.newPage({viewport:{width:1100,height:660}});
   const errors = [];
+  page.on("console", m=>{ if(m.type()==="error" && /shader|WebGLProgram/i.test(m.text())) errors.push(m.text()); });
   page.on("pageerror", e=>errors.push(e.message));
   await page.goto(pathToFileURL(process.argv[2]).href);
   await page.waitForFunction(()=>typeof titleSpin !== "undefined" && titleSpin);
@@ -17,6 +18,7 @@ try {
     const ferry=W.debug_spawn(K.Transport,14,6), base=W.debug_spawn(K.Carrier,9,10);
     const jet=W.debug_spawn(K.Jet,10,10);
     const extras=[8,9,10].map(x=>W.debug_spawn(K.Fighter,x,11));
+    const hut=W.debug_spawn(K.Hut,12,10);
     W.set_view(1,1);
     readWorld(); centerOn(10,8);cam.dist=14;cam.pitch=.86;
     R3.popFrom=Infinity; // Measure the final pose without the spawn animation.
@@ -66,11 +68,59 @@ try {
     check(big.turrets.length===3 && big.turrets[0].position.x<.61,"recoil");
     check(Number.isFinite(muzzle(big.x,big.y,K.Battleship,big).x),"muzzle");
     frame();
+    const site=R3.objs.get(hut);
+    let slot=0;
+    while(slot<entCount && E(slot,F.id)!==hut) slot++;
+    check(slot<entCount,"site in view");
+    // Stage the render snapshot without changing the simulation.
+    const build=(flags,progress)=>{
+      ents[slot*ENT_STRIDE+F.flags]=flags;
+      ents[slot*ENT_STRIDE+F.prog]=progress;
+      frame();
+    };
+    build(514,0);
+    check(site.plan.visible && !site.body.visible && !site.frame,"blueprint only");
+    build(2,.25);
+    const low=site.siteTop;
+    check(low>0 && site.frame && site.body.scale.y===1 && site.body.customDepthMaterial,"first course");
+    const scaffold=site.frame, firstLayer=scaffold.material;
+    check(scaffold.scale.y===1 && scaffold.customDepthMaterial,"fixed scaffold from foundation");
+    build(2,.75);
+    check(site.frame===scaffold && scaffold.scale.y===1 && scaffold.material!==firstLayer,
+      "new scaffold courses without stretching");
+    build(2,.25);
+    check(scaffold.material===firstLayer,"scaffold follows corrected progress");
+    build(2,.75);
+    check(site.siteTop>low && !site.plan.visible,"roof follows walls");
+    build(0,1);
+    check(site.frame===scaffold && !site.body.customDepthMaterial && site.body.material===entMat,"finished building");
+    const start=scaffold.removal, roof=scaffold.material;
+    paused=true; frame(); paused=false;
+    check(scaffold.removal===start,"pause dismantling");
+    for(let i=0;i<6;i++) frame();
+    check(site.frame===scaffold && scaffold.material!==roof && scaffold.scale.y===1,"remove top courses first");
+    build(2,.75);
+    check(scaffold.removal===0,"resume construction after correction");
+    build(0,1);
+    for(let i=0;i<25;i++) frame();
+    check(!site.frame && !scaffold.parent,"clear scaffold");
     const worker={id:0,x:0,y:0,root:new THREE.Group()};
     makeRigged(worker,glbModel(K.Worker,1));
     const sounds=[], play=Sfx.at;
     Sfx.at=name=>sounds.push(name);
     try {
+      worker.buildingOrder=true;
+      worker.job=jobOf(K.Hut,6);
+      worker.toolMesh.geometry=jobTool(worker.job);
+      worker.rs.workPhase=.54;
+      paused=true;
+      animateRig(worker,K.Worker,2,0,.09,false);
+      check(!sounds.length,"paused hammer");
+      paused=false;
+      animateRig(worker,K.Worker,2,0,.09,false);
+      animateRig(worker,K.Worker,2,0,.09,false);
+      check(sounds.length===1 && sounds.pop()==="buildStrike","one strike at contact");
+      worker.buildingOrder=false;
       for (const [site,cue] of [[K.HuntingLodge,"hunt"],[K.Orchard,"forage"]]) {
         worker.residents=site;
         worker.job=jobOf(site,0);

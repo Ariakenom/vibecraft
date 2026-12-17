@@ -204,6 +204,7 @@ const PLAN: [(Kind, u32); 65] = [
     (Kind::PowderMill, 1),
     (Kind::Carpenter, 1),
     (Kind::Printer, 1),
+    (Kind::Church, 1),
     (Kind::Circus, 1),
     (Kind::PowderMill, 2),
     // Industrial: steel first, then shells and the new house goods.
@@ -235,7 +236,6 @@ const PLAN: [(Kind, u32); 65] = [
     (Kind::MissileSilo, 1),
     (Kind::AirDefense, 2),
     // Last, when the town has all it plans for its era: the upgrades.
-    (Kind::FieldHospital, 1),
     (Kind::RadarStation, 1),
     (Kind::SatelliteUplink, 1),
 ];
@@ -1290,7 +1290,7 @@ impl Game {
         let producers: Vec<u32> = self
             .ents
             .iter()
-            .filter(|e| e.alive && e.owner == me && e.built >= 1.0 && e.kind != Kind::Capitol && e.kind != Kind::Dock && !e.kind.trains().is_empty() && e.queue.len() < style.queue)
+            .filter(|e| e.alive && e.owner == me && e.built >= 1.0 && e.kind != Kind::Capitol && e.kind != Kind::Dock && e.kind != Kind::Church && !e.kind.trains().is_empty() && e.queue.len() < style.queue)
             .map(|e| e.id)
             .collect();
         let queued: usize = self.own(me).filter(|e| e.kind != Kind::Capitol && e.kind != Kind::Dock).map(|e| e.queue.len()).sum();

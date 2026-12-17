@@ -840,6 +840,22 @@ function unitModel(kind, owner) {
   m.add(box(0.15, 0.05, 0.21), kind === K.Spearman ? dark : team, 0, 0.27, 0); // belt
   m.add(ball(0.072, 1), SKIN, 0, 0.53, 0);
   const cap = new THREE.SphereGeometry(0.078, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2);
+  if (kind === K.Priest) {
+    const gold="#ffcb52", linen="#fff1d2";
+    m.add(cyl(.105,.156,.35,9),linen,0,.255,0);
+    m.add(cyl(.15,.16,.036,9),team,0,.106,0);
+    m.add(cyl(.09,.16,.115,9),team,0,.407,0);
+    m.add(box(.035,.29,.05),gold,.132,.284,0);
+    m.add(cap,linen,0,.55,0);
+    m.add(cyl(.059,.08,.10,8),linen,0,.627,0);
+    m.add(cyl(.078,.081,.022,8),gold,0,.59,0);
+    m.add(ball(.056,1),"#e2d5b8",.053,.485,0);
+    m.add(box(.2,.07,.07),linen,.088,.37,.11);
+    t.add(cyl(.014,.014,.78,6),DARKWOOD,0,.045,0);
+    t.add(box(.15,.028,.03),gold,0,.405,0);
+    t.add(box(.028,.18,.03),gold,0,.387,0);
+    return { body:m.build(), tool:t.build(), pivot:[.18,.37,.12], height:.72 };
+  }
   if (kind === K.Spearman) {
     m.add(cap, IRON, 0, 0.545, 0);
     const shield = cyl(0.11, 0.11, 0.03, 10); shield.rotateX(Math.PI / 2); m.add(shield, dark, 0.02, 0.36, -0.13);
@@ -1398,20 +1414,34 @@ function buildingModel(kind, owner) {
       banner(-0.75, -0.7, 1.2);
       break;
     }
-    case K.FieldHospital: {
-      // White canvas tents with red crosses, cots and a red-cross flag.
-      const tent = (x, z, len) => {
-        m.add(roof(len, 0.9, 0.6), "#ece8dc", x, 0.12, z);
-        m.add(box(len - 0.05, 0.12, 0.88), "#ddd6c4", x, 0.06, z);
-        // Red crosses lying on both slopes of the roof, and on both gable ends.
-        for (const sd of [-1, 1]) m.add(box(0.3, 0.015, 0.09).rotateX(sd * 0.927), "#c8322a", x, 0.43, z + sd * 0.23).add(box(0.09, 0.015, 0.3).rotateX(sd * 0.927), "#c8322a", x, 0.43, z + sd * 0.23);
-        // Red crosses on both gable ends.
-        for (const sd of [-1, 1]) m.add(box(0.02, 0.08, 0.26), "#c8322a", x + sd * (len / 2 + 0.012), 0.36, z).add(box(0.02, 0.26, 0.08), "#c8322a", x + sd * (len / 2 + 0.012), 0.36, z);
-      };
-      tent(-0.25, -0.45, 1.3); tent(0.25, 0.45, 1.2);
-      for (const [x, z] of [[-0.7, 0.45], [-0.75, 0.75]]) m.add(box(0.42, 0.06, 0.16), "#f4f1e8", x, 0.14, z).add(box(0.42, 0.1, 0.02), DARKWOOD, x, 0.07, z + 0.08);
-      m.add(cyl(0.02, 0.02, 1.4, 5), DARKWOOD, 0.75, 0.7, -0.75).flag(0.36, 0.24, "#f4f1e8", 0.93, 1.28, -0.75);
-      m.add(box(0.16, 0.05, 0.025), "#c8322a", 0.93, 1.28, -0.735).add(box(0.05, 0.16, 0.025), "#c8322a", 0.93, 1.28, -0.735);
+    case K.Church: {
+      const wall="#ede0bf", stone="#a19b90", gold="#ffcf60", slate="#354868";
+      // Nave, buttresses, round east window and a bell tower.
+      m.add(box(1.13,.91,1.58),wall,-.16,.5,0);
+      m.add(roof(1.32,1.8,.72),slate,-.16,.95,0);
+      for (const side of [-1,1]) {
+        for (const z of [-.68,-.22,.24,.68])
+          m.add(box(.14,.79,.095),stone,-.16+side*.59,.42,z);
+        for (const z of [-.45,0,.45]) {
+          const x=-.16+side*.573;
+          m.add(box(.035,.36,.15),dark,x,.56,z);
+          m.add(box(.04,.28,.085),gold,x,.55,z);
+          m.add(cyl(.078,.078,.035,8).rotateZ(Math.PI/2),dark,x,.74,z);
+        }
+      }
+      m.add(box(.36,.44,.07),DARKWOOD,-.16,.27,.805);
+      m.add(cyl(.18,.18,.07,12).rotateX(Math.PI/2),DARKWOOD,-.16,.49,.805);
+      m.add(cyl(.113,.113,.04,10).rotateX(Math.PI/2),team,-.16,.796,.805);
+      m.add(box(.55,.09,.19),stone,-.16,.09,.85);
+      m.add(box(.55,1.34,.57),wall,.57,.71,.44);
+      m.add(box(.65,.085,.67),stone,.57,1.35,.44);
+      for (const dx of [-.23,.23]) for(const dz of [-.23,.23])
+        m.add(box(.085,.42,.085),wall,.57+dx,1.57,.44+dz);
+      m.add(cyl(.085,.15,.21,8),gold,.57,1.57,.44);
+      m.add(box(.68,.08,.7),dark,.57,1.8,.44);
+      m.add(cone(.48,.73,4).rotateY(Math.PI/4),team,.57,2.2,.44);
+      m.add(box(.055,.36,.055),gold,.57,2.66,.44);
+      m.add(box(.24,.055,.055),gold,.57,2.72,.44);
       break;
     }
     case K.RailDepot: {
@@ -1621,7 +1651,7 @@ function glbName(kind) {
     [K.RocketArtillery]: "RocketArtillery", [K.Jet]: "Jet", [K.TowerBlock]: "TowerBlock", [K.UraniumMine]: "UraniumMine", [K.Reactor]: "Reactor",
     [K.CarPlant]: "CarPlant", [K.TvPlant]: "TvPlant", [K.MissileSilo]: "MissileSilo",
     [K.Sawmill]: "Lumbermill", [K.Stoneworks]: "Stoneworks", [K.Kiln]: "Kiln", [K.AirDefense]: "AirDefense", [K.Pasture]: "Pasture",
-    [K.Blacksmith]: "Blacksmith", [K.FieldHospital]: "FieldHospital", [K.RailDepot]: "RailDepot", [K.RadarStation]: "RadarStation", [K.DrillGround]: "DrillGround", [K.SatelliteUplink]: "SatelliteUplink" };
+    [K.Blacksmith]: "Blacksmith", [K.RailDepot]: "RailDepot", [K.RadarStation]: "RadarStation", [K.DrillGround]: "DrillGround", [K.SatelliteUplink]: "SatelliteUplink" };
   return GLB_NAMES[kind];
 }
 const AO_STRENGTH = 0.9;
@@ -1795,7 +1825,7 @@ function jobOf(place, order) {
     set("basket", K.Orchard, K.Bakery, K.Brewery, K.Weaver, K.Cannery);
     set("hammer", K.SteelMill, K.Factory, K.TankWorks, K.SiegeWorkshop, K.OilWell);
     set("spanner", K.PowderMill, K.ExplosivesWorks, K.HaberBosch, K.RadioFactory, K.CarPlant, K.TvPlant, K.Reactor);
-    set("paper", K.Printer, K.Press);
+    set("paper", K.Printer, K.Press, K.Church);
     return m;
   })();
   return JOB_OF[place] || "";
@@ -3222,17 +3252,72 @@ function millRotor(material) {
 
 // All construction sites share a timber frame. Its top platform rises
 // with the work, while the building itself sits at its final ground level.
+// Share each course of masonry between sites. Cut in model space so the
+// visible mesh and its shadow meet the same line, even on a globe.
+const siteMaterials = new Map();
+function siteLayer(height, hit) {
+  const course = Math.max(1, Math.ceil(height * 12));
+  const key = hit ? -course : course;
+  if (siteMaterials.has(key)) return siteMaterials.get(key);
+  function cut(sh) {
+    sh.uniforms.uSiteTop = { value: course / 12 };
+    sh.vertexShader = "varying float vSiteY;\n" + sh.vertexShader.replace("#include <begin_vertex>",
+      "#include <begin_vertex>\n vSiteY = position.y;");
+    sh.fragmentShader = "varying float vSiteY; uniform float uSiteTop;\n" + sh.fragmentShader.replace("#include <clipping_planes_fragment>",
+      "#include <clipping_planes_fragment>\n if (vSiteY > uSiteTop) discard;");
+  }
+  const surface = withFow((hit ? hitMat : entMat).clone(), sh => { flagPatch(sh); cut(sh); });
+  const depth = depthMat();
+  depth.onBeforeCompile = cut;
+  const layer = { surface, depth };
+  siteMaterials.set(key, layer);
+  return layer;
+}
+
+function assembleSite(o, progress, hit) {
+  const body = o.body;
+  if (progress === null) {
+    body.material = hit ? hitMat : entMat;
+    body.customDepthMaterial = undefined;
+    o.siteTop = undefined;
+    return;
+  }
+  const geo = body.geometry;
+  if (!geo.boundingBox) geo.computeBoundingBox();
+  const top = geo.boundingBox.max.y;
+  o.siteTop = Math.min(top, .07 + Math.max(0,top-.07)*progress);
+  const layer = siteLayer(o.siteTop, hit);
+  body.material = layer.surface;
+  body.customDepthMaterial = layer.depth;
+}
+
+// Fixed-height bays share one mesh. Only the footprint depends on the
+// building size. Reveal the rails, braces and rungs just ahead of the walls.
+const BAY_HEIGHT = 1.25, BAY_COUNT = 3;
 function siteFrame(size) {
   if (!R3.siteGeo) {
-    const m = new Model();
-    for (const side of [-1, 1]) {
-      for (const end of [-1, 1]) m.add(box(0.029, 1, 0.029), DARKWOOD, side*0.49, 0.5, end*0.49);
-      for (const h of [0.46, 0.87]) {
-        m.add(box(1.02, 0.049, 0.068), WOOD, 0, h, side*0.49);
-        m.add(box(0.068, 0.049, 1.02), WOOD, side*0.49, h, 0);
+    const m = new Model(), height = BAY_HEIGHT * BAY_COUNT;
+    for (const side of [-1,1]) {
+      for (const end of [-1,1])
+        m.add(box(.029,height,.029), DARKWOOD, side*.49, height/2, end*.49);
+      m.add(box(.019,height,.023), DARKWOOD, .24+side*.074, height/2, .538);
+    }
+    for (let bay=0; bay<BAY_COUNT; bay++) {
+      const base = bay*BAY_HEIGHT;
+      for (const side of [-1,1]) {
+        const angle = side * (bay%2 ? -1 : 1) * Math.atan2(.99,.98);
+        const length = Math.hypot(.98,.99);
+        m.add(box(length,.031,.022).rotateZ(angle), "#d8aa6d", 0,base+.575,side*.504);
+        m.add(box(.022,.031,length).rotateX(angle), "#d8aa6d", side*.504,base+.575,0);
+        for (const y of [.48,1.07]) {
+          m.add(box(1.02,.049,.068), WOOD, 0,base+y,side*.49);
+          m.add(box(.068,.049,1.02), WOOD, side*.49,base+y,0);
+        }
+        for (const z of [.444,.491])
+          m.add(box(1.05,.026,.043), "#c39158", 0,base+1.11,side*z);
       }
-      m.add(box(1.284, 0.031, 0.022).rotateZ(side*0.684), "#d8aa6d", 0, 0.464, side*0.504);
-      m.add(box(0.022, 0.031, 1.284).rotateX(side*0.684), "#d8aa6d", side*0.504, 0.464, 0);
+      for (let i=1;i<=8;i++)
+        m.add(box(.16,.022,.021), "#e4b372", .24,base+(i-.5)*BAY_HEIGHT/8,.548);
     }
     R3.siteGeo = m.build();
   }
@@ -3240,6 +3325,28 @@ function siteFrame(size) {
   frame.scale.set(size, 1, size);
   frame.receiveShadow = true;
   return frame;
+}
+
+function assembleFrame(frame, siteTop) {
+  frame.finalHeight = Math.min(BAY_HEIGHT*BAY_COUNT, siteTop+.42);
+  frame.removal = 0;
+  setScaffoldHeight(frame, frame.finalHeight);
+}
+
+function setScaffoldHeight(frame, height) {
+  const layer = siteLayer(height, false);
+  frame.material = layer.surface;
+  frame.customDepthMaterial = layer.depth;
+}
+
+// Uncover the finished building from the roof down. Start at the last
+// visible course, even if the final simulation step skipped several courses.
+function dismantleFrame(frame, dt) {
+  const duration = .55 + frame.finalHeight*.16;
+  frame.removal = Math.min(1, frame.removal + dt/duration);
+  if (frame.removal >= 1) return true;
+  setScaffoldHeight(frame, frame.finalHeight * (1-smooth(frame.removal)));
+  return false;
 }
 
 function makeObj(i) {
@@ -3482,6 +3589,7 @@ function harvestPose(o, R, hunting, dt) {
 }
 
 function animateRig(o, kind, anim, t, dt, hit) {
+  let hammerContact = false;
   const workDt = dt;
   const B = o.bones;
   // The bones' angles, worked out in plain numbers and set once at the end:
@@ -3571,6 +3679,22 @@ function animateRig(o, kind, anim, t, dt, hit) {
     } else if (anim === 2 && (o.job === "basket" || o.job === "paper")) {
       R.armR.z = 0.5 + Math.sin(T * 2.5) * 0.08;
       toolWorld = 0;
+    } else if (anim === 2 && o.buildingOrder) {
+      // Raise, drive the head down, bounce off the timber and reset.
+      const prev = o.rs.workPhase;
+      const phase = prev === undefined ? o.rs.seed % 1 : prev + (paused ? 0 : Math.min(.25,workDt)/.9);
+      const c = o.rs.workPhase = phase % 1;
+      const lift = smooth((c-.06)/.36)-smooth((c-.44)/.14);
+      const strike = smooth((c-.44)/.14)-smooth((c-.63)/.32);
+      const rebound = smooth((c-.58)/.075)-smooth((c-.655)/.17);
+      R.legL.z = .32; R.legR.z = -.24;
+      R.body.z += .14*lift-.34*strike;
+      R.body.y = .2*strike-.22*lift;
+      R.head.z += -.16*lift+.12*strike;
+      R.armL.z = .77+.46*strike;
+      R.armR.z = .48+1.94*lift+.15*strike+.36*rebound;
+      toolWorld = -.88+1.24*lift-.48*strike+.45*rebound;
+      hammerContact = running && !paused && prev < .58 && phase >= .58;
     } else if (anim === 2 || (anim === 3 && kind === K.Worker)) {
       // A big overhead chop: wind up, strike, recover.
       const soil = o.job === "shovel" || o.job === "fork" || o.residents === K.Farm;
@@ -3645,6 +3769,13 @@ function animateRig(o, kind, anim, t, dt, hit) {
     if (e._x === r.x && e._y === r.y && e._z === r.z) continue;
     e._x = r.x; e._y = r.y; e._z = r.z;
     b.quaternion.setFromEuler(e, false);
+  }
+  if (hammerContact) {
+    Sfx.at("buildStrike",o.x,o.y,180);
+    if (GFX.effects && cam.dist < 32 && fxSeen(o.x,o.y)) {
+      const head = o.toolMesh.localToWorld(hammerPoint.set(0,.27,0));
+      fxHammerAt(head.x,head.y,head.z,o.face);
+    }
   }
   if (o.job === "basket" && o.workItem?.visible) {
     // Convert the left fist to basket coordinates after posing both arms.
@@ -3970,7 +4101,9 @@ function render3d(alpha, now, dt) {
     if (o.lost) o.lost = false;
     o.residents = E(i, F.residents);
     if (kind === K.Worker && o.toolMesh) {
-      const job = jobOf(o.residents, E(i, F.order));
+      const order = E(i, F.order);
+      o.buildingOrder = order === 6;
+      const job = jobOf(o.residents, order);
       if (o.job !== job) {
         o.job = job;
         if (o.rs) { o.rs.workPhase = undefined; o.rs.struck = false; }
@@ -4007,19 +4140,20 @@ function render3d(alpha, now, dt) {
         o.root.add(o.plan);
       }
       if (o.plan) o.plan.visible = planned;
+      assembleSite(o, building && !planned ? E(i,F.prog) : null, !!(flags & 8));
       if (building && !planned && GFX.effects) {
         if (!o.frame) {
           o.frame = siteFrame(groundSize(kind));
           o.frame.userData.obj = o;
           o.root.add(o.frame);
         }
-        o.frame.scale.y = 0.45 + Math.min(o.height, 3) * E(i, F.prog);
-      } else if (o.frame) {
+        assembleFrame(o.frame, o.siteTop);
+      } else if (o.frame && (planned || !GFX.effects || dismantleFrame(o.frame, paused ? 0 : dt))) {
         o.root.remove(o.frame);
         o.frame = null;
       }
       if (o.rotor) {
-        o.rotor.visible = !building || E(i, F.prog) > 0.76;
+        o.rotor.visible = !building && !planned;
         if (!building && !planned && !paused) {
           const prev = o.rotor.rotation.z;
           o.rotor.rotation.z -= Math.min(dt, 0.1) * (0.97 + 0.19 * Math.sin(t * 0.8 + id));
@@ -4038,8 +4172,6 @@ function render3d(alpha, now, dt) {
       }
       o.wasBuilding = !!building;
       if (blobs && !planned && kind !== K.Farm) { const s = stat(kind, 6) * 1.25; addBlob(o.x, o.baseY, o.y, s, s, o.root.rotation.y); }
-      o.body.scale.y = building ? Math.max(0.12, E(i, F.prog)) : 1;
-      o.body.material = (flags & 8) ? hitMat : entMat;
       setRing(o, !!(flags & 1), kind === K.Capitol ? 1.2 : stat(kind, 6) * 0.78);
       continue;
     }
@@ -4863,9 +4995,13 @@ function fxCollapse(x, y, size) {
   fxDustRing(x, y, r, 12, FX_SMOKE);
 }
 // A hammer blow on a building site: a few wood chips fly off its edge.
+const hammerPoint = new THREE.Vector3();
 function fxHammer(x, y, size = 2) {
   if (!fxSeen(x, y)) return;
   const a = fxRnd(0, 6.283), r = size * 0.4, cx = x + Math.cos(a) * r, cy = y + Math.sin(a) * r, h = groundAt(cx, cy) + fxRnd(0.2, 0.6);
+  fxHammerAt(cx,h,cy,a);
+}
+function fxHammerAt(cx,h,cy,a) {
   for (let k = 0; k < 3; k++) Fx.add(1, cx, h, cy, Math.cos(a) * fxRnd(0.4, 1.4) + fxRnd(-0.5, 0.5), fxRnd(1.5, 3), Math.sin(a) * fxRnd(0.4, 1.4) + fxRnd(-0.5, 0.5), fxRnd(700, 1100), 0.06, 0.05, FX_WOOD, 9.8, 0.5);
   Fx.add(0, cx, h - 0.1, cy, 0, 0.3, 0, 600, 0.08, 0.2, FX_DUST, 0, 2);
 }
@@ -5287,29 +5423,37 @@ function updateRally(sel) {
 }
 
 // Follow the terrain with world-space vertices so the globe shader bends
-// the boundary across faces. The radius matches HOSPITAL_RADIUS in defs.rs.
-const HOSPITAL_RADIUS = 10;
+// the boundary across faces. Radii match the local services in defs.rs.
+const serviceRadii = { [K.Church]:8, [K.Priest]:5, [K.Circus]:10 };
 function updateServiceCoverage(sel) {
   let x, y, color;
   const kind = placing ?? (sel.length === 1 ? E(sel[0], F.kind) : null);
   const air = kind === K.Airfield || kind === K.Carrier;
-  const radius = kind === K.Carrier ? 3.7 : air ? 3 : HOSPITAL_RADIUS;
+  const radius = kind === K.Carrier ? 3.7 : air ? 3 : serviceRadii[kind];
   const half = kind === K.Airfield ? stat(kind, 6) / 2 : 0;
-  if ((placing === K.FieldHospital || placing === K.Airfield) && R3.ghost?.visible) {
+  if ((serviceRadii[placing] || placing === K.Airfield) && R3.ghost?.visible) {
     x = R3.ghost.position.x;
     y = R3.ghost.position.z;
     color = 0x9ce8ff;
   } else if (placing == null) {
-    if (sel.length === 1 && (air || kind === K.FieldHospital) && E(sel[0], F.owner) === ME) {
+    if (sel.length === 1 && (air || serviceRadii[kind]) && E(sel[0], F.owner) === ME) {
       const i = sel[0];
       x = E(i, F.x);
       y = E(i, F.y);
-      color = air ? (E(i, F.flags) & 2 ? 0xffbb52 : 0x54dcff) : hospitalActive(i) ? 0x62ffc4 : 0xffbb52;
+      color = air ? (E(i, F.flags) & 2 ? 0xffbb52 : 0x54dcff) : serviceActive(i) ? 0x62ffc4 : 0xffbb52;
     }
   }
   if (x == null) {
     if (R3.serviceRing) R3.serviceRing.visible = false;
     return;
+  }
+  // The entity pass clears these rings every frame when selection changes.
+  if ((kind === K.Church || kind === K.Circus) && color !== 0xffbb52) {
+    for (const o of R3.objs.values()) {
+      if (o.owner !== ME || !isBld(o.kind) || o.wasBuilding || stat(o.kind,10)<0) continue;
+      const d = GLOBE.on ? Math.hypot(...cubeDelta(x,y,o.x,o.y)) : Math.hypot(x-o.x,y-o.y);
+      if (d <= radius) setRing(o,true,stat(o.kind,6)*.78);
+    }
   }
   const steps = 160;
   if (!R3.serviceRing) {
@@ -5389,7 +5533,7 @@ function updateMarkers(now) {
 function entScreen(i, atTop) {
   const o = R3.objs.get(E(i, F.id));
   if (!o) return null;
-  const top = isBld(o.kind) ? o.height * (o.body.scale.y) : o.height * o.root.scale.y + 0.12;
+  const top = isBld(o.kind) ? (o.siteTop ?? o.height) : o.height * o.root.scale.y + 0.12;
   return worldToScreen(o.root.position.x, o.root.position.z, o.root.position.y + (atTop ? top : o.height * o.root.scale.y * 0.5));
 }
 
@@ -5712,7 +5856,7 @@ function updateSmoke() {
   if (!R3.smoke || !GFX.smoke || frame % 10 !== 0) return;
   const list = [];
   for (const o of R3.objs.values()) {
-    if (!isBld(o.kind) || o.body.scale.y < 1 || list.length >= SMOKE_MAX) continue;
+    if (!isBld(o.kind) || o.wasBuilding || !o.body.visible || list.length >= SMOKE_MAX) continue;
     const ch = CHIMNEYS[o.kind], p = o.root.position;
     if (ch && (stat(o.kind, 10) < 0 || o.residents > 0) && (!o.campfire || o.campfire.visible)) list.push([p.x + ch[0], p.y + ch[1], p.z + ch[2], 1]);
     if (o.lastHp < 0.5 && o.kind !== K.Farm && list.length < SMOKE_MAX) list.push([p.x - 0.2, p.y + o.height * 0.6, p.z + 0.1, 2]);
