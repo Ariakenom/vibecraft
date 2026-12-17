@@ -135,3 +135,5 @@
 1797533014	2026-12-17	c876734ba2d30c51acda9858bc347177dd3c09d3	Refresh the world snapshot before checking positional audio
 1797533659	2026-12-17	e65cab2f4df372e5da96a8d28491bec5a3ba834d	Aircraft fly back to where their carrier is, and ride along with it
 1797533666	2026-12-17	5c90faa9859ddb2d49d7ccf2f9365ae64677b1a5	Merge pull request #110 from Ariakenom/carrier-home
+1797535570	2026-12-17	8b064c7a8ed85a09a32a6ec7698da691c7a3c55e	Aircraft over their bases can be clicked; Shift and Ctrl in the selection bar
+1797535577	2026-12-17	ad3ff2577c803918d45226cedc9c82596d80b32c	Merge pull request #111 from Ariakenom/pick-air
