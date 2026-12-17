@@ -158,6 +158,10 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--bronze
 #sel .portrait { width: 72px; height: 72px; flex: none; background: var(--slot); border: 1px solid var(--line); border-radius: 3px; }
 #sel .info { min-width: 0; flex: 1; display: grid; gap: 4px; align-content: start; }
 /* more than fits (fitPanel): closer, a size smaller, then scrolling */
+/* a house's goods: the ones it has lit, the ones it could use dimmed */
+.house-goods .cost > span { padding: 1px 2px; border-radius: 3px; }
+.house-goods .cost > span:not(.off) { background: var(--slot); box-shadow: inset 0 0 0 1px var(--line); }
+.house-goods .off { opacity: 0.3; filter: grayscale(1); }
 #sel .info.tight { gap: 2px; }
 #sel .info.tight .statline { font-size: 12px; }
 #sel .info.tight h3 { font-size: 16px; }
