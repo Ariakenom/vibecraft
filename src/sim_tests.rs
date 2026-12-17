@@ -2898,3 +2898,20 @@ fn full_houses_take_new_goods_and_leave_old_ones_to_houses_below() {
     // Nothing better left over: every good placed that could be.
     assert_eq!(left.iter().sum::<i32>(), 0);
 }
+
+/// Playtest: on a big planet nothing stood between a player and any
+/// deposit (the nearest camp was 201 tiles off). Now each town's nearest
+/// coal, oil, bauxite and uranium has a barbarian camp by it.
+#[test]
+fn a_towns_nearest_coal_oil_bauxite_and_uranium_are_guarded() {
+    let g = Game::of_mode_sized(1, 1, 2, 5, 208);
+    let camps: Vec<(f32, f32)> = g.ents.iter().filter(|e| e.alive && e.kind == Kind::Capitol && g.is_barb(e.owner)).map(|e| (e.x, e.y)).collect();
+    for p in g.seat_ids() {
+        let (hx, hy) = g.ents.iter().find(|e| e.alive && e.kind == Kind::Capitol && e.owner == p).map(|e| (e.x, e.y)).unwrap();
+        for dep in [Dep::Coal, Dep::Oil, Dep::Bauxite, Dep::Uranium] {
+            let (x, y) = g.deps.iter().filter(|d| d.kind == dep).map(|d| d.center()).min_by(|a, b| crate::map::pdist(hx, hy, a.0, a.1).total_cmp(&crate::map::pdist(hx, hy, b.0, b.1))).unwrap();
+            let camp = camps.iter().map(|c| crate::map::pdist(c.0, c.1, x, y)).fold(f32::MAX, f32::min);
+            assert!(camp < 32.0, "P{p}'s nearest {dep:?} has no camp by it (nearest {camp:.0} tiles)");
+        }
+    }
+}

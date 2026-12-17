@@ -46,7 +46,8 @@ const MAGIC: &[u8; 4] = b"VCSV";
 /// 23: computer players' waves overseas (`Ai::voyage`, `voyage_until`,
 ///     `waves`), after `no_room`.
 /// 24: which shell of a salvo a projectile is (`Projectile::spread`).
-const VERSION: u32 = 24;
+/// 25: guard sites (`Site::guard`), after each site's era.
+const VERSION: u32 = 25;
 /// The widest or tallest map a save may hold (a guard against damaged
 /// saves asking for gigabytes; every map today is well inside it).
 const MAX_SIDE: i32 = 2048;
@@ -384,6 +385,7 @@ impl Game {
                 w.i32(s.x);
                 w.i32(s.y);
                 w.u8(s.era);
+                w.bool(s.guard);
             }
             w.len(f.camps.len());
             for c in &f.camps {
@@ -605,10 +607,11 @@ impl Game {
             let mut sites = Vec::with_capacity(nsites);
             for _ in 0..nsites {
                 let (x, y, era) = (r.i32()?, r.i32()?, r.u8()?);
+                let guard = version >= 25 && r.bool()?;
                 if !(0..mw).contains(&x) || !(0..mh).contains(&y) || era > 5 {
                     return None;
                 }
-                sites.push(crate::map_frontier::Site { x, y, era });
+                sites.push(crate::map_frontier::Site { x, y, era, guard });
             }
             let ncamps = r.len(5)?;
             if ncamps > crate::barbarians::MAX_BARBS {
