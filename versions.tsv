@@ -129,3 +129,5 @@
 1797528543	2026-12-17	32dd3cac69c168d3009a8c21e9fdda8eaf20fc78	Animate carrier landings, hunting and fruit picking and quiet gathering sounds
 1797529251	2026-12-17	465c16573af09a351403e33ee3e74d08f774a1f0	Merge main
 1797529269	2026-12-17	3a6c0200c44f59133533610a41986516a3d8f4ab	Merge pull request #108 from Ariakenom/house-goods
+1797532113	2026-12-17	29960d9b3fb29913b6dc677a2c968150fff4f1a4	Barbarians guard each town's nearest coal, oil, bauxite and uranium
+1797532120	2026-12-17	5e8197b6719822e2ef6829e3e59a08211e4eaa48	Merge pull request #109 from Ariakenom/barb-guards
