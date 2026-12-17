@@ -51,7 +51,7 @@ for (const mode of ["skirmish", "frontier", "frontier-large"]) {
     let ws = -1, at = null;
     for (let t = 0; t < 60 && ws < 0; t++) { const x = cx + 4 + (t % 8), y = cy - 4 + ((t / 8) | 0); if (W.can_place(K.SiegeWorkshop, x, y)) { ws = W.debug_spawn(K.SiegeWorkshop, x, y); at = [x, y]; } }
     const wk = [W.debug_spawn(K.Worker, at[0] + 0.3, at[1] + 2.7), W.debug_spawn(K.Worker, at[0] + 2.2, at[1] + 2.9)];
-    cam.x = at[0]; cam.y = at[1] + 0.5; cam.yaw = 0; cam.pitch = 0.95; cam.dist = 60; placeCamera();
+    cam.x = at[0]; cam.y = at[1] + 0.5; cam.yaw = 0; cam.pitch = 0.95; cam.dist = 76; placeCamera(); // (the workers 8 to 20 px from the click, as in the report)
     readWorld(); for (let k = 0; k < 2; k++) render3d(1, performance.now() + k * 16, 0.016);
     const wsi = byId.get(ws), b = worldToScreen(E(wsi, F.x), E(wsi, F.y), 0.9);
     const onBuilding = pickAt(b.x, b.y);
