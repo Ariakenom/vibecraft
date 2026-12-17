@@ -140,3 +140,5 @@
 1797537092	2026-12-17	2d16f1fe40d05d8bc56ca5e0114582b46dde4842	Render connected mineral deposits and vary resource cluster sizes
 1797537665	2026-12-17	18a162aa1ecf9bee74feac23a478ca35e14eafa5	Merge main
 1797537673	2026-12-17	b15f279aede46a21b8a97a7d77e59383b6fefaef	Merge pull request #112 from Ariakenom/terrain-pick
+1797538777	2026-12-17	ca1cd0222676d52dfe2ef726cae6400199ad46f4	Globe: no black band, no gap rows drawn over a seam
+1797538784	2026-12-17	2cfe1033507d196d8874085648d5b540596ab568	Merge pull request #113 from Ariakenom/globe-band
