@@ -131,3 +131,5 @@
 1797529269	2026-12-17	3a6c0200c44f59133533610a41986516a3d8f4ab	Merge pull request #108 from Ariakenom/house-goods
 1797532113	2026-12-17	29960d9b3fb29913b6dc677a2c968150fff4f1a4	Barbarians guard each town's nearest coal, oil, bauxite and uranium
 1797532120	2026-12-17	5e8197b6719822e2ef6829e3e59a08211e4eaa48	Merge pull request #109 from Ariakenom/barb-guards
+1797532883	2026-12-17	51269fef831d751e00f4e74ff9f5abc2d2df48ff	Build playable Church, Priest and construction update for Pages
+1797533014	2026-12-17	c876734ba2d30c51acda9858bc347177dd3c09d3	Refresh the world snapshot before checking positional audio
