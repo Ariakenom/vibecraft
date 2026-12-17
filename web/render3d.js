@@ -2286,10 +2286,9 @@ function buildWorld() {
   R3.terrainGeo = geo;
   const mat = withFow(new THREE.MeshLambertMaterial({ map: tex }), groundPatch);
   const terrain = new THREE.Group();
-  for (let by = 0; by < MH; by += BLOCK) for (let bx = 0; bx < MW; bx += BLOCK) {
-    // (Nothing to draw between the Globe's strips of faces.)
-    if (globeGap(by)) continue;
-    const w = Math.min(BLOCK, MW - bx), d = Math.min(BLOCK, MH - by);
+  // (Nothing to draw between the Globe's strips of faces.)
+  for (const [by, d] of blockRows(0, MH)) for (let bx = 0; bx < MW; bx += BLOCK) {
+    const w = Math.min(BLOCK, MW - bx);
     const g = new THREE.PlaneGeometry(w, d, w, d);
     g.rotateX(-Math.PI / 2);
     g.translate(bx + w / 2, 0, by + d / 2);
@@ -2457,8 +2456,16 @@ function globeMap() {
   return !!(W.map_globe && W.map_globe());
 }
 // Does a block starting at row z lie in the gap between the Globe's strips?
-function globeGap(z) {
-  return globeMap() && z >= CUBE_N && z < CUBE_B0;
+// The rows of blocks to draw, as [first row, rows]: on the Globe each strip
+// of faces on its own, so no block straddles the gap between them. (A block
+// starting in the gap was skipped whole, and when the second strip didn't
+// start on a multiple of BLOCK, as at the usual size, 208, its first 16
+// rows went with it: a black band across three faces, playtest.)
+function blockRows(from, to) {
+  const strips = globeMap() ? [[0, CUBE_N], [CUBE_B0, MH]] : [[from, to]];
+  const out = [];
+  for (const [a, b] of strips) for (let y = a; y < b; y += BLOCK) out.push([y, Math.min(BLOCK, b - y)]);
+  return out;
 }
 
 // Remove something from the scene and free its geometry, its children's too.
@@ -2490,9 +2497,8 @@ function buildWater() {
   const pad = globeMap() ? 0 : 40;
   const water = new THREE.Group();
   const blocks = [];
-  for (let bz = -pad; bz < MH + pad; bz += BLOCK) for (let bx = -pad; bx < MW + pad; bx += BLOCK) {
-    if (globeGap(bz)) continue;
-    const w = Math.min(BLOCK, MW + pad - bx), d = Math.min(BLOCK, MH + pad - bz);
+  for (const [bz, d] of blockRows(-pad, MH + pad)) for (let bx = -pad; bx < MW + pad; bx += BLOCK) {
+    const w = Math.min(BLOCK, MW + pad - bx);
     const geo = new THREE.PlaneGeometry(w, d, w, d);
     geo.rotateX(-Math.PI / 2);
     geo.translate(bx + w / 2, WATER_Y, bz + d / 2);
