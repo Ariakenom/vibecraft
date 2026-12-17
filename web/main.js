@@ -1271,14 +1271,25 @@ function renderSelection(force) {
     singleInfo(panel, sel[0]);
   } else {
     const box = document.createElement("div"); box.className = "multi";
+    // Click: just that one. Shift: all but that one. Ctrl: only its kind.
+    // Ctrl+Shift: all but its kind. (Cmd for Ctrl on a Mac.)
+    const all = sel.map(i => [E(i, F.id), E(i, F.kind)]);
+    const pick = (e, id, kind) => {
+      const ctrl = e.ctrlKey || e.metaKey;
+      const keep = e.shiftKey && ctrl ? all.filter(([, k]) => k !== kind)
+        : e.shiftKey ? all.filter(([j]) => j !== id)
+        : ctrl ? all.filter(([, k]) => k === kind)
+        : [[id, kind]];
+      setSelection(keep.map(([j]) => j));
+    };
     for (const i of sel.slice(0, 40)) {
       const b = document.createElement("button");
-      b.title = NAMES[E(i, F.kind)];
+      b.title = `${NAMES[E(i, F.kind)]}: click to select just it, Shift-click to drop it, Ctrl-click to keep only ${plural(E(i, F.kind), 2).replace(/^2 /, "")}, Ctrl+Shift-click to drop them`;
       b.append(iconEl(E(i, F.kind), E(i, F.owner), 36));
       const bar = document.createElement("i"); const fill = document.createElement("b");
       fill.style.width = `${(E(i, F.hp) / E(i, F.maxhp)) * 100}%`; bar.append(fill); b.append(bar);
-      const id = E(i, F.id);
-      b.onclick = () => { setSelection([id]); };
+      const id = E(i, F.id), kind = E(i, F.kind);
+      b.onclick = e => pick(e, id, kind);
       box.append(b);
     }
     panel.append(box);
