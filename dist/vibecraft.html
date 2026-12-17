@@ -977,7 +977,8 @@ const Sfx = (() => {
   const buffers = {}, lastTake = {};
   const farms = ["Field recording", "Heavy loam", "Wet earth", "Light rake"];
   let farm = 0, townBus, battleBus, currentBus;
-  const town = new Set(["net", "till", "brush", "chop", "mine", "step", "hoof", "mill", "forage", "birds", "surf", "hammer"]);
+  const gathering = new Set(["net", "till", "brush", "chop", "mine", "mill", "hunt", "forage"]);
+  const town = new Set([...gathering, "step", "hoof", "birds", "surf", "hammer"]);
   function setFarm(index, save = true) {
     if (!Number.isInteger(index) || !farms[index]) return;
     farm = index;
@@ -1166,6 +1167,7 @@ const Sfx = (() => {
       tone(sfxBus, "triangle", f, f * 0.98, v * 0.22, p, t, 0.001, 0.16);
       tone(sfxBus, "sine", f * 1.51, f * 1.5, v * 0.1, p, t, 0.001, 0.09);
       noise(sfxBus, "highpass", 3000, 3000, 0.7, v * 0.25, p, t, 0.001, 0.025); },
+    hunt(v, p) { S.bow(v * .42, p); },
     forage(v, p) { const t = ac.currentTime;
       noise(sfxBus, "highpass", jit(3500), 5000, 0.8, v * 0.18, p, t, 0.02, 0.09); },
     // The blade cuts into the bed, drags through soil and lifts loose grains.
@@ -1364,7 +1366,9 @@ const Sfx = (() => {
     if (!allow(name, gapMs)) return;
     mix(quiet);
     currentBus = quiet ? townBus : battleBus;
-    try { S[name](v, panFor(x, y), ...args); }
+    // Keep repeated work sounds in the background even in a quiet town.
+    const gain = gathering.has(name) ? .25 : 1;
+    try { S[name](v * gain, panFor(x, y), ...args); }
     finally { currentBus = null; }
     played[name] = (played[name] || 0) + 1;
     return true;
@@ -3458,10 +3462,6 @@ function boatModel(kind, owner) {
       m.add(cyl(0.035, 0.04, 0.1, 8), DARKGREY, 0.02, dy + 0.26, -0.21);                                              // its funnel
       m.add(cyl(0.008, 0.01, 0.26, 5), DARKGREY, 0.16, dy + 0.42, -0.21); m.add(box(0.1, 0.035, 0.012), DARKGREY, 0.16, dy + 0.5, -0.21);
       m.add(box(0.31, 0.03, 0.095), team, 0.12, dy + 0.06, -0.21);
-      // aircraft on the deck, wings in the team colour
-      for (const [x, z, a] of [[0.62, 0.1, 0.5], [0.5, -0.08, 0.5], [0.72, -0.06, 0.5], [-0.62, 0.05, 0.0]]) {
-        m.add(box(0.11, 0.022, 0.022), "#c3ccd4", x, dy + 0.035, z, a); m.add(box(0.03, 0.008, 0.13), team, x, dy + 0.04, z, a); m.add(box(0.012, 0.03, 0.04), "#c3ccd4", x - Math.cos(a) * 0.05, dy + 0.045, z + Math.sin(a) * 0.05, a);
-      }
       top = 0.68; mx = 0.16; mz = -0.21;
       break;
     }
@@ -4100,8 +4100,10 @@ function jobOf(place, order) {
   })();
   return JOB_OF[place] || "";
 }
-function jobTool(job) {
-  if (jobTools.has(job)) return jobTools.get(job);
+function jobTool(job, tension = 0) {
+  // Nine shared string positions keep the bow and string in one draw call.
+  const key = tension ? tension : job;
+  if (jobTools.has(key)) return jobTools.get(key);
   const t = new Model();
   const shaft = (len, col = WOOD) => t.add(cyl(0.014, 0.014, len, 6), col, 0, len / 2 - 0.13, 0);
   if (job === "axe") {
@@ -4127,7 +4129,12 @@ function jobTool(job) {
       const a = -1.25 + i * (2.5 / 8), g = box(0.026, 0.075, 0.026); g.rotateZ(a);
       t.add(g, "#6b4a2a", Math.cos(a) * 0.19 - 0.12, Math.sin(a) * 0.23 + 0.02, 0);
     }
-    t.add(cyl(0.005, 0.005, 0.43, 3), "#e8dcc0", -0.06, 0.02, 0);
+    const pull = .22*tension/8;
+    for (const sign of [-1,1]) {
+      const strand = cyl(.005,.005,Math.hypot(.218,pull),3);
+      strand.rotateZ(-sign*Math.atan2(pull,.218));
+      t.add(strand,"#e8dcc0",-.06-pull/2,.02+sign*.109,0);
+    }
   } else if (job === "basket") {
     t.add(cyl(0.075, 0.055, 0.09, 8), "#b08a4a", 0.02, -0.1, 0);
     t.add(cyl(0.06, 0.06, 0.02, 8), "#c0392b", 0.02, -0.05, 0); // what's in it
@@ -4138,7 +4145,7 @@ function jobTool(job) {
     t.add(box(0.012, 0.16, 0.12), "#efe9d8", 0.03, 0.0, 0);
   } else { jobTools.set(job, null); return null; }
   const g = t.build();
-  jobTools.set(job, g);
+  jobTools.set(key, g);
   return g;
 }
 
@@ -5384,7 +5391,7 @@ function pickAt(sx, sy) {
   for (let i = 0; i < entCount; i++) {
     const k = E(i, F.kind); if (isBld(k)) continue;
     const o = R3.objs.get(E(i, F.id)); if (!o || !o.root.visible) continue;
-    const p = worldToScreen(o.root.position.x, o.root.position.z, o.root.position.y + o.height * 0.5);
+    const p = worldToScreen(o.root.position.x, o.root.position.z, o.root.position.y + o.height * o.root.scale.y * 0.5);
     if (p.behind) continue;
     const r = isNaval(k) ? 20 * BOAT_SCALE : 20;
     const d = ((p.x - sx) ** 2 + (p.y - sy) ** 2) / (r * r);
@@ -5698,6 +5705,82 @@ function workContact(o, cue) {
   }
 }
 
+// Work props use shared geometry, with one movable mesh per visible worker.
+let orchardFruit, huntArrow;
+function workProp(o, hunting) {
+  if (hunting && !huntArrow) {
+    const m = new Model();
+    m.add(box(.42,.012,.012), "#f4ce81", .21);
+    const tip = cone(.026,.068,5); tip.rotateZ(-Math.PI/2);
+    m.add(tip,"#40474b",.44);
+    m.add(box(.075,.036,.014),"#fff0c8",.042);
+    huntArrow = m.build();
+  } else if (!hunting && !orchardFruit) {
+    const m = new Model();
+    m.add(ball(.055,1),"#ef3c19");
+    m.add(box(.014,.04,.013),"#674124",0,.057);
+    m.add(ball(.022,0),"#92cb35",.02,.067);
+    orchardFruit = m.build();
+  }
+  const geo = hunting ? huntArrow : orchardFruit;
+  if (!o.workItem) {
+    o.workItem = new THREE.Mesh(geo, entMat);
+    o.toolMesh.add(o.workItem);
+  }
+  o.workItem.geometry = geo;
+  return o.workItem;
+}
+
+function harvestPose(o, R, hunting, dt) {
+  const rs = o.rs, period = hunting ? 2.45 : 1.8;
+  const prev = rs.workPhase;
+  const phase = prev === undefined ? rs.seed % 1 : prev + (paused ? 0 : Math.min(.25,dt)/period);
+  const c = rs.workPhase = phase % 1;
+  const contact = hunting ? .62 : .43;
+  if (running && !paused && prev < contact && phase >= contact)
+    Sfx.at(hunting ? "hunt" : "forage",o.x,o.y,450);
+  R.legL.z = .24; R.legR.z = -.21;
+  R.head.y = 0;
+  if (hunting) {
+    const aim = smooth((c-.06)/.28) - smooth((c-.72)/.25);
+    const draw = smooth((c-.26)/.27) - smooth((c-.62)/.055);
+    const kick = smooth((c-.62)/.035) - smooth((c-.655)/.13);
+    R.body.y = .32*aim;
+    R.body.z += -.15*aim + .23*kick;
+    R.head.y = -.32*aim;
+    R.head.z += .1*aim;
+    R.armR.z = .52 + 1.17*aim - .09*kick;
+    R.armL.z = .26 + 1.34*aim - .62*draw - .6*kick;
+    R.armL.x = .14 - .82*aim - .25*draw;
+    o.toolMesh.geometry = jobTool('bow',Math.round(draw*8));
+    if (cam.dist < 26) {
+      const arrow = workProp(o,true);
+      arrow.visible = c >= .2 && c < .73;
+      const flight = Math.max(0,c-.62)/.11;
+      arrow.position.set(-.06-.22*draw + flight*.94,.02-.13*flight*flight,.016);
+      arrow.rotation.z = -.28*flight;
+      arrow.scale.setScalar(smooth((c-.2)/.08)*(1-smooth((c-.68)/.05)));
+    }
+    return -.48*(1-aim)+.09*aim+.16*kick;
+  }
+  // Bring the basket in under the free hand as it comes down.
+  const reach = smooth((c-.06)/.34)-smooth((c-.45)/.28);
+  const tuck = smooth((c-.45)/.26)-smooth((c-.8)/.19);
+  R.body.z += -.3*reach-.17*tuck;
+  R.body.y = -.38*reach;
+  R.head.z += .48*reach-.39*tuck;
+  R.armL.z = .34+1.89*reach+1.12*tuck;
+  R.armL.x = .16-.71*tuck;
+  R.armR.z = .49+.41*tuck;
+  R.armR.x = -.13+.28*tuck;
+  if (cam.dist < 26 && c >= .43 && c < .84) {
+    workProp(o,false).visible = true;
+    o.workItem.scale.setScalar(1-smooth((c-.79)/.05));
+    o.workItem.rotation.z = reach;
+  }
+  return 0;
+}
+
 function animateRig(o, kind, anim, t, dt, hit) {
   const workDt = dt;
   const B = o.bones;
@@ -5781,17 +5864,13 @@ function animateRig(o, kind, anim, t, dt, hit) {
     R.head.z = -o.rs.lean * 0.4;
     const tb = R[o.toolBone];
     let toolWorld = null; // the tool's angle in the unit's frame, or null to follow the arm
-    if (anim === 2 && (o.job === "bow" || o.job === "basket" || o.job === "paper")) {
-      if (o.job === "bow") {
-        // A hunter: the bow held out, drawn and loosed now and then.
-        const c = (T * 0.45) % 1, draw = c < 0.7 ? smooth(c / 0.5) : 0;
-        R.armR.z = 1.4; R.armL.z = 1.1 + (1 - draw) * 0.3; R.armL.x = -0.5 * draw;
-        toolWorld = 0;
-      } else {
-        // Carrying: the arm bent, the load swaying a little.
-        R.armR.z = 0.5 + Math.sin(T * 2.5) * 0.08;
-        toolWorld = 0;
-      }
+    if (o.workItem) o.workItem.visible = false;
+    if (o.job === "bow" && anim !== 2) o.toolMesh.geometry = jobTool("bow");
+    if (anim === 2 && (o.job === "bow" || (o.job === "basket" && o.residents === K.Orchard))) {
+      toolWorld = harvestPose(o, R, o.job === "bow", workDt);
+    } else if (anim === 2 && (o.job === "basket" || o.job === "paper")) {
+      R.armR.z = 0.5 + Math.sin(T * 2.5) * 0.08;
+      toolWorld = 0;
     } else if (anim === 2 || (anim === 3 && kind === K.Worker)) {
       // A big overhead chop: wind up, strike, recover.
       const soil = o.job === "shovel" || o.job === "fork" || o.residents === K.Farm;
@@ -5866,6 +5945,16 @@ function animateRig(o, kind, anim, t, dt, hit) {
     if (e._x === r.x && e._y === r.y && e._z === r.z) continue;
     e._x = r.x; e._y = r.y; e._z = r.z;
     b.quaternion.setFromEuler(e, false);
+  }
+  if (o.job === "basket" && o.workItem?.visible) {
+    // Convert the left fist to basket coordinates after posing both arms.
+    const hand = o.workItem.position.copy(o.toolMesh.position);
+    B.armL.localToWorld(hand);
+    o.toolMesh.worldToLocal(hand);
+    const drop = smooth((o.rs.workPhase-.69)/.14);
+    hand.x += (.02-hand.x)*drop;
+    hand.y += (-.045-hand.y)*drop + .09*Math.sin(Math.PI*drop);
+    hand.z *= 1-drop;
   }
 }
 
@@ -5968,6 +6057,85 @@ function updateDeck(o, flags, dt) {
     o.body.rotation.z+=kick*.028;
   }
 }
+// Resolve after all ship transforms, so an older plane can land on a newer ship.
+// Keep simulation coordinates unchanged. Only aircraft close to the deck park.
+const deckShips = [], deckPlanes = [];
+const deckPoint = new THREE.Vector3();
+const deckBays = [[-.54,.045],[.55,.055],[-.045,.085]];
+function alignAircraft(o, dt) {
+  let ship = null, nearest = 3.7 * 3.7;
+  if (o.parked) for (const candidate of deckShips) {
+    if (candidate.owner !== o.owner) continue;
+    const dx = candidate.x-o.x, dz = candidate.y-o.y;
+    const dist = GLOBE.on ? Math.hypot(...cubeDelta(o.x,o.y,candidate.x,candidate.y)) ** 2 : dx*dx+dz*dz;
+    if (dist <= nearest) { nearest = dist; ship = candidate; }
+  }
+  // Retain a berth while the ship turns. Leave the outer service ring and
+  // overflow aircraft at their actual positions so a player can select them.
+  // Only land bases lower the fixed flight altitude. Leaving a full carrier
+  // should never send an aircraft dipping toward the sea.
+  if (o.parked) o.runway = !ship;
+  if (o.runway) o.root.position.y -= 1.4*(1-smooth(o.lift));
+  if (!ship && !o.deckBlend) return;
+  let bay = -1;
+  if (ship && nearest <= (o.deckId === ship.id ? 2.45 : 2.1) ** 2) {
+    let best = Infinity;
+    for (let j=0; j<deckBays.length; j++) {
+      if (ship.occupied & (1<<j)) continue;
+      const [x,z] = deckBays[j];
+      ship.body.localToWorld(deckPoint.set(x,.172,z));
+      const d = GLOBE.on ? Math.hypot(...cubeDelta(o.x,o.y,deckPoint.x,deckPoint.z)) :
+        Math.hypot(o.x-deckPoint.x,o.y-deckPoint.z);
+      if (o.deckId === ship.id && o.bay === j) { bay=j; break; }
+      if (d < best) { best=d; bay=j; }
+    }
+  }
+  const landing = bay >= 0;
+  if (landing) {
+    ship.occupied |= 1<<bay;
+    o.deckId=ship.id; o.bay=bay;
+    const [x,z] = deckBays[bay];
+    ship.body.localToWorld(deckPoint.set(x,.173,z));
+    if (GLOBE.on) {
+      const [dx,dz] = cubeDelta(o.x,o.y,ship.x,ship.y);
+      const fa=cubeFaceOf(o.x,o.y), fb=cubeFaceOf(ship.x,ship.y);
+      const seam=fa!==fb && CUBE_SEAMS[fa]?.find(m=>m && m.g===fb);
+      const k = seam ? seam.k : 0;
+      const [rx,rz] = cubeTurn((4-k)&3,deckPoint.x-ship.x,deckPoint.z-ship.y);
+      o.deckYaw=ship.face+k*Math.PI/2;
+      deckPoint.x=o.x+dx+rx; deckPoint.z=o.y+dz+rz;
+    } else o.deckYaw=ship.face;
+    (o.berth ??= new THREE.Vector3()).copy(deckPoint);
+    o.deckRoll=ship.body.rotation.x;
+    o.deckPitch=ship.body.rotation.z;
+  } else o.deckId=undefined;
+  const previous = o.deckBlend ?? (landing && !o.lift ? 1 : 0);
+  o.deckBlend=Math.max(0,Math.min(1,previous+(paused?0:dt)*(landing?1.05:-1.35)));
+  const blend=smooth(o.deckBlend);
+  if (blend>0 && o.berth) {
+    const pos=o.root.position;
+    if (GLOBE.on && Math.hypot(o.berth.x-pos.x,o.berth.z-pos.z)>8) {
+      const [dx,dz]=cubeDelta(pos.x,pos.z,o.berth.x,o.berth.z);
+      if (Math.hypot(dx,dz)>8) { o.deckBlend=0; return; }
+      o.berth.x=pos.x+dx; o.berth.z=pos.z+dz;
+    }
+    const turn=o.deckYaw-o.face;
+    const scale=1-.22*blend;
+    if (o.keel===undefined) {
+      const geo=o.body.geometry;
+      if (!geo.boundingBox) geo.computeBoundingBox();
+      o.keel=Math.max(0,-geo.boundingBox.min.y*o.body.scale.y);
+    }
+    o.root.scale.multiplyScalar(scale);
+    pos.lerp(o.berth,blend);
+    pos.y+=o.keel*scale*blend;
+    o.root.rotation.y=o.face+Math.atan2(Math.sin(turn),Math.cos(turn))*blend;
+    o.body.rotation.x+=(o.deckRoll-o.body.rotation.x)*blend;
+    o.body.rotation.z+=(o.deckPitch-o.body.rotation.z)*blend;
+  }
+}
+
+
 function updateFlight(o, flags, dt) {
   const parked=!!(flags & 2048), filling=!!(flags & 4096);
   if (!paused && o.parked!==undefined && parked!==o.parked) Sfx.at("runway",o.x,o.y,400,!parked);
@@ -5976,19 +6144,18 @@ function updateFlight(o, flags, dt) {
   const before=o.lift ?? (parked ? 0 : 1);
   o.lift=Math.max(0,Math.min(1,before+(paused?0:dt)*(parked?-1.05:1.35)));
   const lift=smooth(o.lift);
-  // Keep the unit pickable over the base, including on a carrier deck.
-  o.root.position.y-=1.4*(1-lift);
   o.body.rotation.z+=(parked?-.16:.25)*Math.sin(Math.PI*o.lift);
   o.body.rotation.x*=lift;
   if (o.tool) {
     o.spin=(o.spin||0)+(paused?0:dt)*(4+36*lift);
     o.tool.rotation.x=o.spin;
   }
+  alignAircraft(o, dt);
   if (filling && GFX.effects && cam.dist<34) {
     o.service=(o.service||0)+(paused?0:dt);
     if(o.service>.35 && fxSeen(o.x,o.y)){
       o.service=0;
-      Fx.add(2,o.x,o.root.position.y+.12,o.y,0,.88,0,480,.106,.024,[.24,2.1,2.6],0);
+      Fx.add(2,o.root.position.x,o.root.position.y+.12,o.root.position.z,0,.88,0,480,.106,.024,[.24,2.1,2.6],0);
     }
   }
 }
@@ -6075,6 +6242,7 @@ function render3d(alpha, now, dt) {
   blobN = 0;
   const marks = R3.marks && cam.dist > MARK_FROM;
   markN = 0;
+  deckShips.length = deckPlanes.length = 0;
   if (R3.marks) {
     R3.marks.material.opacity = Math.min(1, Math.max(0, (cam.dist - MARK_FROM) / (MARK_FULL - MARK_FROM))) * 0.9;
     markSize = Math.min(7, cam.dist * 0.04);
@@ -6105,6 +6273,8 @@ function render3d(alpha, now, dt) {
       const job = jobOf(o.residents, E(i, F.order));
       if (o.job !== job) {
         o.job = job;
+        if (o.rs) { o.rs.workPhase = undefined; o.rs.struck = false; }
+        if (o.workItem) o.workItem.visible = false;
         o.ownTool ??= o.toolMesh.geometry;
         o.toolMesh.geometry = jobTool(job) || o.ownTool;
         if (o.bones) {
@@ -6233,6 +6403,7 @@ function render3d(alpha, now, dt) {
       o.body.position.y = Math.sin(ph * 1.7) * 0.025 - 0.02;
       o.body.rotation.x = Math.sin(ph * 1.3) * 0.05;
       o.body.rotation.z = anim === 1 ? Math.sin(ph * 2.1) * 0.03 - 0.02 : Math.sin(ph * 0.9) * 0.02;
+      if (kind === K.Carrier) { o.occupied = 0; deckShips.push(o); }
       updateDeck(o, flags, dt);
     } else {
       o.body.position.y = anim === 1 ? Math.abs(Math.sin(ph * 11)) * 0.035 : 0;
@@ -6265,7 +6436,9 @@ function render3d(alpha, now, dt) {
       o.body.position.y = 0;
       o.body.rotation.z = 0.035 * Math.sin(t * 1.3 + id);
       o.body.rotation.x = o.bank + Math.sin(t * 0.9 + id) * 0.035;
-      updateFlight(o, flags, dt);
+      if (!o.pop) o.root.scale.setScalar(1);
+      o.airFlags = flags;
+      deckPlanes.push(o);
     }
     const mat = (flags & 8) ? hitMat : entMat;
     o.body.material = o.body.isSkinnedMesh ? ((flags & 8) ? hitMatSkin : entMatSkin) : mat;
@@ -6273,6 +6446,11 @@ function render3d(alpha, now, dt) {
     if (o.hat) o.hat.material = mat;
     setRing(o, !!(flags & 1), W.kind_radius(kind) * 1.45 * (isNaval(kind) ? BOAT_SCALE : 1));
   }
+
+  // Give returning aircraft first choice of their existing bays.
+  for (const plane of deckPlanes) plane.hadBay = plane.deckId !== undefined;
+  for (const plane of deckPlanes) if (plane.hadBay) updateFlight(plane, plane.airFlags, dt);
+  for (const plane of deckPlanes) if (!plane.hadBay) updateFlight(plane, plane.airFlags, dt);
 
   // Things that vanished: badly hurt units and buildings get a short death
   // animation; anything else just walked into the fog.
@@ -7511,8 +7689,8 @@ function updateMarkers(now) {
 function entScreen(i, atTop) {
   const o = R3.objs.get(E(i, F.id));
   if (!o) return null;
-  const top = isBld(o.kind) ? o.height * (o.body.scale.y) : o.height + 0.12;
-  return worldToScreen(o.root.position.x, o.root.position.z, o.root.position.y + (atTop ? top : o.height * 0.5));
+  const top = isBld(o.kind) ? o.height * (o.body.scale.y) : o.height * o.root.scale.y + 0.12;
+  return worldToScreen(o.root.position.x, o.root.position.z, o.root.position.y + (atTop ? top : o.height * o.root.scale.y * 0.5));
 }
 
 // --- Graphics settings -----------------------------------------------------------
@@ -8155,7 +8333,7 @@ function iconEl(k, owner, px) {
 
 // This build (filled in by build.sh; null when the page runs unbuilt), and
 // the commit the server says it deployed (fetched at start, live site only).
-const BUILD_INFO = {"sim": "970d24405cb8", "base": "70a56812e8"};
+const BUILD_INFO = {"sim": "970d24405cb8", "base": "85661dc136"};
 let deployedCommit = null;
 // (Only where a server writes version.txt: the live site, over https.)
 if (location.protocol === "https:" && !/claude\.ai|claudeusercontent/.test(location.hostname)) try { fetch("version.txt?t=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.text() : "").then(t => { const c = t.trim().split(/\s+/)[0]; if (/^[0-9a-f]{7,40}$/.test(c)) deployedCommit = c; }).catch(() => {}); } catch { /* no fetch here */ }
