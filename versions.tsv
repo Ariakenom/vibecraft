@@ -144,3 +144,5 @@
 1797538784	2026-12-17	2cfe1033507d196d8874085648d5b540596ab568	Merge pull request #113 from Ariakenom/globe-band
 1798137532	2026-12-24	2090771d12feacf15e89b582f2a8d66b802e45c1	Goods say where they come from; a click finds the buildings that make them
 1798137540	2026-12-24	a24c6b7866335c805955baf3c62a790b8c51a150	Merge pull request #114 from Ariakenom/supplier-hints
+1798140316	2026-12-24	4d89f8712c3f9cc7dfdda20956c8fe97173f9601	Merge main into the model rebuild; rebuild dist
+1798140330	2026-12-24	fe896758fe83c0db060fd0addf8141e3716aa0c5	Merge pull request #115 from Ariakenom/model-refresh-aircraft-chemistry-silo
