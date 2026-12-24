@@ -33,6 +33,19 @@ Status: November 2026, built. The rules are kept simple on purpose.
   by hand: the Himalaya, Andes, Rockies, Alps and so on), broken by passes,
   with hills out to their edges.
 
+- How they look (render3d.js, Dec 2026) is drawing only: `computeHeights`
+  adds peaks and ridges, up to about 7 high in the middle of a wide range,
+  and the ground shader (`groundPatch`) draws faceted rock, scree and snow
+  from `aRock`, how much of the ground at a corner is mountain. The rock is
+  darker and browner than stone deposits, so those still stand out on it.
+  The camera goes by the ground without the peaks (`calmAt`).
+
+## Deposits' outlines
+
+A deposit is drawn as one piece with an outline of its own
+(`depositSurface`), rounded and wandering, but always inside its tiles: what
+looks minable is. Grass is cleared off its tiles (`clearOreGrass`).
+
 ## The Globe: a cube's faces
 
 The Globe is a ball cut into the six faces of a cube, each a square grid

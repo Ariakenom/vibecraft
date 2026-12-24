@@ -595,7 +595,8 @@ function bakeTerrain() {
     c = mixc(c, EARTH, Math.max(0, Math.min(1, (sl - 0.18) * 4)));
     c = mixc(c, ROCK, Math.max(0, Math.min(1, (sl - 0.38) * 4)));
     c = mixc(c, [c[0] * 1.08, c[1] * 1.05, c[2] * 0.95], Math.max(0, Math.min(1, ht - 0.8))); // sunnier up high
-    if (t === 7) c = mixc(mixc(c, ROCK, 0.55), SNOW, Math.max(0, Math.min(1, (ht - 2.2) * 1.5 + (n2 - 0.5)))); // mountains: rock, and snow on the tops
+    // (The 3D view draws the mountains themselves in the ground shader too.)
+    if (t === 7 && beach) c = mixc(mixc(c, ROCK, 0.55), SNOW, Math.max(0, Math.min(1, (ht - 2.2) * 1.5 + (n2 - 0.5)))); // mountains: rock, and snow on the tops
     // Beaches follow the (smooth) height near the water, not the square tiles.
     // Polar ice: snow-white, faintly blue in patches.
     if (t === 8) return mixc(SNOW, mixc(ICE, SNOW, nz(1 / 6, 41)), 1);

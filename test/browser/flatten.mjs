@@ -8,6 +8,7 @@ const pg = await open(b, "", { draw: true });
 await sleep(300);
 const r = await pg.evaluate(() => {
   newGame(7, 0, 2, 0); running = false;
+  readWorld();   // (the new game's memory may have moved: the page's own loop reads it again each frame)
   render3d(0, performance.now(), 0.016);
   const geo = R3.terrainGeo, cw = MW + 1;
   // A hilly spot away from water.
