@@ -45,6 +45,16 @@ its own colour among its neighbours in the build menu. Small props at the
 door don't count: they can't be seen. The riders share one horse
 (`horse()`), which is also the wild herd's, the stable's and the pasture's.
 
+## Smooth shapes
+
+Besides boxes, cylinders and balls, `models.py` has helpers for curved
+shapes: `hull` (a body along x: fuselages, engines, lying tanks), `foil`
+(wings and fins), `lathe` (anything turned about an upright axis) and `pipe`
+(a pipe through points, mitred at the bends), `slab` (a side view cut from a
+plate), `deck` (a block with sloping sides), `vault` (a round roof) and
+`lattice` (a steel tower). They shade smooth and keep
+edges sharper than `CREASE` crisp.
+
 ## Editing a model by hand
 
 Import `web/models.glb` into Blender (File > Import > glTF 2.0). Keep these

@@ -840,6 +840,113 @@ def sausage(m, r, length, color, x, y, z, rx=0, rz=0, seg=6):
         bmesh.ops.create_uvsphere(t, u_segments=seg, v_segments=4, radius=r)
         m._take(t, color, mm @ Matrix.Translation(P(0, yy, 0)), 0)
 
+# --- Lofted shapes: hulls, wings, tanks, pipes -------------------------------------
+CREASE = 0.65   # radians: edges sharper than this stay crisp on a smooth surface
+
+def loft(m, rings, colors, closed=False, vary=0.0, smooth=True):
+    """A smooth skin over a row of rings, each a list of the same number of
+    (x, y, z) points, with capped ends (or, `closed`, the last joined to the
+    first). `colors` is one colour, or one per span between two rings."""
+    spans = len(rings) if closed else len(rings) - 1
+    if isinstance(colors, str):
+        colors = [colors] * spans
+    n0 = len(m.bm.faces)
+    t = bmesh.new()
+    vs = [[t.verts.new(P(*q)) for q in ring] for ring in rings]
+    k = len(rings[0])
+    paint = {}
+    for i in range(spans):
+        a, b = vs[i], vs[(i + 1) % len(vs)]
+        for j in range(k):
+            f = t.faces.new((a[j], a[(j + 1) % k], b[(j + 1) % k], b[j]))
+            paint[len(paint)] = colors[i]
+    if not closed:
+        t.faces.new(vs[0]); paint[len(paint)] = colors[0]
+        t.faces.new(vs[-1]); paint[len(paint)] = colors[-1]
+    bmesh.ops.recalc_face_normals(t, faces=list(t.faces))
+    was, m.smooth = m.smooth, smooth
+    m._take(t, colors[0], Matrix.Identity(4))
+    m.smooth = was
+    m.bm.faces.ensure_lookup_table()
+    edges = set()
+    for i, col in paint.items():
+        f = m.bm.faces[n0 + i]
+        w = 1.0 + (random.random() * 2 - 1) * vary
+        c = tuple(min(1, v * w) for v in lin(col)) + (1.0,)
+        for l in f.loops:
+            l[m.col] = c
+        edges.update(f.edges)
+    for e in edges:
+        if len(e.link_faces) == 2 and e.calc_face_angle(0) > CREASE:
+            e.smooth = False
+    return m
+
+def hull(m, stations, colors, seg=12, z=0.0):
+    """A body along x: stations of (x, centre height, half height, half width)."""
+    return loft(m, [[(x, y + h * math.sin(a), z + w * math.cos(a))
+                     for a in (i * math.tau / seg for i in range(seg))] for x, y, h, w in stations], colors)
+
+# Round leading edge, thickest a third of the way back, thin trailing edge.
+FOIL = [(0, 0), (0.07, 0.62), (0.3, 1), (0.65, 0.68), (1, 0.06), (0.65, -0.4), (0.3, -0.6), (0.07, -0.42)]
+
+def foil(m, stations, colors, upright=False):
+    """A wing: stations of (z, leading edge x, chord, thickness, height), or
+    a fin, `upright`: (height, leading edge x, chord, thickness, z)."""
+    rings = []
+    for at, lead, chord, thick, off in stations:
+        ring = [(lead - f * chord, off + h * thick, at) for f, h in FOIL]
+        if upright:   # the same thickness on both sides
+            ring = [(x, at, off + (y - off) * (1 if y > off else 1.6)) for x, y, _ in ring]
+        rings.append(ring)
+    return loft(m, rings, colors)
+
+def both(stations):
+    """A wing's stations from tip to tip, given one side's from the middle out."""
+    return [(-s[0],) + s[1:] for s in reversed(stations) if s[0]] + list(stations)
+
+def lathe(m, profile, colors, x=0, z=0, seg=16):
+    """A shape turned about an upright axis at (x, z): (radius, height) from the bottom up."""
+    return loft(m, [[(x + max(r, 0.001) * math.cos(a), y, z + max(r, 0.001) * math.sin(a))
+                     for a in (i * math.tau / seg for i in range(seg))] for r, y in profile], colors)
+
+def vessel(r, y0, y1, dome=0.6):
+    """Profile of an upright tank with domed ends, for lathe()."""
+    bend = [i * math.pi / 8 for i in range(5)]
+    return [(r * math.sin(a), y0 + r * dome * (1 - math.cos(a))) for a in bend] + \
+           [(r * math.cos(a), y1 - r * dome * (1 - math.sin(a))) for a in bend]
+
+def pipe(m, pts, r, color, seg=7, closed=False):
+    """A pipe through the points, mitred at the bends."""
+    v = [Vector(p) for p in pts]
+    n = len(v)
+    rings, side = [], None
+    for i, c in enumerate(v):
+        into = (c - v[i - 1]).normalized() if i or closed else None
+        out = (v[(i + 1) % n] - c).normalized() if i < n - 1 or closed else None
+        into, out = into or out, out or into
+        way = (into + out).normalized()
+        if side is None:
+            side = into.cross(Vector((0, 1, 0)))
+            if side.length < 0.1:
+                side = into.cross(Vector((1, 0, 0)))
+            side.normalize()
+        # (The ring is turned with the pipe at every bend, so it doesn't twist.)
+        up = into.cross(side)
+        ring = []
+        for k in range(seg):
+            a = k * math.tau / seg
+            q = side * (r * math.cos(a)) + up * (r * math.sin(a))
+            q -= into * (q.dot(way) / into.dot(way))   # onto the mitre
+            ring.append(tuple(c + q))
+        rings.append(ring)
+        side = into.rotation_difference(out) @ side
+    return loft(m, rings, color, closed=closed)
+
+def hoop(m, x, y, z, r, thick, color, seg=16):
+    """A level ring of pipe: a railing or a tank's girdle."""
+    return pipe(m, [(x + r * math.cos(i * math.tau / seg), y, z + r * math.sin(i * math.tau / seg)) for i in range(seg)],
+                thick, color, seg=5, closed=True)
+
 HUMAN_PIVOTS = {"hips": (0, 0.2, 0), "body": (0, 0.22, 0), "head": (0, 0.47, 0), "armL": (0, 0.43, -0.13), "armR": (0, 0.43, 0.13),
                 "legL": (0, 0.2, -0.055), "legR": (0, 0.2, 0.055)}
 
@@ -1557,61 +1664,174 @@ def coal_mine():
     return m
 
 def steel_mill():
-    """Long brick sheds, two tall chimneys, a glowing furnace mouth."""
+    """A blast furnace with its skip hoist and hot-air stoves, iron running
+    glowing into a ladle, a brick rolling shed and two tall chimneys (the
+    game puts smoke over the taller, at (-0.9, 2.65, -0.8))."""
     m = Model("SteelMill")
     foundation(m, 3, col="#6a6258")
-    m.box(2.2, 0.85, 1.2, "#7a3a2a", 0.1, 0.48, 0.2, vary=0.03)
-    m.roof(2.2, 1.2, 0.35, "#3e4146", 0.1, 0.9, 0.2, rows=6, row_col="#33363a")
-    for x in (-0.6, 0.1, 0.8):
-        m.box(0.4, 0.5, 0.03, "#2a221a", x, 0.33, 0.815, vary=0)  # big doors
-    m.box(0.3, 0.2, 0.04, "#ff7a2a", 0.1, 0.25, 0.83, vary=0)       # the furnace glow
-    for x, h in ((-0.9, 2.3), (-0.45, 2.0)):
-        m.cyl(0.13, 0.11, h, "#7a3424", x, h / 2 + 0.06, -0.8, seg=10, vary=0.03)  # chimneys
-        m.cyl(0.14, 0.14, 0.06, STONE2, x, h + 0.06, -0.8, seg=10, vary=0)
-    m.cyl(0.32, 0.28, 0.9, "#5b5148", 0.95, 0.5, -0.7, seg=12, vary=0.03)  # blast furnace
-    m.cyl(0.2, 0.2, 0.12, "#3e4146", 0.95, 1.0, -0.7, seg=12, vary=0)
-    for x in (0.3, 0.5, 0.7):
-        m.box(0.16, 0.06, 0.5, STEEL, x - 1.4, 0.09, 1.1, vary=0.03)  # steel billets
+    RUST, IRON2, PALE, HOT = "#6b4a3d", "#4b525a", "#8b96a0", "#ff8a2a"
+    for x, h in ((-0.9, 2.3), (-0.45, 1.95)):
+        lathe(m, [(0.17, FLOOR - 0.01), (0.17, 0.2), (0.13, 0.25), (0.105, h - 0.25), (0.105, h - 0.13), (0.1, h - 0.05), (0.13, h - 0.03), (0.13, h + 0.05), (0.08, h + 0.05), (0.08, h)],
+              [STONE2, STONE2, "#8a3b2a", "#efe6d1", "#8a3b2a", STONE2, STONE2, STONE2, "#1e1e22"], x, -0.8, seg=16)
+    # The rolling shed, with a glowing clerestory along its ridge.
+    m.box(1.7, 0.62, 0.95, "#8a4230", -0.38, FLOOR + 0.31, 0.32, vary=0.02)
+    m.roof(1.7, 0.95, 0.3, "#3e4146", -0.38, 0.71, 0.32, rows=5, row_col="#33363a", over=0.07)
+    m.box(1.3, 0.15, 0.2, "#ffb04a", -0.38, 1.08, 0.32, vary=0)
+    for i in range(6):
+        m.box(0.03, 0.16, 0.21, IRON2, -1.03 + i * 0.26, 1.08, 0.32, vary=0)
+    m.box(1.4, 0.04, 0.3, "#3e4146", -0.38, 1.17, 0.32, vary=0)
+    for x in (-0.98, 0.22):
+        m.box(0.3, 0.4, 0.03, "#2a221a", x, 0.3, 0.8, vary=0)
+        m.box(0.36, 0.04, 0.05, STONE3, x, 0.52, 0.805, vary=0)
+    m.box(0.52, 0.4, 0.03, HOT, -0.38, 0.3, 0.8, vary=0)                   # open to the hot rolls
+    m.box(0.6, 0.05, 0.05, STONE3, -0.38, 0.525, 0.805, vary=0)
+    for i, c in enumerate(("#ffd07a", HOT, "#e0552a", "#8a4a3a", "#7d858d")):  # bars cooling as they come out
+        pipe(m, [(-0.6 + i * 0.11, 0.15, 0.84), (-0.6 + i * 0.11, 0.15, 1.16)], 0.026, c, seg=6)
+    for z in (0.92, 1.1):
+        m.box(0.62, 0.04, 0.03, IRON2, -0.38, 0.115, z, vary=0)
+    for y in range(3):
+        for i in range(4 - y):
+            m.box(0.075, 0.055, 0.42, STEEL, -1.17 + i * 0.09 + y * 0.045, 0.12 + y * 0.06, 1.06, vary=0.05)
+    # The blast furnace.
+    fx, fz = 0.82, -0.5
+    m.cyl(0.42, 0.4, 0.14, STONE2, fx, FLOOR + 0.06, fz, seg=16)
+    lathe(m, [(0.28, 0.2), (0.28, 0.45), (0.33, 0.47), (0.33, 0.53), (0.37, 0.7), (0.37, 0.8), (0.385, 0.81), (0.385, 0.86), (0.36, 0.87), (0.25, 1.32), (0.25, 1.36), (0.28, 1.37), (0.28, 1.42), (0.2, 1.43), (0.17, 1.56), (0.08, 1.66), (0.08, 1.74)],
+          [RUST, TEAM, TEAM, RUST, RUST, IRON2, IRON2, IRON2, RUST, RUST, IRON2, IRON2, IRON2, PALE, PALE, IRON2], fx, fz, seg=20)
+    hoop(m, fx, 0.4, fz, 0.4, 0.032, PALE, seg=18)                          # the bustle pipe
+    hoop(m, fx, 1.52, fz, 0.3, 0.01, "#e2a92c", seg=14)
+    for i in range(7):
+        a = i * math.tau / 7
+        pipe(m, [(fx + 0.3 * math.cos(a), 1.41, fz + 0.3 * math.sin(a)), (fx + 0.3 * math.cos(a), 1.52, fz + 0.3 * math.sin(a))], 0.008, "#e2a92c", seg=4)
+    # Skip hoist up its side, with a bucket on the way.
+    for s in (-0.07, 0.07):
+        pipe(m, [(1.27, 0.1, 0.62 + s), (1.27, 0.12, 0.5 + s), (fx + 0.12, 1.66, fz + s * 0.2)], 0.018, IRON2, seg=4)
+        pipe(m, [(1.2, 0.1, 0.6), (fx + 0.05 + s, 1.64, fz + 0.05)], 0.018, IRON2, seg=4)
+    pipe(m, [(1.13, 0.09, 0.12), (1.13, 0.68, 0.12)], 0.02, IRON2, seg=4)
+    m.box(0.15, 0.13, 0.17, "#c8a23a", 1.1, 0.74, 0.13, rx=0.9, vary=0)
+    # Three hot-air stoves, and the pipe that joins them to the furnace.
+    for x in (-0.02, 0.24, 0.5):
+        z = -1.1
+        lathe(m, [(0.115, FLOOR), (0.115, 0.95), (0.125, 0.96), (0.125, 1.0), (0.11, 1.01), (0.09, 1.09), (0.05, 1.14), (0.01, 1.16)], [PALE, IRON2, IRON2, IRON2, PALE, PALE, PALE], x, z, seg=14)
+        pipe(m, [(x, 0.62, z), (x, 0.62, -0.88)], 0.03, RUST, seg=7)
+    pipe(m, [(-0.02, 0.62, -0.88), (0.55, 0.62, -0.88), (0.6, 0.42, -0.8)], 0.045, RUST, seg=8)
+    pipe(m, [(fx, 1.68, fz), (fx, 1.86, fz), (0.24, 1.86, -0.72), (0.24, 1.05, -0.72)], 0.05, PALE, seg=8)   # gas downcomer
+    lathe(m, [(0.05, 0.3), (0.14, 0.5), (0.14, 0.85), (0.06, 1.06)], IRON2, 0.24, -0.72, seg=12)               # dust catcher
+    for i in range(3):
+        a = i * math.tau / 3
+        pipe(m, [(0.24 + 0.12 * math.cos(a), FLOOR, -0.72 + 0.12 * math.sin(a)), (0.24 + 0.12 * math.cos(a), 0.52, -0.72 + 0.12 * math.sin(a))], 0.014, IRON2, seg=4)
+    # Iron runs down a channel into a ladle on rails.
+    m.box(0.16, 0.12, 0.62, STONE2, fx, 0.2, 0.12, rx=-0.1, vary=0.03)
+    m.box(0.08, 0.02, 0.66, "#ffb04a", fx, 0.264, 0.13, rx=-0.1, vary=0)
+    lathe(m, [(0.1, 0.13), (0.16, 0.36), (0.175, 0.36), (0.175, 0.39), (0.145, 0.39), (0.14, 0.36)], [IRON2, IRON2, IRON2, IRON2, "#ffd07a"], fx, 0.68, seg=16)
+    m.cyl(0.145, 0.145, 0.01, "#ffc25a", fx, 0.365, 0.68, seg=16, vary=0)
+    for z in (0.62, 0.76):
+        m.box(0.95, 0.025, 0.025, IRON2, 0.88, 0.105, z, vary=0)
+    for x in (fx - 0.12, fx + 0.12):
+        for z in (0.6, 0.78):
+            disc(m, x, 0.15, z, 0.045, 0.02, "#2a2c30", seg=10)
     m.pole_flag(1.3, 1.25, 1.2)
-    cornice(m, 0.1, 0.79, 0.8, 2.14, "#464956", 3, 0.19)
     return m
 
 def explosives_works():
-    """Low bunkers behind an earth bank, red warning flags."""
+    """A low mixing house walled in by a grassed blast bank, with lightning
+    masts, and a stack of finished bombs in front."""
     m = Model("ExplosivesWorks")
     foundation(m, 2)
-    for x in (-0.35, 0.4):
-        m.box(0.6, 0.38, 0.5, STONE2, x, 0.25, -0.3, vary=0.04)
-        m.box(0.66, 0.06, 0.56, "#5b5e52", x, 0.47, -0.3, vary=0)
-        m.box(0.18, 0.28, 0.03, "#2a221a", x, 0.2, -0.04, vary=0)
-        m.box(0.12, 0.12, 0.02, "#c8453a", x + 0.18, 0.32, -0.035, vary=0)
-    m.box(1.6, 0.18, 0.14, "#7a6a4a", 0, 0.12, 0.5, vary=0.05)  # an earth bank
-    for x, z in ((-0.6, 0.25), (-0.4, 0.25)):
-        barrel(m, x, z, r=0.07, h=0.15)
-    for k in range(3):
-        m.box(0.16, 0.1, 0.12, "#4a5a3a", 0.35 + k * 0.17, FLOOR + 0.05, 0.25, vary=0.04)  # crates of shells
-    m.box(0.02, 0.6, 0.02, DARKWOOD, 0.75, 0.36, 0.7, vary=0)
-    m.flag(0.2, 0.13, "#c8453a", 0.86, 0.6, 0.7)
-    m.pole_flag(-0.8, 0.7, 1.0)
+    # The bank: a ridge of earth bent round the house, open to the front.
+    path = [(-0.74, 0.28, 0.35), (-0.76, 0.12, 0.95), (-0.76, -0.4, 1), (-0.68, -0.66, 1), (-0.45, -0.76, 1), (0.3, -0.76, 1), (0.54, -0.66, 1), (0.62, -0.4, 1), (0.62, -0.05, 0.95), (0.6, 0.12, 0.35)]
+    rings = []
+    for i, (x, z, k) in enumerate(path):
+        a, b = path[max(0, i - 1)], path[min(len(path) - 1, i + 1)]
+        dx, dz = b[0] - a[0], b[1] - a[1]
+        n = math.hypot(dx, dz); nx, nz = -dz / n, dx / n
+        rings.append([(x + nx * o, FLOOR - 0.01 + h * k, z + nz * o) for o, h in ((-0.17, 0), (-0.13, 0.17), (-0.05, 0.36), (0.05, 0.36), (0.13, 0.17), (0.17, 0))])
+    loft(m, rings, "#6f9a45", vary=0.07)
+    # The house: thick walls and a light red roof made to blow off upward.
+    m.box(0.92, 0.34, 0.5, "#cfc3a6", -0.07, FLOOR + 0.17, -0.32, vary=0.02)
+    vault(m, 0, 0, -0.5, 0.5, 0.3, 0.17, "#b5432f")
+    m.bm.verts.ensure_lookup_table()
+    put(m, count(m) - 22, -0.07, 0.42, -0.32, math.pi / 2)
+    for x in (-0.36, -0.07, 0.22):
+        lathe(m, [(0.045, 0.56), (0.045, 0.66), (0.075, 0.67), (0.06, 0.71), (0.01, 0.73)], "#8a939e", x, -0.32, seg=10)
+    for x in (-0.36, 0.22):
+        m.box(0.17, 0.24, 0.03, "#8f2f22", x, FLOOR + 0.12, -0.06, vary=0)
+        m.box(0.23, 0.04, 0.05, STONE3, x, FLOOR + 0.26, -0.055, vary=0)
+    m.box(0.22, 0.17, 0.02, "#f0c23a", -0.07, 0.29, -0.06, vary=0)            # the warning board
+    for i in range(6):                                                       # a black burst on it
+        m.box(0.13, 0.018, 0.01, "#1e1e22", -0.07, 0.29, -0.048, rz=i * math.pi / 6, vary=0)
+    for x, z in ((-0.78, -0.78), (0.78, -0.78), (0.78, 0.3)):
+        pipe(m, [(x, FLOOR, z), (x, 1.05, z)], 0.014, "#8a939e", seg=5)
+        m.cyl(0.02, 0.0, 0.1, GOLD, x, 1.1, z, seg=6, vary=0)
+    # Bombs in a pyramid, noses to the gate.
+    def bomb(x, y, z):
+        rings = []
+        for d, r in ((-0.27, 0.03), (-0.2, 0.045), (-0.08, 0.1), (0.09, 0.105), (0.1, 0.105), (0.14, 0.103), (0.15, 0.102), (0.23, 0.075), (0.28, 0.03), (0.3, 0.012)):
+            rings.append([(x + r * math.cos(a), y + r * math.sin(a), z + d) for a in (i * math.tau / 12 for i in range(12))])
+        loft(m, rings, ["#4f5c3a", "#4f5c3a", "#5d6b45", "#5d6b45", "#f0c23a", "#5d6b45", "#5d6b45", "#c8402e", "#c8402e"])
+        for a in (math.pi / 4, -math.pi / 4):
+            m.box(0.2, 0.012, 0.1, "#4f5c3a", x, y, z - 0.24, rz=a, vary=0)
+    for x, y in ((0.0, 0), (0.22, 0), (0.44, 0), (0.11, 1), (0.33, 1), (0.22, 2)):
+        bomb(x, 0.235 + y * 0.185, 0.46)
+    for z in (0.34, 0.6):
+        m.box(0.76, 0.05, 0.05, DARKWOOD, 0.22, 0.11, z, vary=0.04)
+    for s in (-1, 1):
+        m.box(0.05, 0.14, 0.32, DARKWOOD, 0.22 + s * 0.38, 0.15, 0.47, vary=0.04)
+    for x, z in ((-0.62, 0.5), (-0.44, 0.55), (-0.55, 0.68)):
+        drum(m, x, FLOOR, z, "#c8402e", r=0.07, h=0.17)
+    m.box(0.12, 0.02, 0.02, DARKWOOD, 0.78, 0.8, 0.3, vary=0)
+    m.pole_flag(-0.8, 0.8, 1.0)
     return m
 
 
 def coal_yard():
+    """A steel bunker on legs, brimming with coal, fed by a conveyor from the
+    great heap and dropping it into a waiting lorry; bagged coal by the gate."""
     m = Model("CoalYard")
-    foundation(m, 2)
-    m.box(0.6, 0.45, 0.5, "#9a8a6a", -0.45, 0.28, -0.45, vary=0.03)  # the office
-    m.roof(0.6, 0.5, 0.22, "#3a3a3a", -0.45, 0.5, -0.45)
-    door(m, -0.45, -0.19, w=0.18, h=0.3, y=0.06)
-    for x, z, r in ((0.35, -0.3, 0.32), (0.45, 0.35, 0.26), (-0.2, 0.45, 0.2)):
-        m.cyl(r, 0.0, r * 0.85, COALC, x, 0.06 + r * 0.42, z, seg=7, vary=0.08)
-    for x in (-0.65, -0.5):
-        sack(m, x, 0.6, s=0.9)
-    m.box(0.3, 0.12, 0.2, "#5a4a3a", 0.0, 0.12, 0.0, vary=0.04)  # a cart
-    for z in (-0.12, 0.12):
-        m.cyl(0.06, 0.06, 0.02, DARKWOOD, 0.0, 0.07, z, seg=8, rx=math.pi / 2, vary=0)
-    m.box(0.16, 0.2, 0.03, TEAM, -0.45, 0.62, -0.19, vary=0)
-    m.pole_flag(0.8, -0.7, 1.0)
-    cornice(m, -0.45, 0.466, -0.2, 0.55, "#544941", 1, 0.35)
+    foundation(m, 2, col="#8d8069")
+    FRAME, BIN = "#4a5058", "#7d8790"
+    heap(m, 0.44, -0.36, 0.46, 0.55, "#30333b")
+    for i in range(9):
+        a, d = random.random() * 6.28, random.uniform(0.38, 0.5)
+        m.rock(random.uniform(0.04, 0.07), "#3b3f48", 0.44 + d * math.cos(a) * 0.95, FLOOR, -0.36 + d * math.sin(a) * 0.95)
+    # The bunker.
+    bx, bz = -0.42, -0.32
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            pipe(m, [(bx + sx * 0.27, FLOOR, bz + sz * 0.27), (bx + sx * 0.27, 0.86, bz + sz * 0.27)], 0.03, FRAME, seg=4)
+        pipe(m, [(bx + sx * 0.27, 0.12, bz - 0.27), (bx + sx * 0.27, 0.6, bz + 0.27)], 0.012, FRAME, seg=4)
+        pipe(m, [(bx + sx * 0.27, 0.6, bz - 0.27), (bx + sx * 0.27, 0.12, bz + 0.27)], 0.012, FRAME, seg=4)
+    deck(m, [(0.52, bx - 0.09, bx + 0.09, bz - 0.09, bz + 0.09), (0.78, bx - 0.31, bx + 0.31, bz - 0.31, bz + 0.31), (0.84, bx - 0.31, bx + 0.31, bz - 0.31, bz + 0.31),
+             (0.96, bx - 0.31, bx + 0.31, bz - 0.31, bz + 0.31), (1.1, bx - 0.31, bx + 0.31, bz - 0.31, bz + 0.31)], [BIN, BIN, TEAM, BIN])
+    for i in range(4):
+        x = bx - 0.24 + i * 0.16
+        m.box(0.022, 0.33, 0.022, FRAME, x, 0.94, bz + 0.318, vary=0)
+        m.box(0.022, 0.33, 0.022, FRAME, bx + 0.318, 0.94, bz - 0.24 + i * 0.16, vary=0)
+    heap(m, bx, bz, 0.3, 0.2, "#30333b", y=1.07)
+    # The conveyor, climbing out of the heap.
+    pipe(m, [(0.72, 0.5, -0.32), (bx + 0.16, 1.36, bz)], 0.045, FRAME, seg=4)
+    for i in range(9):
+        f = (i + 0.5) / 9
+        m.rock(0.05, "#3b3f48", 0.72 + (bx + 0.16 - 0.72) * f, 0.52 + 0.86 * f, -0.32, flat=0.9)
+    for x, h in ((0.1, 0.98), (0.45, 0.68)):
+        for s in (-1, 1):
+            pipe(m, [(x, FLOOR, -0.32 + s * 0.14), (x, h, -0.32 + s * 0.03)], 0.014, FRAME, seg=4)
+    disc(m, bx + 0.16, 1.36, bz, 0.07, 0.13, "#c8a23a", seg=10)
+    # The lorry under the bunker, facing the gate.
+    n0 = count(m)
+    for x in (-0.17, 0.2):
+        for s in (-1, 1):
+            disc(m, x, 0.05, s * 0.1, 0.05, 0.035, "#1e1e22", seg=10)
+    m.box(0.52, 0.035, 0.17, "#2a2c30", 0.0, 0.075, 0, vary=0)
+    deck(m, [(0.09, 0.1, 0.28, -0.095, 0.095), (0.17, 0.1, 0.28, -0.095, 0.095), (0.235, 0.11, 0.24, -0.085, 0.085), (0.255, 0.13, 0.22, -0.07, 0.07)], ["#b8402e", GLASS, "#b8402e"])
+    deck(m, [(0.095, -0.24, 0.08, -0.095, 0.095), (0.2, -0.26, 0.085, -0.115, 0.115)], "#b8402e")
+    heap(m, -0.09, 0, 0.13, 0.09, "#30333b", y=0.19, seg=8)
+    put(m, n0, bx, FLOOR, 0.12, -math.pi / 2, 1.25)
+    # Three bays of bagged coal and briquettes along the front.
+    for i in range(3):
+        for k in range(3 if i else 2):
+            m.box(0.15, 0.075, 0.24, ("#d9c38f", "#c9ae78", "#e3d2a5")[(i + k) % 3], 0.2 + i * 0.22, FLOOR + 0.04 + k * 0.077, 0.56, ry=random.uniform(-0.12, 0.12), bevel=0.02, vary=0.05)
+    m.box(0.72, 0.03, 0.34, DARKWOOD, 0.42, FLOOR + 0.0, 0.56, vary=0.04)
+    m.pole_flag(-0.8, 0.8, 1.0)
     return m
 
 
@@ -1660,80 +1880,227 @@ def coal_seam():
 OLIVE, OLIVE2, CONCRETE, GLASS = "#5f6a44", "#4d5737", "#b9b5aa", "#9fc3d6"
 
 
-def tank():
-    """A tank: hull, tracks, a turret with its gun (the tool: it kicks when it
-    fires). No skeleton."""
-    m = Model("Tank")
+def slab(m, outline, z0, z1, color):
+    """A side view, given as (x, y) points, cut from a plate from z0 to z1."""
+    return loft(m, [[(x, y, z) for x, y in outline] for z in (z0, z1)], color)
+
+def deck(m, levels, colors):
+    """A block with sloping sides: levels of (y, x0, x1, z0, z1) from the bottom up."""
+    return loft(m, [[(x0, y, z0), (x1, y, z0), (x1, y, z1), (x0, y, z1)] for y, x0, x1, z0, z1 in levels], colors)
+
+def vault(m, x, y, z0, z1, half, rise, color, seg=10):
+    """A round roof running along z, its eaves at height y."""
+    arc = [(x + half * math.cos(i * math.pi / seg), y + rise * math.sin(i * math.pi / seg)) for i in range(seg + 1)]
+    return slab(m, arc, z0, z1, color)
+
+def disc(m, x, y, z, r, thick, color, seg=12):
+    """A wheel facing z, centred at (x, y, z)."""
+    return pipe(m, [(x, y, z - thick / 2), (x, y, z + thick / 2)], r, color, seg=seg)
+
+def heap(m, x, z, r, h, color, y=0.09, seg=11):
+    """A loose heap of ore or coal: a lumpy cone in flat facets."""
+    rings = []
+    for k, up in ((1.0, 0.0), (0.78, 0.3), (0.5, 0.63), (0.22, 0.9), (0.04, 1.0)):
+        turn = random.random()
+        rings.append([(x + r * k * w * math.cos(a), y + h * up * (1 + (w - 1) * 0.6), z + r * k * w * math.sin(a))
+                      for a, w in ((i * math.tau / seg + turn * 0.3, random.uniform(0.86, 1.12)) for i in range(seg))])
+    return loft(m, rings, color, vary=0.22, smooth=False)
+
+def lattice(m, x, z, y0, y1, half0, half1, bays, color, leg=0.02, brace=0.009):
+    """A four-legged steel tower, crossed with braces, narrowing from half0 to half1."""
+    at = lambda f, sx, sz: (x + sx * (half0 + (half1 - half0) * f), y0 + (y1 - y0) * f, z + sz * (half0 + (half1 - half0) * f))
+    corners = [(-1, -1), (1, -1), (1, 1), (-1, 1)]
+    for c in corners:
+        pipe(m, [at(0, *c), at(1, *c)], leg, color, seg=4)
+    for i in range(bays):
+        f0, f1 = i / bays, (i + 1) / bays
+        for j in range(4):
+            a, b = corners[j], corners[(j + 1) % 4]
+            pipe(m, [at(f1, *a), at(f1, *b)], brace, color, seg=4)
+            pipe(m, [at(f0, *a), at(f1, *b)], brace, color, seg=4)
+            pipe(m, [at(f0, *b), at(f1, *a)], brace, color, seg=4)
+    return m
+
+def put(m, n0, x, y, z, turn=0.0, k=1.0):
+    """Like placed(), set down at height y: moves everything added since m had n0 vertices."""
+    m.bm.verts.ensure_lookup_table()
+    M = Matrix.Translation(P(x, y, z)) @ rot(0, turn, 0) @ Matrix.Scale(k, 4)
+    bmesh.ops.transform(m.bm, matrix=M, verts=m.bm.verts[n0:])
+    return m
+
+def tracks(m, half, z, wide, outline, wheels, color="#5a6146", links=0.062):
+    """A pair of crawler tracks at z either side: the belt with its links, and road wheels of (x, y, r)."""
     for side in (-1, 1):
-        m.box(0.69, 0.035, 0.14, "#6f7a58", 0, 0.194, side*0.2)
-        for x in (-0.258, 0.258):
-            m.box(0.067, 0.039, 0.142, TEAM, x, 0.194, side*0.2, vary=0)
-    for z in (-0.2, 0.2):
-        m.box(0.72, 0.16, 0.12, "#2e2f2a", 0, 0.1, z, bevel=0.03, vary=0)   # tracks
-        for k in range(5):
-            m.cyl(0.055, 0.055, 0.125, "#4a4c42", -0.26 + k * 0.13, 0.08, z, seg=10, rx=math.pi / 2, vary=0)
-    m.box(0.66, 0.16, 0.34, OLIVE, 0, 0.24, 0, bevel=0.02, vary=0.02)      # hull
-    m.box(0.2, 0.08, 0.34, OLIVE2, 0.3, 0.2, 0, rz=0.4, vary=0)            # glacis
-    m.box(0.12, 0.08, 0.1, "#3a3a2a", -0.28, 0.35, 0.1, vary=0)            # engine deck box
-    m.box(0.18, 0.03, 0.16, TEAM, -0.2, 0.325, -0.06, vary=0)              # team marking
-    m.cyl(0.17, 0.15, 0.12, OLIVE, -0.02, 0.38, 0, seg=12, vary=0.02)      # turret ring and turret
-    m.cyl(0.07, 0.07, 0.04, OLIVE2, -0.06, 0.46, 0.06, seg=10, vary=0)     # hatch
-    m.box(0.02, 0.18, 0.02, "#2a2c30", -0.12, 0.52, -0.08, vary=0)         # aerial
+        slab(m, outline, side * (z - wide / 2), side * (z + wide / 2), "#2b2c29")
+        for (x0, y0), (x1, y1) in zip(outline, outline[1:] + outline[:1]):
+            if max(y0, y1) < 0.03:
+                continue   # on the ground, unseen
+            n = max(1, round(math.hypot(x1 - x0, y1 - y0) / links))
+            for i in range(n):
+                f = (i + 0.5) / n
+                m.box(0.026, 0.014, wide + 0.012, "#45463f", x0 + (x1 - x0) * f, y0 + (y1 - y0) * f, side * z, rz=math.atan2(y1 - y0, x1 - x0), vary=0)
+        for x, y, r in wheels:
+            disc(m, x, y, side * (z + wide / 2 + 0.004), r, 0.02, color, seg=12)
+            disc(m, x, y, side * (z + wide / 2 + 0.014), r * 0.4, 0.014, "#2b2c29", seg=8)
+
+def tank_hull(m, turret=True, links=0.062):
+    """The tank's hull, tracks and turret, facing +x, without its gun."""
+    A, B, DARK = "#6d7a4b", "#59653d", "#2f322b"
+    tracks(m, 0.36, 0.2, 0.125, [(-0.29, 0.015), (0.24, 0.015), (0.345, 0.085), (0.362, 0.135), (0.33, 0.18), (-0.33, 0.18), (-0.362, 0.135), (-0.35, 0.075)],
+           [(-0.235, 0.065, 0.048), (-0.118, 0.065, 0.048), (0.0, 0.065, 0.048), (0.118, 0.065, 0.048), (0.225, 0.065, 0.048), (0.312, 0.13, 0.034), (-0.312, 0.13, 0.034)], links=links)
+    slab(m, [(-0.33, 0.07), (0.26, 0.07), (0.35, 0.16), (0.35, 0.2), (-0.35, 0.2)], -0.135, 0.135, B)
+    for side in (-1, 1):   # mudguards, turned down at the front
+        slab(m, [(-0.375, 0.17), (-0.36, 0.198), (0.34, 0.198), (0.385, 0.165), (0.385, 0.178), (0.345, 0.212), (-0.365, 0.212)], side * 0.13, side * 0.272, A)
+    deck(m, [(0.205, -0.35, 0.33, -0.205, 0.205), (0.285, -0.3, 0.17, -0.17, 0.17)], A)
+    for side in (-1, 1):
+        for x in (-0.3, 0.27):
+            m.box(0.075, 0.012, 0.144, TEAM, x, 0.213, side * 0.201, vary=0)
+    # engine deck: a team coloured panel between two grilles, exhausts behind
+    m.box(0.13, 0.014, 0.11, TEAM, -0.245, 0.288, 0, vary=0)
+    for side in (-1, 1):
+        for i in range(4):
+            m.box(0.018, 0.014, 0.07, DARK, -0.285 + i * 0.03, 0.288, side * 0.108, vary=0)
+        pipe(m, [(-0.33, 0.24, side * 0.09), (-0.385, 0.24, side * 0.09)], 0.02, DARK, seg=8)
+        m.cyl(0.018, 0.018, 0.02, "#f0e6c0", 0.3, 0.235, side * 0.15, seg=8, rz=-math.pi / 2, vary=0)       # headlamps
+        m.box(0.13, 0.05, 0.05, "#86714a", -0.06, 0.235, side * 0.235, bevel=0.008)                          # stowage
+        m.box(0.12, 0.03, 0.05, B, 0.14, 0.225, side * 0.235, bevel=0.006)
+    m.box(0.012, 0.03, 0.2, DARK, 0.29, 0.228, 0, rz=0.5, vary=0)                                             # spare links
+    if turret:
+        def level(y, front, back, wide):
+            return [(-0.02 + (front if math.cos(a) > 0 else back) * math.copysign(abs(math.cos(a)) ** 0.8, math.cos(a)), y,
+                     wide * math.copysign(abs(math.sin(a)) ** 0.8, math.sin(a))) for a in (i * math.tau / 18 for i in range(18))]
+        loft(m, [level(0.283, 0.14, 0.17, 0.14), level(0.305, 0.165, 0.215, 0.165), level(0.345, 0.168, 0.225, 0.168), level(0.41, 0.145, 0.2, 0.145),
+                 level(0.448, 0.1, 0.15, 0.105)], [B, TEAM, A, A])
+        lathe(m, [(0.055, 0.43), (0.055, 0.475), (0.045, 0.488)], B, -0.075, 0.055, seg=12)                    # cupola
+        m.cyl(0.03, 0.03, 0.01, DARK, -0.075, 0.492, 0.055, seg=10, vary=0)
+        m.cyl(0.034, 0.034, 0.012, B, -0.03, 0.452, -0.06, seg=10, vary=0)                                     # loader's hatch
+        m.box(0.06, 0.05, 0.2, "#86714a", -0.255, 0.37, 0, bevel=0.012)                                        # bedrolls
+        pipe(m, [(-0.16, 0.42, -0.09), (-0.2, 0.68, -0.1)], 0.005, "#2a2c30", seg=4)                           # aerial
+        pipe(m, [(-0.05, 0.5, 0.075), (0.07, 0.52, 0.075)], 0.008, "#2a2c30", seg=5)                           # machine gun
+        m.box(0.01, 0.04, 0.01, "#2a2c30", -0.03, 0.49, 0.075, vary=0)
+    return m
+
+def car(m, color, x=0.0, y=0.0, z=0.0, turn=0.0, k=1.0):
+    """A rounded family car, facing +x before it's turned."""
+    n0 = count(m)
+    side = [(-0.15, 0.03), (0.15, 0.03), (0.158, 0.06), (0.15, 0.085), (0.06, 0.1), (-0.12, 0.103), (-0.155, 0.085), (-0.16, 0.055)]
+    loft(m, [[(px * w, py, pz) for px, py in side] for pz, w in ((-0.072, 0.95), (-0.062, 1.0), (0.062, 1.0), (0.072, 0.95))], color)
+    deck(m, [(0.098, -0.115, 0.065, -0.062, 0.062), (0.145, -0.085, 0.015, -0.052, 0.052)], "#7fa9bd")
+    deck(m, [(0.145, -0.088, 0.018, -0.054, 0.054), (0.158, -0.075, 0.004, -0.046, 0.046)], color)
+    for px in (-0.093, 0.093):
+        for s in (-1, 1):
+            disc(m, px, 0.034, s * 0.066, 0.034, 0.022, "#1e1e22", seg=12)
+            disc(m, px, 0.034, s * 0.078, 0.017, 0.006, "#d5dade", seg=8)
+    for s in (-1, 1):
+        m.box(0.01, 0.018, 0.026, "#fff0b8", 0.157, 0.07, s * 0.045, vary=0)
+        m.box(0.01, 0.014, 0.026, "#c8322a", -0.158, 0.075, s * 0.045, vary=0)
+    m.box(0.014, 0.014, 0.14, "#d5dade", 0.16, 0.042, 0, vary=0)
+    m.box(0.014, 0.014, 0.14, "#d5dade", -0.162, 0.042, 0, vary=0)
+    return put(m, n0, x, y, z, turn, k)
+
+def drum(m, x, y, z, color, r=0.075, h=0.19):
+    """A steel drum with two hoops and a dark warning band."""
+    lathe(m, [(r, y), (r, y + h * 0.32), (r * 1.06, y + h * 0.35), (r, y + h * 0.38), (r, y + h * 0.64), (r * 1.06, y + h * 0.67), (r, y + h * 0.7), (r, y + h), (r * 0.8, y + h), (r * 0.8, y + h * 0.96)],
+          [color, color, color, "#23262a", color, color, color, color, color], x, z, seg=12)
+
+
+def tank():
+    """A tank: rounded turret with a team band, sloped front, crawler tracks
+    with road wheels. Its gun is the tool (it kicks when it fires). No skeleton."""
+    m = Model("Tank")
+    tank_hull(m)
     t = Model("Tank.tool")  # the gun, pointing forward from the turret
-    t.cyl(0.03, 0.025, 0.42, "#3e4146", 0.24, 0.0, 0, seg=8, rz=-math.pi / 2, vary=0)
-    t.box(0.12, 0.08, 0.1, OLIVE2, 0.06, 0.0, 0, vary=0)                   # mantlet
-    t.cyl(0.035, 0.035, 0.05, "#2a2c30", 0.44, 0.0, 0, seg=8, rz=-math.pi / 2, vary=0)
+    hull(t, [(0.055, 0, 0.055, 0.075), (0.1, 0, 0.062, 0.08), (0.135, 0, 0.045, 0.055), (0.15, 0, 0.034, 0.034), (0.25, 0, 0.03, 0.03),
+             (0.255, 0, 0.023, 0.023), (0.42, 0, 0.02, 0.02)], ["#59653d", "#59653d", "#59653d", "#4a5038", "#3e4146", "#3e4146"], seg=12)
+    hull(t, [(0.415, 0, 0.03, 0.034), (0.44, 0, 0.032, 0.036), (0.445, 0, 0.022, 0.024), (0.455, 0, 0.022, 0.024), (0.46, 0, 0.032, 0.036), (0.485, 0, 0.029, 0.032)],
+         "#2a2c30", seg=10)                                                 # muzzle brake
     return dict(body=m, tool=t, tool_at=(0.05, 0.38, 0.0), tool_bone="body", pivots={})
 
 def fighter():
-    """A single-engine fighter, nose +x. The propeller is its tool (the game
+    """A single-engine fighter, nose +x: rounded elliptical wings, a team
+    coloured nose and a bubble canopy. The propeller is its tool (the game
     spins it). No skeleton: the game flies it high above the ground."""
     m = Model("Fighter")
+    SKY, SEAM = "#9aa2ab", "#6d757e"
+    hull(m, [(0.3, 0, 0.045, 0.045), (0.29, 0, 0.058, 0.058), (0.25, 0, 0.066, 0.066), (0.2, 0.002, 0.069, 0.066),
+             (0.18, 0.002, 0.066, 0.062), (0.06, 0.004, 0.071, 0.06), (-0.06, 0.006, 0.066, 0.053),
+             (-0.17, 0.01, 0.046, 0.036), (-0.27, 0.014, 0.028, 0.02), (-0.335, 0.018, 0.01, 0.007)],
+         ["#2c2f34", TEAM, TEAM, CLOTH, SKY, SKY, SKY, SKY, SKY])
+    foil(m, both([(0, 0.13, 0.23, 0.02, -0.03), (0.12, 0.128, 0.215, 0.018, -0.024), (0.235, 0.115, 0.18, 0.014, -0.012),
+                  (0.255, 0.111, 0.172, 0.013, -0.01), (0.32, 0.092, 0.13, 0.01, -0.003), (0.37, 0.065, 0.08, 0.007, 0.002),
+                  (0.395, 0.035, 0.03, 0.004, 0.005)]),
+         [TEAM, TEAM, TEAM, CLOTH, SKY, SKY, SKY, SKY, CLOTH, TEAM, TEAM, TEAM])
+    foil(m, both([(0, -0.235, 0.085, 0.009, 0.015), (0.09, -0.245, 0.068, 0.007, 0.015), (0.135, -0.262, 0.035, 0.004, 0.015)]), SKY)
+    foil(m, [(0.02, -0.2, 0.13, 0.008, 0), (0.08, -0.245, 0.085, 0.007, 0), (0.125, -0.27, 0.055, 0.005, 0), (0.14, -0.285, 0.025, 0.003, 0)],
+         TEAM, upright=True)
     for side in (-1, 1):
-        m.box(0.183, 0.032, 0.052, TEAM, 0.04, -0.018, side*0.365, ry=side*0, vary=0)
-        m.box(0.183, 0.033, 0.016, CLOTH, 0.0400, -0.018, side*0.3426, ry=side*0)
-    m.smooth = True
-    sphere(m, 0.07, "#8a9098", 0.0, 0.0, 0, sx=4.2, sy=1.0, sz=1.0)        # fuselage
-    m.smooth = False
-    m.box(0.18, 0.02, 0.78, "#8a9098", 0.04, -0.02, 0, taper=None, vary=0) # wings
-    for z in (-0.3, 0.3):
-        m.cyl(0.05, 0.05, 0.022, TEAM, 0.04, -0.005, z, seg=12, vary=0)    # roundels
-        m.cyl(0.025, 0.025, 0.024, CLOTH, 0.04, -0.004, z, seg=10, vary=0)
-    m.box(0.08, 0.015, 0.28, "#8a9098", -0.26, 0.01, 0, vary=0)            # tailplane
-    m.box(0.09, 0.1, 0.015, TEAM, -0.27, 0.07, 0, vary=0)                  # fin, team coloured
-    sphere(m, 0.045, GLASS, 0.06, 0.05, 0, sx=1.8, sy=0.9, sz=0.9, vary=0) # canopy
-    m.cyl(0.045, 0.04, 0.05, "#3e4146", 0.29, 0.0, 0, seg=10, rz=-math.pi / 2, vary=0)  # cowling
+        m.cyl(0.043, 0.043, 0.02, TEAM, 0.045, -0.006, side * 0.185, seg=16, vary=0)      # roundels
+        m.cyl(0.024, 0.024, 0.022, CLOTH, 0.045, -0.006, side * 0.185, seg=14, vary=0)
+        for z in (0.135, 0.16):
+            m.cyl(0.006, 0.006, 0.07, "#2a2c30", 0.145, -0.022, side * z, seg=6, rz=-math.pi / 2, vary=0)  # guns
+        for i in range(4):
+            m.box(0.018, 0.012, 0.014, "#4a3a32", 0.165 - i * 0.026, 0.022, side * 0.063, vary=0)  # exhausts
+        m.box(0.008, 0.004, 0.1, SEAM, -0.06, -0.012, side * 0.18, ry=side * 0.12, vary=0)   # flap line
+    # canopy: a windscreen, one frame and a long clear bubble
+    hull(m, [(0.1, 0.062, 0.006, 0.02), (0.055, 0.066, 0.036, 0.034), (0.02, 0.066, 0.043, 0.036),
+             (-0.035, 0.062, 0.035, 0.03), (-0.09, 0.054, 0.012, 0.012)], GLASS, seg=10)
+    hull(m, [(0.058, 0.066, 0.038, 0.037), (0.046, 0.066, 0.042, 0.038)], SEAM, seg=10)
     t = Model("Fighter.tool")  # the propeller: three blades and a spinner
-    t.cyl(0.025, 0.0, 0.05, "#c8453a", 0.02, 0.0, 0, seg=8, rz=-math.pi / 2, vary=0)
+    hull(t, [(-0.012, 0, 0.03, 0.03), (0.012, 0, 0.026, 0.026), (0.035, 0, 0.015, 0.015), (0.048, 0, 0.004, 0.004)], "#d9a93a", seg=10)
     for k in range(3):
-        a = k * 2 * math.pi / 3
-        t.box(0.01, 0.13, 0.025, "#2a2c30", 0.0, math.cos(a) * 0.065, math.sin(a) * 0.065, rx=-a, vary=0)
+        a = k * math.tau / 3
+        t.box(0.01, 0.13, 0.026, "#2a2c30", 0.0, math.cos(a) * 0.08, math.sin(a) * 0.08, rx=a, vary=0, taper=0.7)
+        t.box(0.011, 0.018, 0.02, GOLD, 0.0, math.cos(a) * 0.142, math.sin(a) * 0.142, rx=a, vary=0)
     return dict(body=m, tool=t, tool_at=(0.32, 0.0, 0.0), tool_bone="body", pivots={})
 
 def bomber():
-    """A twin-engine bomber, nose +x. Its tool is the glazed nose (round, so
-    the game's spin doesn't show); the propellers are drawn as discs."""
+    """A twin-engine bomber, nose +x: big engines, a glass nose, a gun turret
+    and twin oval fins. Its tool is the glazed nose (round, so the game's
+    spin doesn't show); the propellers are drawn as blurred blades."""
     m = Model("Bomber")
+    OLIVE, OLIVE2, METAL = "#737c5c", "#59614a", "#33362f"
+    hull(m, [(0.385, 0, 0.062, 0.062), (0.33, 0, 0.082, 0.076), (0.22, 0.004, 0.098, 0.086), (0.0, 0.004, 0.1, 0.088),
+             (-0.17, 0.012, 0.082, 0.07), (-0.32, 0.026, 0.05, 0.042), (-0.43, 0.034, 0.03, 0.026)],
+         [METAL, OLIVE, OLIVE, OLIVE, OLIVE, OLIVE])
+    foil(m, both([(0, 0.16, 0.29, 0.03, 0.01), (0.28, 0.15, 0.25, 0.026, 0.018), (0.44, 0.125, 0.19, 0.018, 0.032),
+                  (0.465, 0.121, 0.182, 0.017, 0.034), (0.56, 0.098, 0.135, 0.012, 0.042), (0.6, 0.07, 0.07, 0.006, 0.046)]),
+         [TEAM, TEAM, CLOTH, OLIVE, OLIVE, OLIVE, OLIVE, CLOTH, TEAM, TEAM])
     for side in (-1, 1):
-        m.box(0.243, 0.032, 0.09, TEAM, 0.03, 0, side*0.556, ry=side*0, vary=0)
-        m.box(0.243, 0.033, 0.016, CLOTH, 0.0300, 0, side*0.5173, ry=side*0)
+        z = side * 0.28
+        hull(m, [(0.27, 0.005, 0.048, 0.048), (0.255, 0.005, 0.062, 0.062), (0.19, 0.005, 0.066, 0.066), (0.18, 0.005, 0.059, 0.059),
+                 (0.02, 0.005, 0.057, 0.052), (-0.1, 0.012, 0.035, 0.03), (-0.17, 0.018, 0.006, 0.006)],
+             [METAL, TEAM, METAL, OLIVE2, OLIVE2, OLIVE2], z=z)                             # engines
+        hull(m, [(0.262, 0.005, 0.022, 0.022), (0.3, 0.005, 0.016, 0.016), (0.318, 0.005, 0.004, 0.004)], GOLD, seg=8, z=z)
+        # Each blade a broad fan in its own shade, as a turning propeller looks.
+        for k in range(3):
+            for j, shade in enumerate(("#565b5e", "#83898b", "#b4b9b8")):
+                a0, a1 = k * math.tau / 3 + j * 0.36, k * math.tau / 3 + (j + 1) * 0.36
+                pts = [(0.015, a0), (0.115, a0), (0.115, a1), (0.015, a1)]
+                loft(m, [[(x, 0.005 + r * math.cos(a), z + r * math.sin(a)) for r, a in pts] for x in (0.284, 0.289)], shade)
+        m.cyl(0.055, 0.055, 0.022, TEAM, 0.045, 0.043, side * 0.395, seg=16, vary=0)         # roundels
+        m.cyl(0.03, 0.03, 0.025, CLOTH, 0.045, 0.043, side * 0.395, seg=14, vary=0)
+        foil(m, [(-0.045, -0.36, 0.06, 0.006, side * 0.2), (0.0, -0.33, 0.12, 0.01, side * 0.2), (0.08, -0.325, 0.135, 0.01, side * 0.2),
+                 (0.14, -0.345, 0.1, 0.007, side * 0.2), (0.165, -0.37, 0.045, 0.004, side * 0.2)], TEAM, upright=True)  # oval fins
+        m.cyl(0.006, 0.006, 0.11, "#2a2c30", -0.155, 0.128, side * 0.016, seg=5, rz=math.pi / 2 - 0.12, vary=0)  # turret guns
+    foil(m, both([(0, -0.31, 0.12, 0.012, 0.035), (0.2, -0.335, 0.095, 0.009, 0.035)]), OLIVE)  # tailplane
+    # cockpit greenhouse with its frames
+    hull(m, [(0.275, 0.07, 0.012, 0.035), (0.225, 0.082, 0.05, 0.052), (0.14, 0.086, 0.052, 0.05), (0.07, 0.085, 0.02, 0.03)], GLASS, seg=10)
+    for x in (0.222, 0.182, 0.142):
+        hull(m, [(x + 0.005, 0.083, 0.054, 0.054), (x - 0.005, 0.083, 0.054, 0.054)], OLIVE2, seg=10)
+    m.cyl(0.05, 0.05, 0.022, OLIVE2, -0.09, 0.1, 0, seg=14, vary=0)
     m.smooth = True
-    sphere(m, 0.095, "#6e7660", 0.0, 0.0, 0, sx=4.4, sy=1.0, sz=1.0)
+    sphere(m, 0.042, GLASS, -0.09, 0.11, 0, seg=12, rings=8)                                   # dorsal turret
+    sphere(m, 0.034, GLASS, -0.435, 0.034, 0, seg=10, rings=6)                                 # tail gunner
     m.smooth = False
-    m.box(0.24, 0.025, 1.2, "#6e7660", 0.03, 0.0, 0, vary=0)               # wings
-    for z in (-0.28, 0.28):
-        m.cyl(0.05, 0.045, 0.26, "#5b624e", 0.1, 0.0, z, seg=10, rz=-math.pi / 2, vary=0)  # engines
-        m.cyl(0.09, 0.09, 0.006, "#c9ced5", 0.24, 0.0, z, seg=14, rz=-math.pi / 2, vary=0)  # prop discs
-        m.cyl(0.055, 0.055, 0.027, TEAM, 0.0, 0.006, z * 1.6, seg=12, vary=0)  # roundels
-        m.cyl(0.028, 0.028, 0.029, CLOTH, 0.0, 0.007, z * 1.6, seg=10, vary=0)
-    m.box(0.1, 0.02, 0.4, "#6e7660", -0.36, 0.02, 0, vary=0)               # tailplane
-    for z in (-0.17, 0.17):
-        m.box(0.1, 0.13, 0.015, TEAM, -0.37, 0.08, z, vary=0)              # twin fins
-    sphere(m, 0.05, GLASS, 0.18, 0.07, 0, sx=1.6, sy=0.8, sz=0.9, vary=0)  # cockpit
-    m.box(0.12, 0.02, 0.1, "#2e2f2a", 0.0, -0.09, 0, vary=0)               # bomb bay doors
+    m.cyl(0.006, 0.006, 0.07, "#2a2c30", -0.49, 0.034, 0, seg=5, rz=math.pi / 2, vary=0)
+    m.box(0.22, 0.012, 0.09, METAL, 0.02, -0.095, 0, vary=0)                                  # bomb bay doors
     t = Model("Bomber.tool")
-    t.ball(0.07, GLASS, 0.0, 0.0, 0, sub=2, sx=1.1, vary=0)
-    return dict(body=m, tool=t, tool_at=(0.4, 0.0, 0.0), tool_bone="body", pivots={})
+    t.smooth = True
+    sphere(t, 0.066, GLASS, 0.0, 0.0, 0, sx=1.25, seg=14, rings=10)
+    t.smooth = False
+    for x, r in ((0.012, 0.0675), (0.05, 0.0545)):
+        hull(t, [(x + 0.004, 0, r, r), (x - 0.004, 0, r, r)], METAL, seg=14)
+    return dict(body=m, tool=t, tool_at=(0.385, 0.0, 0.0), tool_bone="body", pivots={})
 
 def apartment():
     """A Modern home: a concrete block of flats, balconies, a flat roof."""
@@ -1772,90 +2139,234 @@ def apartment():
     return m
 
 def oil_well():
-    """A pumpjack nodding over the oil, and a storage tank."""
+    """A tall timber derrick, a nodding pumpjack with a curved horse head, and
+    a storage tank."""
     m = Model("OilWell")
     foundation(m, 2, col="#5a5248")
-    m.box(0.5, 0.06, 0.25, "#2e2f2a", -0.2, 0.09, 0.2, vary=0)             # base skid
-    for z in (0.12, 0.28):
-        m.box(0.05, 0.6, 0.05, "#3e4146", -0.2, 0.4, z, rx=(0.15 if z > 0.2 else -0.15), vary=0)  # A-frame
-    m.box(0.85, 0.07, 0.07, "#c8453a", -0.15, 0.72, 0.2, rz=0.15, vary=0)  # walking beam
-    m.box(0.12, 0.2, 0.1, "#c8453a", 0.28, 0.66, 0.2, rz=0.15, vary=0)     # horse head
-    m.box(0.02, 0.6, 0.02, "#2a2c30", 0.33, 0.34, 0.2, vary=0)             # polished rod
-    m.box(0.16, 0.16, 0.1, "#2e2f2a", -0.55, 0.42, 0.2, vary=0)            # counterweight
-    m.cyl(0.32, 0.32, 0.55, "#c9ced5", 0.4, 0.33, -0.45, seg=14, vary=0.02)  # storage tank
-    m.cyl(0.33, 0.33, 0.04, "#8a939e", 0.4, 0.62, -0.45, seg=14, vary=0)
-    m.box(0.3, 0.08, 0.02, TEAM, 0.4, 0.38, -0.12, vary=0)
-    m.cyl(0.04, 0.04, 0.6, "#3e4146", -0.25, 0.08, -0.45, seg=6, rz=math.pi / 2, vary=0)  # pipe
-    m.pole_flag(-0.8, -0.7, 1.1)
-    for z in (0.021, 0.379):
-        m.box(0.66, 0.055, 0.068, "#b87a38", -0.2, 0.114, z)
-        for i in range(4):
-            m.box(0.058, 0.057, 0.071, "#393d3d", -0.45 + i*0.15, 0.114, z, ry=0.18)
+    IRON2, RED, PALE = "#3e444b", "#cf4030", "#d3dade"
+    lattice(m, -0.42, -0.4, FLOOR, 1.62, 0.33, 0.08, 5, "#a9743f", leg=0.024, brace=0.012)
+    m.box(0.24, 0.04, 0.24, "#7a5532", -0.42, 1.64, -0.4, vary=0)
+    for z in (-0.45, -0.35):
+        disc(m, -0.42, 1.72, z, 0.06, 0.025, IRON2, seg=12)
+    m.box(0.62, 0.05, 0.62, "#8a6238", -0.42, FLOOR + 0.03, -0.4, vary=0.03)
+    pipe(m, [(-0.42, 0.12, -0.4), (-0.42, 1.66, -0.4)], 0.02, IRON2, seg=6)
+    lathe(m, [(0.06, 0.12), (0.06, 0.2), (0.09, 0.21), (0.09, 0.25), (0.05, 0.26), (0.05, 0.34)], RED, -0.42, -0.4, seg=12)
+    # The pumpjack: skid, posts, beam, horse head, cranks with their weights.
+    z = 0.44
+    m.box(1.15, 0.05, 0.26, IRON2, -0.12, FLOOR + 0.025, z, vary=0)
+    for s in (-1, 1):
+        for x in (-0.14, 0.1):
+            pipe(m, [(x, 0.13, z + s * 0.11), (-0.02, 0.66, z + s * 0.03)], 0.02, "#e2a92c", seg=5)
+    n0 = count(m)
+    m.box(0.86, 0.075, 0.07, RED, 0.02, 0, 0, vary=0)
+    slab(m, [(0.42, -0.05), (0.42, 0.06), (0.47, 0.13), (0.53, 0.12), (0.565, 0.03), (0.57, -0.06), (0.545, -0.16), (0.5, -0.2), (0.47, -0.1)], -0.05, 0.05, RED)
+    disc(m, 0, 0, 0, 0.05, 0.13, IRON2, seg=10)
+    m.bm.verts.ensure_lookup_table()
+    bmesh.ops.transform(m.bm, matrix=Matrix.Translation(P(-0.02, 0.69, z)) @ rot(0, 0, 0.16), verts=m.bm.verts[n0:])
+    m.box(0.2, 0.2, 0.13, "#5a6068", -0.45, 0.24, z, bevel=0.015, vary=0)     # gearbox
+    for s in (-1, 1):
+        disc(m, -0.45, 0.32, z + s * 0.09, 0.035, 0.04, IRON2, seg=8)
+        slab(m, [(-0.47, 0.34), (-0.43, 0.3), (-0.3, 0.39), (-0.27, 0.47), (-0.33, 0.52), (-0.41, 0.48)], z + s * 0.09 - 0.022, z + s * 0.09 + 0.022, "#e2a92c")
+        pipe(m, [(-0.36, 0.42, z + s * 0.11), (-0.43, 0.62, z + s * 0.045)], 0.013, IRON2, seg=5)
+    pipe(m, [(0.53, 0.2, z), (0.53, 0.72, z)], 0.011, PALE, seg=5)               # polished rod
+    lathe(m, [(0.07, FLOOR), (0.07, 0.14), (0.035, 0.15), (0.035, 0.24), (0.05, 0.25), (0.05, 0.29)], IRON2, 0.53, z, seg=10)
+    m.box(0.12, 0.13, 0.13, "#3f7f8a", -0.66, 0.2, z, bevel=0.01, vary=0)        # motor
+    # The tank, with a rail and a ladder, and the line that fills it.
+    tx, tz = 0.5, -0.46
+    lathe(m, [(0.34, FLOOR), (0.34, 0.14), (0.32, 0.15), (0.32, 0.36), (0.325, 0.37), (0.325, 0.5), (0.32, 0.51), (0.32, 0.68), (0.33, 0.69), (0.33, 0.72), (0.18, 0.78), (0.02, 0.8)],
+          [IRON2, IRON2, PALE, PALE, TEAM, TEAM, PALE, IRON2, IRON2, PALE, PALE], tx, tz, seg=20)
+    m.cyl(0.06, 0.06, 0.06, IRON2, tx + 0.1, 0.79, tz, seg=10, vary=0)
+    for s in (-0.035, 0.035):
+        pipe(m, [(tx - 0.12 + s, FLOOR, tz + 0.34), (tx - 0.12 + s, 0.82, tz + 0.31)], 0.008, "#e2a92c", seg=4)
+    for i in range(7):
+        m.box(0.07, 0.01, 0.01, "#e2a92c", tx - 0.12, 0.17 + i * 0.09, tz + 0.338 - i * 0.003, vary=0)
+    pipe(m, [(0.53, 0.2, z), (0.72, 0.2, z), (0.72, 0.2, -0.25)], 0.024, "#e2a92c")
+    pipe(m, [(-0.36, 0.23, -0.4), (0.22, 0.23, -0.4)], 0.024, "#e2a92c")
+    m.pole_flag(0.8, 0.8, 1.0)
     return m
 
+def digger(m, x, y, z, turn, k=1.0):
+    """An excavator reaching down in front of itself (+x before it's turned)."""
+    n0 = count(m)
+    YEL, DARK = "#eeb02c", "#2f3338"
+    tracks(m, 0.15, 0.085, 0.05, [(-0.12, 0.01), (0.12, 0.01), (0.15, 0.035), (0.12, 0.062), (-0.12, 0.062), (-0.15, 0.035)], [(-0.09, 0.035, 0.022), (0.0, 0.035, 0.022), (0.09, 0.035, 0.022)], color="#5a6068")
+    m.cyl(0.07, 0.07, 0.03, DARK, 0, 0.075, 0, seg=12, vary=0)
+    m.box(0.26, 0.085, 0.2, YEL, -0.05, 0.13, 0, bevel=0.015, vary=0)
+    m.box(0.06, 0.1, 0.18, DARK, -0.17, 0.135, 0, bevel=0.012, vary=0)
+    deck(m, [(0.17, -0.06, 0.07, 0.0, 0.095), (0.26, -0.05, 0.045, 0.005, 0.09), (0.275, -0.055, 0.05, 0.0, 0.095)], [GLASS, YEL])
+    pipe(m, [(0.06, 0.14, -0.045), (0.22, 0.32, -0.045), (0.36, 0.3, -0.045)], 0.024, YEL, seg=4)
+    pipe(m, [(0.36, 0.3, -0.045), (0.43, 0.09, -0.045)], 0.02, YEL, seg=4)
+    pipe(m, [(0.1, 0.13, -0.045), (0.24, 0.27, -0.045)], 0.009, "#c9ced5", seg=5)
+    slab(m, [(0.4, 0.11), (0.46, 0.1), (0.47, 0.03), (0.42, 0.0), (0.36, 0.03), (0.4, 0.05)], -0.085, -0.005, DARK)
+    return put(m, n0, x, y, z, turn, k)
+
+
 def bauxite_mine():
-    """An open pit of red-brown earth with a conveyor and a small smelter."""
+    """An open pit cut in steps through red earth, an excavator working on its
+    rim, and a conveyor up to the smelter with its silver silo."""
     m = Model("BauxiteMine")
     foundation(m, 2, col="#7a5a46")
-    m.cyl(0.6, 0.45, 0.06, "#8a4a32", -0.2, 0.08, 0.15, seg=12, vary=0.04)  # the pit
-    m.cyl(0.42, 0.3, 0.05, "#6e3a28", -0.2, 0.1, 0.15, seg=12, vary=0.04)
-    for x, z, r in ((0.55, 0.55, 0.18), (0.68, 0.3, 0.12)):
-        m.cyl(r, 0.0, r, "#b86a4a", x, 0.06 + r * 0.5, z, seg=7, vary=0.08)
-    m.box(0.9, 0.04, 0.1, "#3e4146", 0.2, 0.35, -0.3, rz=0.35, vary=0)      # conveyor
-    for x in (-0.15, 0.55):
-        m.box(0.03, 0.4, 0.03, "#3e4146", x, 0.2, -0.3, vary=0)
-    m.box(0.45, 0.5, 0.4, "#9a958a", 0.55, 0.31, -0.55, vary=0.03)          # smelter
-    m.cyl(0.07, 0.06, 0.6, "#7a7468", 0.68, 0.85, -0.62, seg=8, vary=0)
-    m.box(0.25, 0.04, 0.15, "#d7dde4", 0.2, 0.08, 0.7, vary=0)              # aluminum ingots
-    m.box(0.25, 0.04, 0.15, "#c9ced5", 0.2, 0.12, 0.7, vary=0)
-    m.pole_flag(-0.8, -0.7, 1.1)
-    # Irregular exposed cuts around the pit rim.
+    px, pz = -0.24, 0.2
+    steps = [(0.68, FLOOR - 0.01), (0.61, 0.33), (0.53, 0.35), (0.5, 0.25), (0.4, 0.25), (0.37, 0.17), (0.27, 0.17), (0.24, 0.105), (0.02, 0.1)]
+    seg, wob = 22, [random.uniform(0.95, 1.04) for _ in range(22)]
+    loft(m, [[(px + r * wob[i] * math.cos(i * math.tau / seg), y, pz + r * wob[i] * math.sin(i * math.tau / seg)) for i in range(seg)] for r, y in steps],
+         ["#a34a2c", "#c8653a", "#8e3b24", "#d97a45", "#8e3b24", "#d97a45", "#7e3220", "#b9532f"], vary=0.07, smooth=False)
+    for i in range(6):
+        a, d = random.random() * 6.28, random.uniform(0.05, 0.2)
+        m.rock(0.05, "#e08a55", px + d * math.cos(a), 0.1, pz + d * math.sin(a))
+    digger(m, -0.67, 0.34, 0.5, 0.55, 1.05)
+    # The smelter: a brick block, a round silver silo and a stack.
+    m.box(0.52, 0.42, 0.44, "#b0563c", 0.6, FLOOR + 0.21, -0.62, vary=0.02)
+    vault(m, 0.6, 0.51, -0.86, -0.38, 0.28, 0.12, "#5b6770")
+    for i in range(3):
+        m.box(0.09, 0.14, 0.02, "#ffb04a", 0.45 + i * 0.15, 0.3, -0.395, vary=0)
+    lathe(m, [(0.17, FLOOR), (0.17, 0.3), (0.175, 0.31), (0.175, 0.43), (0.17, 0.44), (0.17, 0.95), (0.12, 1.04), (0.03, 1.08)], ["#d9dfe4", "#d9dfe4", TEAM, TEAM, "#d9dfe4", "#aab3bb", "#aab3bb"], 0.13, -0.7, seg=16)
+    lathe(m, [(0.06, 0.5), (0.05, 1.18), (0.065, 1.19), (0.065, 1.24), (0.04, 1.24), (0.04, 1.2)], ["#8a7f74", "#4a5058", "#4a5058", "#4a5058", "#1e1e22"], 0.76, -0.74, seg=12)
+    # Conveyor from the pit's rim to the top of the silo.
+    a, b = (0.02, 0.36, 0.02), (0.13, 1.12, -0.6)
+    pipe(m, [a, b], 0.04, "#4a5058", seg=4)
     for i in range(7):
-        a = 0.98 + i*0.39
-        m.box(0.19, 0.11 + i%3*0.052, 0.12, "#ca7242", -0.2 + math.sin(a)*0.51,
-              0.126, 0.15 + math.cos(a)*0.51, ry=a, taper=0.78)
+        f = (i + 0.4) / 7
+        m.rock(0.045, "#d97a45", a[0] + (b[0] - a[0]) * f, a[1] + 0.02 + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f, flat=0.9)
+    for s in (-0.1, 0.1):
+        pipe(m, [(0.08 + s, FLOOR, -0.34), (0.07, 0.72, -0.28)], 0.014, "#4a5058", seg=4)
+    # Aluminum ingots, stacked crosswise and shining.
+    for k in range(4):
+        for i in range(3):
+            if k % 2: m.box(0.3, 0.05, 0.08, "#e6ebef", 0.68, FLOOR + 0.03 + k * 0.053, 0.44 + i * 0.105, bevel=0.01, vary=0.04)
+            else: m.box(0.08, 0.05, 0.3, "#d3dae0", 0.575 + i * 0.105, FLOOR + 0.03 + k * 0.053, 0.545, bevel=0.01, vary=0.04)
+    heap(m, 0.68, 0.0, 0.18, 0.18, "#d06a3c", seg=9)
+    m.pole_flag(-0.8, -0.76, 1.1)
     return m
 
 
 def haber_bosch():
-    """A chemical works: tall reactor columns, pipes and spherical tanks."""
+    """A chemical works: a tall reactor in a steel frame beside a thinner
+    column, joined by thick yellow pipes to a round ammonia tank and the
+    compressor house."""
     m = Model("HaberBosch")
     foundation(m, 2, col=CONCRETE)
-    for x, h in ((-0.45, 1.3), (-0.15, 1.0)):
-        m.cyl(0.13, 0.13, h, "#c9ced5", x, h / 2 + 0.06, -0.35, seg=12, vary=0.02)
-        for t in (0.33, 0.87):
-            m.cyl(0.134, 0.134, 0.09, "#387e84", x, h*t+0.06, -0.35, seg=12, caps=False)
-        m.cyl(0.14, 0.14, 0.04, "#8a939e", x, h + 0.06, -0.35, seg=12, vary=0)
-    m.ball(0.22, "#d7dde4", 0.4, 0.32, 0.35, sub=2, vary=0)                 # spherical tank
+    STEEL, TEAL, FRAME, YELLOW = "#cfd6dc", "#2f8a8c", "#4a5058", "#e2a92c"
+    # The reactor: a thick steel vessel with teal bands and a flanged head.
+    x, z = -0.42, -0.36
+    m.cyl(0.25, 0.23, 0.1, "#8d897e", x, FLOOR + 0.05, z, seg=16)
+    body = [(0.17, 0.18), (0.19, 0.2), (0.19, 0.42), (0.19, 0.52), (0.19, 1.0), (0.19, 1.1), (0.19, 1.34), (0.225, 1.35), (0.225, 1.41)]
+    head = [(0.19, 1.42), (0.165, 1.5), (0.11, 1.56), (0.05, 1.585), (0.05, 1.68)]
+    lathe(m, body + head, [STEEL, STEEL, TEAL, STEEL, TEAL, STEEL, STEEL, FRAME, FRAME] + [STEEL] * 3 + [FRAME], x, z)
+    # The frame round it: four legs, two walkways with railings, braces.
+    g = 0.29
     for sx in (-1, 1):
         for sz in (-1, 1):
-            m.box(0.025, 0.2, 0.025, "#3e4146", 0.4 + sx * 0.13, 0.12, 0.35 + sz * 0.13, vary=0)
-    m.box(0.5, 0.4, 0.4, "#a8a294", 0.35, 0.26, -0.4, vary=0.02)           # control house
-    for y in (0.5, 0.75):
-        m.cyl(0.025, 0.025, 0.9, "#8a6a4a", -0.1, y, 0.0, seg=6, rz=math.pi / 2, vary=0)  # pipes
-    m.cyl(0.025, 0.025, 0.6, "#c8453a", -0.45, 0.3, 0.2, seg=6, vary=0)
-    m.box(0.3, 0.12, 0.03, TEAM, 0.35, 0.36, -0.19, vary=0)
-    m.pole_flag(-0.8, 0.7, 1.0)
+            m.box(0.036, 1.2, 0.036, FRAME, x + sx * g, 0.69, z + sz * g, vary=0)
+    for y in (0.72, 1.24):
+        for s in (-1, 1):
+            m.box(g * 2 + 0.1, 0.025, 0.11, "#7b838c", x, y, z + s * g, vary=0.03)
+            m.box(0.11, 0.025, g * 2 + 0.1, "#7b838c", x + s * g, y, z, vary=0.03)
+        e = g + 0.045
+        pipe(m, [(x - e, y + 0.12, z - e), (x + e, y + 0.12, z - e), (x + e, y + 0.12, z + e), (x - e, y + 0.12, z + e)], 0.009, YELLOW, seg=5, closed=True)
+        for sx in (-1, 1):
+            for sz in (-1, 1):
+                m.box(0.014, 0.12, 0.014, YELLOW, x + sx * e, y + 0.06, z + sz * e, vary=0)
+    for a, b in ((0.12, 0.7), (0.74, 1.22)):
+        pipe(m, [(x - g, a, z + g), (x + g, b, z + g)], 0.011, FRAME, seg=5)
+        pipe(m, [(x + g, a, z + g), (x - g, b, z + g)], 0.011, FRAME, seg=5)
+        pipe(m, [(x - g, a, z - g), (x - g, b, z + g)], 0.011, FRAME, seg=5)
+        pipe(m, [(x + g, a, z + g), (x + g, b, z - g)], 0.011, FRAME, seg=5)
+    # The thinner column, for scrubbing the gas.
+    cx, cz = 0.14, -0.5
+    m.cyl(0.15, 0.14, 0.08, "#8d897e", cx, FLOOR + 0.04, cz, seg=14)
+    lathe(m, [(0.1, 0.17), (0.1, 0.36), (0.1, 0.43), (0.1, 0.78), (0.1, 0.85), (0.1, 1.12), (0.07, 1.18), (0.03, 1.2)],
+          [STEEL, TEAL, STEEL, TEAL, STEEL, STEEL, STEEL], cx, cz, seg=14)
+    hoop(m, cx, 0.62, cz, 0.13, 0.012, FRAME); hoop(m, cx, 0.98, cz, 0.13, 0.012, FRAME)
+    # The ammonia tank: a smooth ball on legs with a girdle and a team band.
+    tx, tz = 0.46, 0.42
+    m.smooth = True
+    sphere(m, 0.29, "#eceff0", tx, 0.5, tz, seg=20, rings=12)
+    m.smooth = False
+    lathe(m, [(0.286, 0.455), (0.296, 0.46), (0.296, 0.54), (0.286, 0.545)], TEAM, tx, tz, seg=20)
+    for i in range(6):
+        a = (i + 0.5) * math.tau / 6
+        pipe(m, [(tx + 0.3 * math.cos(a), FLOOR, tz + 0.3 * math.sin(a)), (tx + 0.27 * math.cos(a), 0.47, tz + 0.27 * math.sin(a))], 0.017, FRAME, seg=6)
+    m.cyl(0.05, 0.05, 0.05, FRAME, tx, 0.8, tz, seg=10, vary=0)
+    # The compressor house, with a round roof and lit windows.
+    hx, hz = 0.58, -0.36
+    m.box(0.5, 0.3, 0.56, "#a4553b", hx, FLOOR + 0.15, hz, vary=0.02)
+    arc = [(math.cos(i * math.pi / 8) * 0.275, math.sin(i * math.pi / 8) * 0.17) for i in range(9)]
+    loft(m, [[(hx + a, 0.385 + b, hz + d) for a, b in arc] for d in (-0.31, 0.31)], "#5b6770")
+    for i in range(3):
+        m.box(0.09, 0.13, 0.02, "#f0c862", hx - 0.15 + i * 0.15, 0.25, hz + 0.285, vary=0)
+    m.box(0.02, 0.14, 0.3, "#f0c862", hx + 0.252, 0.25, hz, vary=0)
+    # Gas goes from the reactor's head to the column, and on to the tank.
+    Y = 0.034
+    pipe(m, [(x, 1.66, z), (x, 1.75, z), (cx, 1.75, z), (cx, 1.75, cz), (cx, 1.18, cz)], Y, YELLOW)
+    pipe(m, [(cx, 0.28, cz), (cx, 0.28, 0.02), (cx, 0.92, 0.02), (tx, 0.92, 0.02), (tx, 0.92, tz), (tx, 0.8, tz)], Y, YELLOW)
+    pipe(m, [(x, 0.3, z), (x, 0.3, 0.3), (tx - 0.26, 0.3, 0.3)], 0.028, "#c9503a")
+    m.box(0.05, 0.22, 0.05, FRAME, x, 0.19, 0.22, vary=0)
+    # Gas bottles lying in a rack by the gate.
+    for i, (dx, dy) in enumerate([(-0.13, 0), (0, 0), (0.13, 0), (-0.065, 0.11), (0.065, 0.11)]):
+        r, bx, by = 0.06, -0.48 + dx, FLOOR + 0.07 + dy
+        loft(m, [[(bx + r * k * math.cos(a), by + r * k * math.sin(a), d) for a in (j * math.tau / 10 for j in range(10))]
+                 for d, k in ((0.44, 0.5), (0.47, 0.95), (0.7, 1), (0.74, 0.6), (0.78, 0.3))],
+             [TEAL if i % 2 else STEEL] * 3 + [YELLOW])
+    m.pole_flag(-0.8, 0.8, 1.0)
     return m
 
 
 def tank_works():
-    """A big assembly hall with a gantry crane and a tank rolling out."""
+    """Twin round-roofed assembly halls; a finished tank drives out of one,
+    and a gantry crane lowers a turret onto the next."""
     m = Model("TankWorks")
     foundation(m, 3, col=CONCRETE)
-    m.box(2.3, 1.0, 1.4, "#8a8a7c", 0, 0.56, -0.3, vary=0.02)
-    m.box(2.32, 0.08, 1.42, "#5b5e52", 0, 1.1, -0.3, vary=0)
-    for k in range(4):
-        m.box(0.5, 0.05, 1.42, "#6e7066", -0.86 + k * 0.57, 1.18, -0.3, rx=0.0, vary=0)
-    m.box(0.9, 0.75, 0.03, "#3e4146", -0.4, 0.44, 0.415, vary=0)           # the big door
-    m.box(0.6, 0.18, 0.03, TEAM, 0.65, 0.85, 0.415, vary=0)
-    for x in (0.55, 1.05):  # an outdoor gantry crane
-        m.box(0.05, 0.9, 0.05, "#c8a23a", x, 0.5, 0.8, vary=0)
-    m.box(0.6, 0.06, 0.06, "#c8a23a", 0.8, 0.95, 0.8, vary=0)
-    m.box(0.012, 0.3, 0.012, "#2a2c30", 0.8, 0.78, 0.8, vary=0)
-    m.box(0.5, 0.12, 0.3, OLIVE, -0.4, 0.13, 0.85, bevel=0.02, vary=0)    # a hull outside
-    m.pole_flag(-1.35, 1.25, 1.2)
-    cornice(m, 0, 0.997, 0.4, 2.23, "#465958", 2, 0.68)
+    WALL, ROOF, RIB, YEL = "#8c9186", "#64706a", "#4c5752", "#e2a92c"
+    for x, lit in ((-0.6, True), (0.6, False)):
+        m.box(1.16, 0.66, 1.42, WALL, x, FLOOR + 0.33, -0.48, vary=0.015)
+        vault(m, x, 0.74, -1.21, 0.25, 0.6, 0.42, ROOF, seg=12)
+        for z in (-1.22, -0.86, -0.5, -0.14, 0.24):                          # roof ribs
+            arc = [(x + 0.615 * math.cos(i * math.pi / 12), 0.74 + 0.435 * math.sin(i * math.pi / 12), z) for i in range(13)]
+            pipe(m, arc, 0.022, RIB, seg=5)
+        for i in range(4):                                                   # skylights along the crown
+            m.box(0.32, 0.03, 0.2, "#a9cbd6", x, 1.163, -1.04 + i * 0.36, vary=0)
+        # the end wall: a fan window over a wide door
+        fan = [(x + 0.44 * math.cos(i * math.pi / 10), 0.8 + 0.27 * math.sin(i * math.pi / 10)) for i in range(11)]
+        slab(m, fan, 0.24, 0.265, "#8fb6c4")
+        for i in range(1, 6):
+            a = i * math.pi / 6
+            pipe(m, [(x, 0.8, 0.27), (x + 0.44 * math.cos(a), 0.8 + 0.27 * math.sin(a), 0.27)], 0.01, RIB, seg=4)
+        m.box(1.0, 0.09, 0.06, TEAM, x, 0.745, 0.255, vary=0)
+        m.box(0.8, 0.57, 0.03, "#22262a" if lit else "#5d686e", x, FLOOR + 0.285, 0.24, vary=0)
+        if lit:
+            for sx in (-1, 1):
+                m.box(0.05, 0.57, 0.36, "#5d686e", x + sx * 0.43, FLOOR + 0.285, 0.42, vary=0)   # doors folded open
+                m.box(0.04, 0.05, 0.02, "#ffc25a", x + sx * 0.25, 0.56, 0.26, vary=0)
+        else:
+            for i in range(5):
+                m.box(0.8, 0.012, 0.035, RIB, x, 0.18 + i * 0.1, 0.242, vary=0)
+            for i in range(8):
+                m.box(0.1, 0.05, 0.036, YEL if i % 2 else "#2a2c30", x - 0.35 + i * 0.1, FLOOR + 0.03, 0.242, vary=0)
+    # The tank driving out.
+    n0 = count(m)
+    tank_hull(m, links=0.13)
+    pipe(m, [(0.12, 0.38, 0), (0.5, 0.38, 0)], 0.024, "#3e4146", seg=8)
+    put(m, n0, -0.6, FLOOR, 0.78, -math.pi / 2, 1.15)
+    for s in (-1, 1):
+        m.box(0.03, 0.006, 0.95, "#e8e2cf", -0.6 + s * 0.42, FLOOR + 0.005, 0.8, vary=0)
+    # The gantry, with a turret on the hook over a waiting hull.
+    n0 = count(m)
+    tank_hull(m, turret=False, links=0.13)
+    m.cyl(0.13, 0.13, 0.02, "#22262a", -0.02, 0.29, 0, seg=14, vary=0)
+    put(m, n0, 0.62, FLOOR, 0.82, 0, 1.1)
+    for sx in (-1, 1):
+        x = 0.62 + sx * 0.56
+        for s in (-1, 1):
+            pipe(m, [(x, FLOOR, 0.82 + s * 0.24), (x, 1.12, 0.82 + s * 0.05)], 0.026, YEL, seg=4)
+        pipe(m, [(x, 0.5, 0.65), (x, 0.5, 0.99)], 0.018, YEL, seg=4)
+    m.box(1.24, 0.09, 0.09, YEL, 0.62, 1.16, 0.82, vary=0)
+    m.box(0.16, 0.1, 0.16, "#2a2c30", 0.6, 1.17, 0.82, vary=0)
+    for s in (-1, 1):
+        pipe(m, [(0.6, 1.12, 0.82), (0.6 + s * 0.1, 0.82, 0.82)], 0.007, "#2a2c30", seg=4)
+    loft(m, [[(0.6 + r * 1.25 * math.cos(a), y, 0.82 + r * math.sin(a)) for a in (i * math.tau / 14 for i in range(14))]
+             for r, y in ((0.13, 0.66), (0.16, 0.69), (0.16, 0.73), (0.13, 0.81), (0.08, 0.83))], ["#59653d", TEAM, "#6d7a4b", "#6d7a4b"])
+    m.pole_flag(-1.32, 1.28, 1.2)
     return m
 
 def airfield():
@@ -1929,46 +2440,92 @@ def bauxite():
 URANIUM_GREEN = "#9ed14a"
 
 def rocket_artillery():
-    """A truck carrying a rack of rockets. The rack is its tool (it kicks
-    when it fires); no skeleton."""
+    """A six-wheeled truck with a bonnet and a rounded cab, carrying a rack of
+    red-tipped rockets. The rack is its tool (it kicks when it fires); no
+    skeleton."""
     m = Model("RocketArtillery")
-    for side in (-1, 1):
-        m.box(0.216, 0.04, 0.021, TEAM, 0.3, 0.251, side*0.15, vary=0)
-        m.box(0.15, 0.083, 0.017, "#426276", 0.31, 0.336, side*0.15)
-    for x in (-0.25, 0.0, 0.3):
-        for z in (-0.17, 0.17):
-            m.cyl(0.08, 0.08, 0.06, "#1e1e22", x, 0.08, z, seg=10, rx=math.pi / 2, vary=0)
-    m.box(0.8, 0.08, 0.3, "#3a3d30", 0.0, 0.17, 0, vary=0)                # chassis
-    m.box(0.22, 0.22, 0.3, OLIVE, 0.3, 0.3, 0, bevel=0.02, vary=0)        # cab
-    m.box(0.02, 0.1, 0.24, GLASS, 0.41, 0.34, 0, vary=0)
-    m.box(0.12, 0.04, 0.14, TEAM, 0.3, 0.42, 0, vary=0)
-    m.box(0.45, 0.06, 0.3, OLIVE2, -0.15, 0.24, 0, vary=0)                # bed
-    t = Model("RocketArtillery.tool")  # the launcher: a box of rocket tubes, raised
-    t.box(0.5, 0.16, 0.26, OLIVE2, 0.12, 0.0, 0, rz=0.4, vary=0)
-    for r in range(2):
-        for c in range(4):
-            t.cyl(0.025, 0.025, 0.02, "#1e1e22", 0.355, 0.1 - r * 0.06 + 0.0, -0.09 + c * 0.06, seg=6, rz=-math.pi / 2 + 0.4, vary=0)
+    A, B, DARK = "#6d7a4b", "#59653d", "#2a2c28"
+    for x in (-0.3, -0.13, 0.29):
+        for s in (-1, 1):
+            disc(m, x, 0.078, s * 0.158, 0.078, 0.055, "#1e1e22", seg=14)
+            disc(m, x, 0.078, s * 0.188, 0.04, 0.012, B, seg=10)
+            disc(m, x, 0.078, s * 0.196, 0.014, 0.012, DARK, seg=6)
+            # a round mudguard over each wheel
+            arc = [(i * math.pi / 6, r) for r in (0.092, 0.104) for i in (range(0, 7) if r < 0.1 else range(6, -1, -1))]
+            slab(m, [(x + r * math.cos(a), 0.085 + r * math.sin(a)) for a, r in arc], s * 0.125, s * 0.196, A)
+    m.box(0.8, 0.06, 0.16, DARK, 0.0, 0.14, 0, vary=0)                      # chassis
+    # bonnet and cab
+    loft(m, [[(x, 0.16, -w), (x, 0.16, w), (x, h - 0.03, w), (x, h, w - 0.035), (x, h, 0.035 - w), (x, h - 0.03, -w)]
+             for x, h, w in ((0.24, 0.305, 0.115), (0.36, 0.295, 0.105), (0.42, 0.275, 0.09))], A)
+    m.box(0.014, 0.08, 0.13, DARK, 0.423, 0.215, 0, vary=0)                 # radiator
+    m.box(0.02, 0.03, 0.3, B, 0.432, 0.15, 0, vary=0)
+    for s in (-1, 1):
+        m.cyl(0.02, 0.02, 0.03, "#fff0b8", 0.405, 0.225, s * 0.125, seg=10, rz=-math.pi / 2, vary=0)
+    deck(m, [(0.17, 0.05, 0.25, -0.15, 0.15), (0.32, 0.05, 0.25, -0.15, 0.15), (0.42, 0.06, 0.215, -0.135, 0.135), (0.44, 0.08, 0.19, -0.11, 0.11)], [A, GLASS, TEAM])
+    for x, d in ((0.055, 0.15), (0.24, 0.02)):                              # window posts
+        for s in (-1, 1):
+            m.box(0.02, 0.11, 0.02, A, x if d > 0.1 else 0.232, 0.37, s * 0.144, rz=0 if d > 0.1 else 0.33, rx=s * -0.1, vary=0)
+    m.box(0.012, 0.11, 0.016, A, 0.233, 0.37, 0, rz=0.33, vary=0)
+    for s in (-1, 1):
+        m.box(0.13, 0.05, 0.012, TEAM, 0.15, 0.265, s * 0.153, vary=0)      # doors in team colour
+        pipe(m, [(-0.01, 0.16, s * 0.12), (0.03, 0.16, s * 0.12)], 0.035, B, seg=8)
+    m.box(0.46, 0.03, 0.31, B, -0.2, 0.205, 0, vary=0)                      # bed
+    m.box(0.46, 0.035, 0.012, TEAM, -0.2, 0.215, 0.158, vary=0); m.box(0.46, 0.035, 0.012, TEAM, -0.2, 0.215, -0.158, vary=0)
+    m.cyl(0.09, 0.075, 0.05, DARK, -0.2, 0.245, 0, seg=12, vary=0)          # turntable
+    t = Model("RocketArtillery.tool")   # rails, raised, with two layers of four rockets
+    tilt = 0.4
+    along = lambda d, up: (0.12 + d * math.cos(tilt) - up * math.sin(tilt), d * math.sin(tilt) + up * math.cos(tilt))
+    for d in (-0.2, 0.0, 0.19):
+        for up in (-0.055, 0.03, 0.115):
+            x, y = along(d, up)
+            t.box(0.022, 0.016, 0.27, B, x, y, 0, rz=tilt, vary=0)
+        for s in (-1, 1):
+            x, y = along(d, 0.03)
+            t.box(0.022, 0.18, 0.016, B, x, y, s * 0.135, rz=tilt, vary=0)
+    for up in (-0.012, 0.072):
+        for i in range(4):
+            z = -0.096 + i * 0.064
+            rings = []
+            for d, r in ((-0.27, 0.018), (-0.262, 0.025), (0.2, 0.025), (0.24, 0.024), (0.285, 0.014), (0.305, 0.003)):
+                cx, cy = along(d, up)
+                rings.append([(cx - r * math.sin(a) * math.sin(tilt), cy + r * math.sin(a) * math.cos(tilt), z + r * math.cos(a)) for a in (j * math.tau / 8 for j in range(8))])
+            loft(t, rings, ["#2a2c28", "#dcdccf", "#d0402e", "#d0402e", "#d0402e"])
     return dict(body=m, tool=t, tool_at=(-0.2, 0.3, 0.0), tool_bone="body", pivots={})
 
 def jet():
-    """A swept-wing jet fighter, nose +x. Its tool is the round intake cone,
-    so the game's spin doesn't show. No skeleton."""
+    """A swept-wing jet fighter, nose +x: air intakes at its shoulders, a tall
+    raked fin, a glowing exhaust and its four missiles under the wings. Its
+    tool is the round nose cone, so the game's spin doesn't show. No skeleton."""
     m = Model("Jet")
+    SKIN2, PANEL, DARK = "#a9b1ba", "#7d858f", "#2a2c30"
+    hull(m, [(0.32, 0, 0.032, 0.034), (0.24, 0.004, 0.047, 0.046), (0.12, 0.008, 0.057, 0.054), (-0.02, 0.008, 0.06, 0.062),
+             (-0.18, 0.006, 0.058, 0.066), (-0.3, 0.004, 0.052, 0.054), (-0.31, 0.004, 0.05, 0.052), (-0.385, 0.004, 0.037, 0.037)],
+         [SKIN2, SKIN2, SKIN2, SKIN2, SKIN2, PANEL, DARK], seg=14)
+    m.cyl(0.031, 0.031, 0.006, "#ff8a3a", -0.387, 0.004, 0, seg=14, rz=math.pi / 2, vary=0)    # exhaust glow
+    m.cyl(0.016, 0.016, 0.006, "#ffe0a0", -0.389, 0.004, 0, seg=12, rz=math.pi / 2, vary=0)
+    foil(m, both([(0, 0.1, 0.33, 0.017, 0.0), (0.06, 0.08, 0.31, 0.016, 0.0), (0.25, -0.075, 0.2, 0.01, -0.004),
+                  (0.27, -0.091, 0.188, 0.009, -0.004), (0.36, -0.17, 0.13, 0.006, -0.006), (0.375, -0.195, 0.095, 0.004, -0.006)]),
+         [TEAM, TEAM, CLOTH, SKIN2, SKIN2, SKIN2, SKIN2, CLOTH, TEAM, TEAM])
+    foil(m, both([(0, -0.235, 0.13, 0.01, 0.012), (0.05, -0.25, 0.12, 0.009, 0.012), (0.17, -0.335, 0.065, 0.005, 0.012)]), SKIN2)
+    foil(m, [(0.03, -0.09, 0.27, 0.012, 0), (0.08, -0.17, 0.185, 0.01, 0), (0.2, -0.29, 0.1, 0.006, 0), (0.215, -0.31, 0.07, 0.004, 0)],
+         TEAM, upright=True)
     for side in (-1, 1):
-        m.box(0.303, 0.032, 0.055, TEAM, -0.134, -0.01, side*0.322, ry=side*0.6, vary=0)
-        m.box(0.303, 0.033, 0.016, CLOTH, -0.1175, -0.01, side*0.2984, ry=side*0.6)
-    m.smooth = True
-    sphere(m, 0.07, "#9aa1aa", 0.0, 0.0, 0, sx=5.0, sy=0.9, sz=1.0)
-    m.smooth = False
-    for z in (-1, 1):
-        m.box(0.3, 0.02, 0.36, "#9aa1aa", -0.05, -0.01, z * 0.2, ry=z * 0.6, vary=0)   # swept wings
-        m.box(0.1, 0.015, 0.14, "#9aa1aa", -0.3, 0.01, z * 0.08, ry=z * 0.6, vary=0)    # tailplanes
-        m.cyl(0.045, 0.045, 0.02, TEAM, -0.08, 0.005, z * 0.25, seg=12, vary=0)
-    m.box(0.16, 0.14, 0.015, TEAM, -0.3, 0.09, 0, rz=0.4, vary=0)          # fin
-    sphere(m, 0.04, GLASS, 0.14, 0.05, 0, sx=2.2, sy=0.9, sz=0.9, vary=0)  # canopy
-    m.cyl(0.05, 0.05, 0.04, "#2a2c30", -0.36, 0.0, 0, seg=10, rz=-math.pi / 2, vary=0)  # exhaust
+        hull(m, [(0.125, 0.006, 0.036, 0.022), (0.12, 0.006, 0.041, 0.027), (0.02, 0.006, 0.043, 0.03), (-0.16, 0.004, 0.02, 0.01)],
+             [DARK, PANEL, SKIN2], seg=10, z=side * 0.06)                                      # intakes
+        m.cyl(0.043, 0.043, 0.018, TEAM, -0.09, 0.006, side * 0.17, seg=16, vary=0)
+        m.cyl(0.023, 0.023, 0.02, CLOTH, -0.09, 0.006, side * 0.17, seg=14, vary=0)
+        for z, x in ((0.125, 0.06), (0.225, -0.02)):                                          # two missiles a side
+            m.box(0.07, 0.022, 0.01, PANEL, x - 0.05, -0.02, side * z, vary=0)
+            hull(m, [(x + 0.085, -0.036, 0.003, 0.003), (x + 0.06, -0.036, 0.012, 0.012), (x + 0.045, -0.036, 0.013, 0.013),
+                     (x - 0.11, -0.036, 0.013, 0.013)], ["#d0402e", "#d0402e", "#f1efe8"], seg=8, z=side * z)
+            m.box(0.03, 0.05, 0.004, PANEL, x - 0.095, -0.036, side * z, rx=math.pi / 4, vary=0)
+            m.box(0.03, 0.05, 0.004, PANEL, x - 0.095, -0.036, side * z, rx=-math.pi / 4, vary=0)
+    hull(m, [(0.235, 0.044, 0.006, 0.014), (0.185, 0.05, 0.032, 0.03), (0.13, 0.054, 0.04, 0.033), (0.07, 0.056, 0.03, 0.028),
+             (-0.01, 0.055, 0.012, 0.014)], [GLASS, GLASS, GLASS, PANEL], seg=10)              # canopy
+    hull(m, [(0.176, 0.051, 0.036, 0.034), (0.167, 0.051, 0.037, 0.0345)], PANEL, seg=10)
     t = Model("Jet.tool")
-    t.cyl(0.05, 0.0, 0.1, "#3e4146", 0.02, 0.0, 0, seg=10, rz=-math.pi / 2, vary=0)
+    hull(t, [(-0.02, 0, 0.0325, 0.0345), (0.03, 0, 0.025, 0.026), (0.075, 0, 0.012, 0.012), (0.09, 0, 0.004, 0.004), (0.13, 0, 0.003, 0.003)],
+         [DARK, DARK, DARK, PANEL], seg=14)
     return dict(body=m, tool=t, tool_at=(0.34, 0.0, 0.0), tool_bone="body", pivots={})
 
 def tower_block():
@@ -2007,81 +2564,242 @@ def tower_block():
     return m
 
 def uranium_mine():
+    """A concrete tunnel mouth glowing green in a dark outcrop studded with
+    crystals, a cart of ore on rails, a filter stack and yellow drums."""
     m = Model("UraniumMine")
     foundation(m, 2, col="#6a6258")
-    m.box(0.7, 0.45, 0.6, "#a8a294", -0.3, 0.29, -0.3, vary=0.03)           # sealed building
-    m.box(0.72, 0.06, 0.62, "#5b5e52", -0.3, 0.54, -0.3, vary=0)
-    m.box(0.3, 0.3, 0.03, "#2a2c30", -0.3, 0.23, 0.01, vary=0)
-    m.cyl(0.08, 0.08, 0.02, "#f4c542", -0.3, 0.45, 0.02, seg=10, rx=math.pi / 2, vary=0)  # warning sign
-    m.cyl(0.03, 0.03, 0.022, "#1e1e22", -0.3, 0.45, 0.025, seg=8, rx=math.pi / 2, vary=0)
-    for x in (0.5, 0.7):
-        for z in (0.4, 0.6):
-            m.cyl(0.08, 0.08, 0.2, "#f4c542", x, 0.16, z, seg=10, vary=0)     # yellow drums
-            m.cyl(0.081, 0.081, 0.02, "#1e1e22", x, 0.2, z, seg=10, vary=0)
-    for x, z, r in ((0.45, -0.45, 0.2), (0.7, -0.25, 0.14)):
-        m.rock(r, "#5b5a3a", x, 0.05, z, flat=0.6, vary=0.08)
-    m.ball(0.04, URANIUM_GREEN, 0.5, 0.2, -0.4, sub=1, vary=0)
-    for k in range(3):
-        m.box(0.03, 0.03, 0.9, "#3e4146", -0.75 + k * 0.25, 0.08, 0.5, vary=0)  # fence posts / rails
-    m.pole_flag(-0.8, 0.7, 1.1)
-    cornice(m, -0.3, 0.491, 0, 0.65, "#707a41", 1, 0.35)
+    DARK, YEL, GLOW, PALE = "#23262a", "#f4c02e", "#c6ff5a", "#c9c5b8"
+    for x, z, r, h, c in ((-0.45, -0.52, 0.42, 1.25, "#4a514d"), (0.1, -0.62, 0.36, 1.0, "#555c56"), (-0.72, -0.2, 0.26, 0.95, "#5c635c"), (0.38, -0.55, 0.26, 0.75, "#4a514d"), (-0.24, -0.44, 0.38, 1.35, "#515853")):
+        m.boulder(r, c, x, FLOOR - 0.02, z, flat=h, vary=0.09)
+    def crystal(x, y, z, r, h, lean, turn):
+        top = []
+        for k, up in ((1, 0), (1, 0.72), (0.02, 1)):
+            top.append([(x + math.sin(lean) * math.cos(turn) * h * up + r * k * math.cos(a), y + h * up * math.cos(lean), z + math.sin(lean) * math.sin(turn) * h * up + r * k * math.sin(a))
+                        for a in (i * math.tau / 6 for i in range(6))])
+        loft(m, top, [URANIUM_GREEN, "#e6ff76"], vary=0.1, smooth=False)
+    for c in ((-0.62, 0.35, -0.5, 0.06, 0.42, 0.35, 3.0), (-0.48, 0.42, -0.6, 0.075, 0.55, 0.1, 1.0), (0.12, 0.3, -0.62, 0.06, 0.44, 0.2, 0.2), (0.24, 0.24, -0.55, 0.045, 0.32, 0.5, 0.4),
+              (-0.76, 0.22, -0.16, 0.045, 0.3, 0.5, 2.6), (0.46, 0.14, -0.4, 0.045, 0.26, 0.4, 0.9)):
+        crystal(*c)
+    # The tunnel mouth: a concrete ring round a green glow.
+    tx = -0.24
+    ring = lambda r, z: [(tx + r * math.cos(a), max(FLOOR, 0.31 + r * math.sin(a)), z) for a in (i * math.tau / 20 for i in range(20))]
+    loft(m, [ring(0.3, -0.2), ring(0.3, 0.06), ring(0.29, 0.08), ring(0.225, 0.08), ring(0.215, 0.0)], [PALE, PALE, YEL, DARK, DARK], closed=False)
+    loft(m, [ring(0.2, -0.01), ring(0.2, 0.005)], "#5f9a2e")
+    loft(m, [ring(0.12, 0.0), ring(0.12, 0.012)], GLOW)
+    for i in range(7):                                                       # dark dashes on the yellow face
+        a = -0.15 + i * (math.pi + 0.3) / 6
+        m.box(0.07, 0.035, 0.012, DARK, tx + 0.258 * math.cos(a), 0.31 + 0.258 * math.sin(a), 0.082, rz=a, vary=0)
+    # Rails, sleepers and the cart.
+    for s in (-1, 1):
+        m.box(0.022, 0.03, 0.8, "#9aa3ab", tx + s * 0.085, FLOOR + 0.03, 0.48, vary=0)
+    for i in range(6):
+        m.box(0.26, 0.02, 0.05, DARKWOOD, tx, FLOOR + 0.01, 0.14 + i * 0.14, vary=0.05)
+    deck(m, [(0.18, tx - 0.085, tx + 0.085, 0.36, 0.62), (0.32, tx - 0.125, tx + 0.125, 0.32, 0.66)], "#5a6068")
+    m.box(0.265, 0.025, 0.36, TEAM, tx, 0.32, 0.49, vary=0)
+    for z in (0.41, 0.57):
+        for s in (-1, 1):
+            pipe(m, [(tx + s * 0.075, 0.155, z), (tx + s * 0.1, 0.155, z)], 0.042, DARK, seg=10)
+    for i in range(6):
+        m.rock(0.06, URANIUM_GREEN if i % 2 else "#e6ff76", tx + random.uniform(-0.07, 0.07), 0.31, 0.38 + i * 0.045)
+    # The filter house and its stack.
+    m.box(0.36, 0.3, 0.34, PALE, 0.68, FLOOR + 0.15, -0.02, bevel=0.015, vary=0.02)
+    m.box(0.4, 0.04, 0.38, "#55595f", 0.68, 0.41, -0.02, vary=0)
+    lathe(m, [(0.08, 0.42), (0.08, 0.85), (0.08, 0.97), (0.08, 1.2), (0.095, 1.21), (0.095, 1.26), (0.06, 1.26), (0.06, 1.2)], [PALE, YEL, PALE, "#55595f", "#55595f", "#55595f", "#1e1e22"], 0.72, -0.06, seg=14)
+    pipe(m, [(tx + 0.28, 0.42, -0.12), (0.32, 0.42, -0.12), (0.32, 0.3, -0.05), (0.52, 0.3, -0.05)], 0.045, "#9aa3ab", seg=8)
+    m.box(0.14, 0.2, 0.02, DARK, 0.62, 0.2, 0.155, vary=0)
+    m.box(0.09, 0.09, 0.02, YEL, 0.78, 0.28, 0.155, rz=math.pi / 4, vary=0)
+    # Drums, stacked.
+    for x, z in ((0.44, 0.5), (0.6, 0.5), (0.76, 0.5), (0.52, 0.65), (0.68, 0.65)):
+        drum(m, x, FLOOR, z, YEL)
+    drum(m, 0.6, FLOOR + 0.19, 0.57, YEL)
+    m.pole_flag(-0.8, 0.8, 1.1)
     return m
 
 def reactor():
-    """A nuclear power station: a domed containment and a cooling tower."""
+    """A nuclear power station: a waisted cooling tower standing in its pool, a
+    ribbed containment dome, a long turbine hall and a switchyard."""
     m = Model("Reactor")
     foundation(m, 3, col=CONCRETE)
-    m.cyl(0.55, 0.55, 0.8, "#d6d0c2", -0.5, 0.46, 0.2, seg=20, vary=0.01)    # containment
-    sphere(m, 0.55, "#d6d0c2", -0.5, 0.86, 0.2, sy=0.75, seg=20, rings=10, vary=0)
-    m.box(0.8, 0.5, 0.6, "#a8a294", 0.35, 0.31, 0.6, vary=0.02)               # turbine hall
-    m.cyl(0.5, 0.38, 1.6, "#c9c4b8", 0.7, 0.86, -0.6, seg=18, vary=0.02)      # cooling tower
-    m.cyl(0.39, 0.44, 0.3, "#c9c4b8", 0.7, 1.8, -0.6, seg=18, vary=0.02)
-    m.box(0.3, 0.12, 0.03, TEAM, 0.35, 0.45, 0.91, vary=0)
-    for k in range(3):
-        m.box(0.03, 0.6, 0.03, "#3e4146", -1.25, 0.36, -0.7 + k * 0.6, vary=0)
-        m.box(0.2, 0.02, 0.02, "#3e4146", -1.25, 0.64, -0.7 + k * 0.6, vary=0)
-    m.pole_flag(1.3, 1.25, 1.1)
-    for y in (0.26, 0.783):
-        m.cyl(0.562, 0.562, 0.068, "#48898a", -0.5, y, 0.2, seg=20, caps=False)
+    PALE, TEAL, STEEL2 = "#e3ded1", "#2f8a8c", "#5a6068"
+    # The cooling tower: the open curve of a hyperboloid, on slanting legs.
+    x, z, seg = 0.72, -0.62, 28
+    curve = lambda y: 0.34 * math.sqrt(1 + ((y - 1.42) / 1.05) ** 2)
+    ys = [0.27, 0.45, 0.65, 0.85, 1.05, 1.25, 1.42, 1.6, 1.76, 1.9]
+    lathe(m, [(curve(y), y) for y in ys] + [(curve(1.9) + 0.02, 1.91), (curve(1.9) + 0.02, 1.95), (curve(1.9) - 0.03, 1.95), (0.32, 1.7), (0.31, 1.45), (0.02, 1.44)],
+          ["#d3cdbf"] * 7 + [TEAL] + ["#d3cdbf"] * 4 + ["#8f8a80", "#6a665f", "#4a4743"], x, z, seg=seg)
+    r0 = curve(0.27)
+    for i in range(14):
+        a, b = i * math.tau / 14, (i + 0.5) * math.tau / 14
+        for c in (a, a + math.tau / 14):
+            pipe(m, [(x + (r0 + 0.02) * math.cos(c), 0.1, z + (r0 + 0.02) * math.sin(c)), (x + r0 * math.cos(b), 0.29, z + r0 * math.sin(b))], 0.014, "#b5afa2", seg=4)
+    lathe(m, [(0.62, FLOOR - 0.01), (0.62, 0.15), (0.58, 0.15), (0.575, 0.12), (0.02, 0.12)], [STONE2, STONE3, "#4f9fbe", "#5fb2cf"], x, z, seg=seg)
+    # Containment: a drum with ribs under a smooth dome.
+    cx, cz, r = -0.62, -0.42, 0.52
+    dome = [(r * math.cos(a), 0.92 + 0.42 * math.sin(a)) for a in (i * math.pi / 12 for i in range(1, 6))]
+    lathe(m, [(r + 0.05, FLOOR - 0.01), (r + 0.05, 0.17), (r, 0.18), (r, 0.72), (r + 0.02, 0.73), (r + 0.02, 0.83), (r, 0.84), (r, 0.92)] + dome + [(0.07, 1.335), (0.07, 1.38), (0.02, 1.4)],
+          [STONE2, STONE2, PALE, TEAL, TEAL, TEAL, PALE] + [PALE] * 6 + [STEEL2, STEEL2], cx, cz, seg=28)
+    for i in range(14):
+        a = i * math.tau / 14
+        m.box(0.045, 0.54, 0.05, "#cbc5b6", cx + (r + 0.005) * math.cos(a), 0.45, cz + (r + 0.005) * math.sin(a), ry=-a, vary=0)
+    # A striped vent stack beside it.
+    lathe(m, [(0.06, FLOOR), (0.055, 0.5), (0.05, 0.9), (0.05, 1.1), (0.045, 1.3), (0.045, 1.5), (0.045, 1.7), (0.03, 1.7), (0.03, 1.66)],
+          [PALE, PALE, "#cf4030", PALE, "#cf4030", PALE, STEEL2, "#1e1e22"], -0.02, -1.12, seg=12)
+    # The turbine hall: long glazed walls under a round roof.
+    m.box(1.35, 0.4, 0.52, "#b7bcc0", -0.25, FLOOR + 0.2, 0.62, vary=0.015)
+    n0 = count(m)
+    vault(m, 0, 0, -0.7, 0.7, 0.3, 0.17, "#4f6a78")
+    for d in (-0.46, -0.23, 0.0, 0.23, 0.46):
+        m.box(0.2, 0.03, 0.09, "#a9cbd6", 0, 0.165, d, vary=0)
+    put(m, n0, -0.25, 0.485, 0.62, math.pi / 2)
+    for i in range(7):
+        m.box(0.13, 0.2, 0.02, "#7fb0c4", -0.82 + i * 0.19, 0.31, 0.885, vary=0)
+    m.box(1.37, 0.06, 0.05, TEAM, -0.25, 0.46, 0.885, vary=0)
+    for zz in (-0.62, -0.42):                                                # steam lines from the dome
+        pipe(m, [(zz, 0.6, 0.02), (zz, 0.6, 0.22), (zz, 0.36, 0.22), (zz, 0.36, 0.38)], 0.04, "#cf4030" if zz < -0.5 else "#d5dade", seg=8)
+    pipe(m, [(0.42, 0.22, 0.6), (0.62, 0.22, 0.6), (0.62, 0.22, -0.05)], 0.055, "#3f7f9a", seg=8)   # cooling water
+    # The switchyard: transformers and a line of pylons.
+    for i in range(3):
+        tx = 0.68 + i * 0.24
+        m.box(0.15, 0.17, 0.2, "#76808a", tx, FLOOR + 0.085, 0.72, bevel=0.012, vary=0)
+        for s in (-0.05, 0.05):
+            lathe(m, [(0.018, 0.26), (0.03, 0.28), (0.018, 0.3), (0.03, 0.32), (0.012, 0.36)], "#a8623a", tx + s, 0.72, seg=8)
+    for px in (0.66, 1.2):
+        lattice(m, px, 1.12, FLOOR, 0.78, 0.07, 0.025, 3, STEEL2, leg=0.01, brace=0.006)
+        for y in (0.6, 0.72):
+            m.box(0.025, 0.02, 0.3, STEEL2, px, y, 1.12, vary=0)
+    for y in (0.58, 0.7):
+        for s in (-0.13, 0.13):
+            pipe(m, [(0.66, y, 1.12 + s), (0.93, y - 0.04, 1.12 + s), (1.2, y, 1.12 + s)], 0.005, "#2a2c30", seg=3)
+    m.pole_flag(-1.3, 1.28, 1.1)
     return m
 
 def car_plant():
+    """A car factory with a giant car in the team's colour on its roof, glass
+    saw-tooth roofs behind it and the week's cars lined up in front."""
     m = Model("CarPlant")
     foundation(m, 2, col=CONCRETE)
-    m.box(1.3, 0.75, 0.9, "#b9b5aa", 0, 0.44, -0.2, vary=0.02)
-    for k in range(3):
-        m.box(0.44, 0.04, 0.92, "#6e7066", -0.44 + k * 0.44, 0.86, -0.2, rz=0.4, vary=0)  # sawtooth
-        m.box(0.02, 0.18, 0.92, GLASS, -0.24 + k * 0.44, 0.88, -0.2, vary=0)
-    m.box(0.6, 0.45, 0.03, "#3e4146", -0.2, 0.3, 0.255, vary=0)                # door
-    for k, col in enumerate(("#c8453a", "#4f7aa8", "#e8c45a")):               # new cars outside
-        x = -0.55 + k * 0.42
-        m.box(0.3, 0.08, 0.15, col, x, 0.13, 0.65, bevel=0.02, vary=0)
-        m.box(0.16, 0.07, 0.13, col, x - 0.02, 0.2, 0.65, vary=0)
-        m.box(0.12, 0.05, 0.135, GLASS, x - 0.02, 0.21, 0.65, vary=0)
-        for dx in (-0.09, 0.09):
-            for z in (-0.075, 0.075):
-                m.cyl(0.035, 0.035, 0.02, "#1e1e22", x + dx, 0.08, 0.65 + z, seg=8, rx=math.pi / 2, vary=0)
-    m.pole_flag(0.8, -0.7, 1.0)
-    cornice(m, 0, 0.747, 0.25, 1.26, "#387679", 1, 0.53)
+    WALL, TEAL, ROOF = "#e4dfd2", "#2f8a8c", "#5d6a70"
+    m.box(1.56, 0.5, 0.62, WALL, 0, FLOOR + 0.25, -0.5, vary=0.01)
+    for k in range(4):                                                       # saw teeth, glass to the left
+        x = -0.78 + k * 0.39
+        slab(m, [(x, 0.58), (x + 0.39, 0.58), (x + 0.39, 0.62), (x + 0.05, 0.84), (x, 0.84)], -0.83, -0.19, ROOF)
+        m.box(0.02, 0.19, 0.56, "#a9d3e0", x - 0.004, 0.73, -0.51, vary=0)
+    # The front block: rounded corners, a band of glass, a flat roof.
+    def plan(y, g):
+        pts = []
+        for cx, cz, a0 in ((0.62, 0.12, 0), (-0.62, 0.12, 1), (-0.62, -0.1, 2), (0.62, -0.1, 3)):
+            for i in range(5):
+                a = (a0 + i / 4) * math.pi / 2
+                pts.append((cx + (0.18 + g) * math.cos(a), y, cz + (0.18 + g) * math.sin(a)))
+        return pts
+    loft(m, [plan(FLOOR, 0), plan(0.16, 0), plan(0.17, -0.02), plan(0.4, -0.02), plan(0.41, 0.01), plan(0.5, 0.01), plan(0.52, 0.04), plan(0.57, 0.04), plan(0.571, 0.0), plan(0.572, -0.02)], [TEAL, TEAL, "#8fc0d0", WALL, WALL, TEAL, TEAL, TEAL, "#cfcabd"])
+    for i in range(9):
+        m.box(0.022, 0.24, 0.02, WALL, -0.6 + i * 0.15, 0.285, 0.283, vary=0)
+    m.box(0.34, 0.27, 0.02, "#2a3338", 0, FLOOR + 0.135, 0.3, vary=0)
+    m.box(0.42, 0.03, 0.12, TEAL, 0, 0.38, 0.32, vary=0)
+    # The big car, tipped toward the street on its stand.
+    n0 = count(m)
+    car(m, TEAM)
+    m.bm.verts.ensure_lookup_table()
+    bmesh.ops.transform(m.bm, matrix=Matrix.Translation(P(-0.02, 0.72, 0.03)) @ rot(0.22, 0, 0) @ Matrix.Scale(3.1, 4), verts=m.bm.verts[n0:])
+    for x in (-0.28, 0.26):
+        for z, h in ((-0.12, 0.8), (0.14, 0.72)):
+            pipe(m, [(x, 0.56, z), (x, h, z)], 0.02, "#4a5058", seg=5)
+    # New cars on the forecourt, in painted bays.
+    for k, col in enumerate(("#d0402e", "#f1efe8", "#3f7fc0", "#eeb02c")):
+        x = -0.55 + k * 0.32
+        car(m, col, x, FLOOR, 0.62, -math.pi / 2 + 0.0, 0.95)
+        m.box(0.012, 0.006, 0.36, "#f1efe8", x + 0.16, FLOOR + 0.005, 0.62, vary=0)
+    m.pole_flag(0.82, 0.78, 1.0)
     return m
 
 
 def missile_silo():
-    """A concrete pad with blast doors, the nose of a missile showing, a
-    bunker and a radar dish."""
+    """A round shaft with its two half doors swung open and the missile
+    standing in it, ringed by hazard stripes; a grassed-over bunker, a radar
+    dish, fuel tanks and floodlights round it."""
     m = Model("MissileSilo")
     foundation(m, 3, col=CONCRETE)
-    m.cyl(0.7, 0.75, 0.15, "#9a958a", -0.3, 0.12, 0.1, seg=20, vary=0.01)     # the silo collar
-    for z in (-1, 1):
-        m.box(0.62, 0.05, 0.6, "#5b5e52", -0.3, 0.22, 0.1 + z * 0.3, vary=0)    # blast doors, ajar
-    m.cyl(0.16, 0.0, 0.35, "#d8dde3", -0.3, 0.36, 0.1, seg=12, vary=0)        # the missile's nose
-    m.box(0.02, 0.4, 0.4, "#f4c542", 0.45, 0.06, 0.1, vary=0)                 # hazard stripes
-    m.box(0.6, 0.35, 0.5, "#8a8a7c", 0.75, 0.24, -0.75, vary=0.02)            # bunker
-    m.box(0.62, 0.05, 0.52, "#5b5e52", 0.75, 0.43, -0.75, vary=0)
-    m.box(0.03, 0.4, 0.03, "#3e4146", 0.9, 0.65, 0.8, vary=0)                 # radar mast
-    sphere(m, 0.22, "#c9ced5", 0.9, 0.9, 0.8, sx=0.3, sy=1.0, sz=1.0, vary=0)
-    m.box(0.3, 0.12, 0.03, TEAM, 0.75, 0.3, -0.49, vary=0)
-    m.pole_flag(-1.3, -1.2, 1.2)
+    DARK, ARMOUR, WHITE, RED = "#23262a", "#6a7060", "#eef0ee", "#cf3f2e"
+    x, z, r = -0.32, 0.2, 0.42
+    # The collar: a concrete ring whose top is striped, round a dark shaft.
+    lathe(m, [(0.8, FLOOR - 0.01), (0.74, 0.2), (0.66, 0.24)], "#a9a497", x, z, seg=28)
+    n = 24
+    for i in range(n):
+        a0, a1 = i * math.tau / n, (i + 1) * math.tau / n
+        quad = [(r, a0), (0.66, a0), (0.66, a1), (r, a1)]
+        loft(m, [[(x + q * math.cos(a), y, z + q * math.sin(a)) for q, a in quad] for y in (0.2, 0.275)], "#f0b92e" if i % 2 else DARK)
+    m.cyl(r + 0.005, r + 0.005, 0.01, "#101214", x, 0.247, z, seg=24, vary=0)
+    hoop(m, x, 0.275, z, r + 0.01, 0.028, "#b9c0c6", seg=28)                                   # a steel rim
+    for i in range(8):                                                                         # lamps down the shaft
+        a = (i + 0.5) * math.tau / 8
+        m.box(0.05, 0.02, 0.03, "#ffb84a", x + (r - 0.03) * math.cos(a), 0.262, z + (r - 0.03) * math.sin(a), ry=-a, vary=0)
+    # The doors: half discs, thrown back on hinges either side.
+    for s in (-1, 1):
+        tilt = 1.1
+        rings = []
+        for lift in (0.0, 0.09):
+            ring = []
+            for i in range(11):
+                a = -math.pi / 2 + i * math.pi / 10
+                out, along = (r + 0.04) * math.cos(a), (r + 0.04) * math.sin(a)
+                # Flat it would reach in over the shaft; open, it leans outward.
+                dx = 0.66 + out * math.cos(tilt) + lift * math.sin(tilt)
+                dy = 0.27 + out * math.sin(tilt) - lift * math.cos(tilt)
+                ring.append((x + s * dx, dy, z + along))
+            rings.append(ring)
+        loft(m, rings, ARMOUR)
+        for d in (-0.2, 0.2):
+            pipe(m, [(x + s * 0.62, 0.27, z + d), (x + s * 0.745, 0.5, z + d)], 0.024, "#c9ced5")       # rams
+            m.box(0.12, 0.09, 0.1, DARK, x + s * 0.66, 0.26, z + d, vary=0)                       # hinges
+    # The missile, up to its shoulders out of the ground.
+    lathe(m, [(0.17, 0.24), (0.17, 0.6), (0.17, 0.74), (0.17, 0.95), (0.17, 0.98), (0.155, 1.1), (0.115, 1.24), (0.065, 1.36), (0.015, 1.45)],
+          [WHITE, TEAM, WHITE, DARK, WHITE, WHITE, RED, RED], x, z, seg=20)
+    for i in range(4):
+        a = i * math.pi / 2 + math.pi / 4
+        m.box(0.024, 0.26, 0.05, WHITE, x + 0.18 * math.cos(a), 0.38, z + 0.18 * math.sin(a), ry=-a, vary=0)
+    # The bunker: earth and grass heaped over concrete, a blast door in front.
+    bx, bz = 0.82, -0.82
+    loft(m, [[(bx + 0.52 * k * math.copysign(abs(math.cos(a)) ** 0.7, math.cos(a)), y, bz + 0.46 * k * math.copysign(abs(math.sin(a)) ** 0.7, math.sin(a)))
+              for a in (i * math.tau / 16 for i in range(16))] for k, y in ((1.0, FLOOR - 0.01), (0.9, 0.3), (0.7, 0.45), (0.35, 0.52))],
+         ["#5f8a3c", "#6d9a44", "#7cab4e"])
+    m.box(0.56, 0.4, 0.3, "#9b978b", bx, FLOOR + 0.2, bz + 0.34, bevel=0.02, vary=0.02)
+    m.box(0.62, 0.05, 0.34, "#7d7a70", bx, 0.51, bz + 0.34, vary=0)
+    m.box(0.26, 0.28, 0.02, ARMOUR, bx, FLOOR + 0.14, bz + 0.495, vary=0)
+    for i in range(4):
+        m.box(0.07, 0.04, 0.012, "#f0b92e" if i % 2 else DARK, bx - 0.105 + i * 0.07, 0.4, bz + 0.5, vary=0)
+    m.box(0.12, 0.2, 0.02, TEAM, bx - 0.205, 0.25, bz + 0.496, vary=0)
+    m.box(0.12, 0.2, 0.02, TEAM, bx + 0.205, 0.25, bz + 0.496, vary=0)
+    for dx in (-0.18, 0.18):
+        lathe(m, [(0.035, 0.48), (0.035, 0.58), (0.06, 0.59), (0.05, 0.63), (0.01, 0.65)], "#8a939e", bx + dx, bz - 0.02, seg=10)
+    # The radar dish: a real bowl, tipped up, with its feed on three arms.
+    dx, dz = 0.98, 0.88
+    m.cyl(0.13, 0.09, 0.22, "#8a939e", dx, FLOOR + 0.11, dz, seg=12, vary=0)
+    m.box(0.09, 0.26, 0.09, "#5a6068", dx, 0.38, dz, vary=0)
+    n0 = count(m)
+    lathe(m, [(0.05, -0.05), (0.2, 0.0), (0.32, 0.1), (0.335, 0.105), (0.31, 0.105), (0.19, 0.022), (0.02, -0.02)],
+          ["#aeb6bd", "#aeb6bd", TEAM, WHITE, WHITE, WHITE], 0, 0, seg=20)
+    for i in range(3):
+        a = i * math.tau / 3
+        pipe(m, [(0.27 * math.cos(a), 0.08, 0.27 * math.sin(a)), (0, 0.32, 0)], 0.009, "#5a6068", seg=5)
+    m.cyl(0.03, 0.03, 0.06, RED, 0, 0.32, 0, seg=8, vary=0)
+    m.bm.verts.ensure_lookup_table()
+    bmesh.ops.transform(m.bm, matrix=Matrix.Translation(P(dx, 0.56, dz)) @ rot(0.65, -0.5, 0), verts=m.bm.verts[n0:])
+    # Fuel tanks on saddles, piped to the shaft.
+    for k, tz in enumerate((-1.13, -0.83)):
+        hull(m, [(-0.3, 0.27, 0.05, 0.05), (-0.33, 0.27, 0.11, 0.11), (-0.38, 0.27, 0.13, 0.13), (-0.56, 0.27, 0.13, 0.13), (-0.64, 0.27, 0.13, 0.13),
+                 (-0.88, 0.27, 0.13, 0.13), (-0.93, 0.27, 0.11, 0.11), (-0.96, 0.27, 0.05, 0.05)],
+             [WHITE, WHITE, WHITE, RED if k else "#3b7f9c", WHITE, WHITE, WHITE], seg=14, z=tz)
+        for sx in (-0.46, -0.8):
+            m.box(0.06, 0.12, 0.24, "#5a6068", sx, FLOOR + 0.06, tz, vary=0)
+    pipe(m, [(-0.62, 0.4, -1.13), (-0.62, 0.47, -1.13), (-0.62, 0.47, -0.58), (-0.62, 0.17, -0.58), (-0.62, 0.17, -0.4)], 0.024, "#d9a93a")
+    # Floodlights looking in from two corners.
+    for fx, fz in ((-1.25, 1.22), (0.3, -1.24)):
+        pipe(m, [(fx, FLOOR, fz), (fx, 0.95, fz)], 0.018, "#5a6068", seg=6)
+        a = math.atan2(z - fz, x - fx)
+        m.box(0.07, 0.11, 0.2, "#4a5058", fx, 0.98, fz, ry=-a, rz=-0.4, vary=0)
+        m.box(0.012, 0.085, 0.17, "#fff0b8", fx + 0.038 * math.cos(a), 0.965, fz + 0.038 * math.sin(a), ry=-a, rz=-0.4, vary=0)
+    m.pole_flag(-1.28, -1.28, 1.2)
     return m
 
 def uranium_ore():
@@ -3187,25 +3905,58 @@ def rail_depot():
 
 
 def radar_station():
-    """A concrete pad (2x2), an operators' hut with aerials, and a tall
-    lattice mast. The dish on top is drawn by the game (it turns)."""
+    """A tall red and white lattice mast (the dish on top is drawn by the
+    game: it turns), an operators' block with green-lit screens, and a curved
+    height-finding aerial on its roof."""
     m = Model("RadarStation")
     foundation(m, 2, col=CONCRETE)
-    m.box(0.75, 0.5, 0.55, "#c9c5b8", -0.4, 0.35, 0.45, bevel=0.02, vary=0.02)
-    m.box(0.8, 0.05, 0.6, "#55595f", -0.4, 0.62, 0.45, vary=0)
-    m.box(0.5, 0.18, 0.03, GLASS, -0.4, 0.42, 0.735, vary=0)
-    door(m, -0.4, 0.74, w=0.16, h=0.28, y=0.1)
-    m.cyl(0.012, 0.012, 0.6, IRON, -0.65, 0.95, 0.35, seg=4, vary=0)
-    m.cyl(0.012, 0.012, 0.4, IRON, -0.2, 0.85, 0.55, seg=4, vary=0)
-    STEEL_L = "#8f969e"
-    for (x, z) in ((0.18, -0.48), (0.62, -0.48), (0.18, -0.04), (0.62, -0.04)):
-        m.box(0.05, 1.62, 0.05, STEEL_L, x - (x - 0.4) * 0.2, 0.86, z - (z + 0.26) * 0.2, rx=(z + 0.26) * 0.25, rz=(x - 0.4) * 0.25, vary=0)
-    for y in (0.4, 0.8, 1.2):
-        w = 0.42 - y * 0.12
+    WALL, DARK, RED, WHITE, SCREEN = "#d6d1c3", "#3a4148", "#cf4030", "#eef0ee", "#7fe39a"
+    # The mast, under the game's dish at (0.4, 1.86, -0.26).
+    x, z, ys, hs = 0.4, -0.26, [0.15, 0.55, 0.95, 1.32, 1.64], [0.27, 0.215, 0.17, 0.135, 0.11]
+    for i in range(4):
+        lattice(m, x, z, ys[i], ys[i + 1], hs[i], hs[i + 1], 1 if i else 2, WHITE if i % 2 else RED, leg=0.022, brace=0.01)
+    for sx in (-1, 1):
         for sz in (-1, 1):
-            m.box(w, 0.04, 0.04, STEEL_L, 0.4, y + 0.06, -0.26 + sz * (0.21 - y * 0.06), vary=0)
-            m.box(0.04, 0.04, w, STEEL_L, 0.4 + sz * (0.21 - y * 0.06), y + 0.06, -0.26, vary=0)
-    m.box(0.3, 0.08, 0.3, "#6f757c", 0.4, 1.68, -0.26, vary=0)
+            m.box(0.12, 0.08, 0.12, STONE2, x + sx * 0.27, FLOOR + 0.03, z + sz * 0.27, bevel=0.01)
+    m.cyl(0.21, 0.21, 0.03, DARK, x, 1.655, z, seg=16, vary=0)
+    hoop(m, x, 1.75, z, 0.2, 0.008, "#e2a92c", seg=14)
+    for i in range(7):
+        a = i * math.tau / 7
+        pipe(m, [(x + 0.2 * math.cos(a), 1.66, z + 0.2 * math.sin(a)), (x + 0.2 * math.cos(a), 1.75, z + 0.2 * math.sin(a))], 0.006, "#e2a92c", seg=4)
+    m.cyl(0.07, 0.06, 0.12, DARK, x, 1.72, z, seg=10, vary=0)
+    for s in (-0.03, 0.03):
+        pipe(m, [(x + s, 0.1, z + 0.28), (x + s, 1.64, z + 0.12)], 0.007, DARK, seg=4)
+    # The operators' block, with a glazed watch room glowing green.
+    bx, bz = -0.4, 0.38
+    m.box(0.86, 0.34, 0.68, WALL, bx, FLOOR + 0.17, bz, bevel=0.02, vary=0.015)
+    m.box(0.9, 0.05, 0.72, TEAM, bx, 0.45, bz, vary=0)
+    deck(m, [(0.475, bx - 0.36, bx + 0.36, bz - 0.24, bz + 0.27), (0.63, bx - 0.42, bx + 0.42, bz - 0.27, bz + 0.33)], SCREEN)
+    m.box(0.86, 0.045, 0.62, WALL, bx, 0.65, bz + 0.03, vary=0)
+    for i in range(5):
+        m.box(0.02, 0.17, 0.02, DARK, bx - 0.39 + i * 0.195, 0.55, bz + 0.305, rx=0.37, vary=0)
+    for i in range(4):
+        m.box(0.02, 0.17, 0.024, DARK, bx + 0.395, 0.55, bz - 0.22 + i * 0.165, rz=-0.37, vary=0)
+    m.box(0.17, 0.26, 0.02, DARK, bx - 0.2, FLOOR + 0.13, bz + 0.345, vary=0)
+    for i in range(2):
+        m.box(0.14, 0.1, 0.02, SCREEN, bx + 0.08 + i * 0.2, 0.3, bz + 0.345, vary=0)
+    # On its roof, a tall curved reflector looking over the gate.
+    ax, az = bx + 0.02, bz - 0.04
+    m.cyl(0.11, 0.09, 0.08, "#8a939e", ax, 0.71, az, seg=12, vary=0)
+    rows = [(-0.09 * (1 - (t / 4 - 1) ** 2), t / 8) for t in range(9)]         # depth, height along the curve
+    back = [[(ax + sx * 0.17, 0.76 + h * 0.56, az + d + 0.02 + o) for sx, o in ((-1, 0), (1, 0), (1, -0.022), (-1, -0.022))] for d, h in rows]
+    loft(m, back, [RED if i % 2 else WHITE for i in range(8)])
+    pipe(m, [(ax, 0.77, az + 0.03), (ax, 0.86, az + 0.2), (ax, 1.04, az + 0.22)], 0.012, DARK, seg=5)
+    m.box(0.06, 0.07, 0.05, "#e2a92c", ax, 1.05, az + 0.21, vary=0)
+    # A generator, cabled to the mast, and whip aerials.
+    m.box(0.34, 0.2, 0.22, "#5d7a4a", 0.5, FLOOR + 0.12, 0.5, bevel=0.015, vary=0)
+    for i in range(4):
+        m.box(0.03, 0.1, 0.012, DARK, 0.42 + i * 0.05, 0.22, 0.612, vary=0)
+    pipe(m, [(0.62, 0.3, 0.5), (0.62, 0.42, 0.5), (0.68, 0.44, 0.5)], 0.016, DARK, seg=6)
+    pipe(m, [(0.44, 0.12, 0.4), (0.44, 0.12, 0.1)], 0.018, DARK, seg=5)
+    pipe(m, [(0.33, 0.12, 0.5), (0.02, 0.12, 0.5)], 0.018, DARK, seg=5)
+    for px, pz, h in ((-0.76, 0.14, 1.35), (-0.05, 0.16, 1.2)):
+        pipe(m, [(px, 0.66, pz), (px, h, pz)], 0.007, DARK, seg=4)
+        m.ball(0.018, RED, px, h, pz, sub=1, vary=0)
     m.pole_flag(-0.78, -0.75, 1.1)
     return m
 
