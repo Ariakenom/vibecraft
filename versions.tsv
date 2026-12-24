@@ -146,3 +146,5 @@
 1798137540	2026-12-24	a24c6b7866335c805955baf3c62a790b8c51a150	Merge pull request #114 from Ariakenom/supplier-hints
 1798140316	2026-12-24	4d89f8712c3f9cc7dfdda20956c8fe97173f9601	Merge main into the model rebuild; rebuild dist
 1798140330	2026-12-24	fe896758fe83c0db060fd0addf8141e3716aa0c5	Merge pull request #115 from Ariakenom/model-refresh-aircraft-chemistry-silo
+1798141678	2026-12-24	0ce8264551c41e0a531b4b9c37234cd92e97eb37	Rebuild 17 more models; drop faces nobody can see; mend patchy roofs
+1798142224	2026-12-24	2ac779fc4e67acee8c33275d84244d8afc158f4d	Merge pull request #116 from Ariakenom/model-refresh-3
