@@ -1695,6 +1695,25 @@ function applyModels() {
   R3.popFrom = performance.now() + 500; // (they're not new: no popping in)
 }
 
+// A dish aerial's bowl, opening up along y with its foot at the origin: a
+// skin with an outside and an inside, since single-sided faces seen from
+// behind aren't drawn.
+function dishBowl(r, depth, seg = 24) {
+  const out = [], within = [];
+  for (let i = 0; i <= 5; i++) {
+    const k = i / 5;
+    out.push(new THREE.Vector2(Math.max(0.001, r * k), depth * k * k - 0.03));
+    within.unshift(new THREE.Vector2(Math.max(0.001, (r - 0.012) * k), depth * k * k));
+  }
+  return new THREE.LatheGeometry([...out, ...within], seg);
+}
+// The three struts from the bowl to the feed at height h.
+function dishFeed(r, depth, h) {
+  const at = r * 0.8, foot = depth * 0.64, len = Math.hypot(at, h - foot), m = new Model();
+  for (let i = 0; i < 3; i++) m.add(cyl(0.011, 0.011, len, 4).rotateZ(Math.atan2(at, h - foot)).translate(at / 2, (h + foot) / 2, 0).rotateY(i * Math.PI * 2 / 3), "#6f757c", 0, 0, 0);
+  return m.build();
+}
+
 // A small reader for the glTF Binary files Blender writes: meshes with
 // positions, normals, colours and custom attributes, in a node tree.
 function parseGlb(buf) {
@@ -3428,12 +3447,11 @@ function makeObj(i) {
     if (kind === K.Capitol) { o.campfire = campfire(); root.add(o.campfire); }
     if (kind === K.RadarStation) {
       if (!R3.dishGeo) {
-        const d = new Model();
-        // (A closed shallow funnel, not a cap of a sphere: seen from inside,
-        // a single-sided cap's faces are culled and the dish vanished.)
-        d.add(cyl(0.5, 0.12, 0.14, 18).rotateX(-Math.PI / 2 + 0.35), "#e6e8ea", 0, 0.05, 0.1);
-        d.add(cyl(0.015, 0.015, 0.5, 4).rotateX(Math.PI / 2), "#6f757c", 0, 0, -0.1).add(ball(0.04, 0), "#c8322a", 0, 0, -0.36);
-        d.add(cyl(0.05, 0.06, 0.18, 6), "#6f757c", 0, -0.12, 0.05);
+        const d = new Model(), tilt = -Math.PI / 2 + 0.35;
+        d.add(dishBowl(0.5, 0.17).rotateX(tilt), "#e6e8ea", 0, 0.4, 0.05);
+        d.add(dishFeed(0.5, 0.17, 0.4).rotateX(tilt), "#6f757c", 0, 0.4, 0.05);
+        d.add(cyl(0.035, 0.05, 0.09, 8).translate(0, 0.42, 0).rotateX(tilt), "#c8322a", 0, 0.4, 0.05);
+        d.add(cyl(0.04, 0.06, 0.52, 8), "#6f757c", 0, 0.14, 0.12);
         R3.dishGeo = d.build();
       }
       o.dish = new THREE.Mesh(R3.dishGeo, entMat); o.dish.castShadow = true;
@@ -3443,9 +3461,10 @@ function makeObj(i) {
     }
     if (kind === K.SatelliteUplink) {
       if (!R3.bigDishGeo) {
-        const d = new Model();
-        d.add(cyl(0.62, 0.16, 0.18, 22).rotateX(-0.9), "#eef0f2", 0, 0.1, 0);
-        d.add(cyl(0.015, 0.015, 0.7, 4).rotateX(-0.9), "#6f757c", 0, 0.38, -0.2).add(cyl(0.05, 0.05, 0.08, 8), "#3c4047", 0, 0.62, -0.42);
+        const d = new Model(), tilt = -0.9;
+        d.add(dishBowl(0.66, 0.24).rotateX(tilt), "#f2f3f2", 0, 0.1, 0);
+        d.add(dishFeed(0.66, 0.24, 0.56).rotateX(tilt), "#6f757c", 0, 0.1, 0);
+        d.add(cyl(0.045, 0.065, 0.12, 10).translate(0, 0.58, 0).rotateX(tilt), "#c8322a", 0, 0.1, 0);
         d.add(box(0.2, 0.18, 0.2), "#8f969e", 0, -0.08, 0);
         R3.bigDishGeo = d.build();
       }

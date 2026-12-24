@@ -55,6 +55,13 @@ plate), `deck` (a block with sloping sides), `vault` (a round roof) and
 `lattice` (a steel tower). They shade smooth and keep
 edges sharper than `CREASE` crisp.
 
+## Faces nobody sees
+
+Before baking, `Model.cull()` drops the small faces buried inside other
+parts, so overlapping shapes freely costs little. It skips units with a
+skeleton, whose parts move against each other. To compare with and without,
+run `models.py` with `KEEP_HIDDEN=1`.
+
 ## Editing a model by hand
 
 Import `web/models.glb` into Blender (File > Import > glTF 2.0). Keep these
