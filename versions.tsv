@@ -142,3 +142,5 @@
 1797537673	2026-12-17	b15f279aede46a21b8a97a7d77e59383b6fefaef	Merge pull request #112 from Ariakenom/terrain-pick
 1797538777	2026-12-17	ca1cd0222676d52dfe2ef726cae6400199ad46f4	Globe: no black band, no gap rows drawn over a seam
 1797538784	2026-12-17	2cfe1033507d196d8874085648d5b540596ab568	Merge pull request #113 from Ariakenom/globe-band
+1798137532	2026-12-24	2090771d12feacf15e89b582f2a8d66b802e45c1	Goods say where they come from; a click finds the buildings that make them
+1798137540	2026-12-24	a24c6b7866335c805955baf3c62a790b8c51a150	Merge pull request #114 from Ariakenom/supplier-hints
