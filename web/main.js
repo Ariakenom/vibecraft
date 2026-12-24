@@ -959,7 +959,7 @@ function setupTopBar(shown = []) {
   pop.onmouseenter = pop.onfocus = () => { resTipFor = PEOPLE_TIP; renderResTip(); };
   pop.onmouseleave = pop.onblur = () => { resTipFor = -1; $("restip").hidden = true; };
   pop.onclick = () => { resTipFor = resTipFor === PEOPLE_TIP ? -1 : PEOPLE_TIP; renderResTip(); };
-  const era = document.createElement("button"); era.className = "era"; era.title = "Tech tree (K)";
+  const era = document.createElement("button"); era.className = "era"; era.title = "Tech tree, and what each era takes (K)";
   era.onclick = toggleTech;
   // A thin line between one era's resources and the next era's.
   const parts = [];
@@ -1213,11 +1213,15 @@ function eraGuide() {
   }
   if (!best) return {goal, advice: "Build huts and supply them with food. Full houses can be upgraded with Z."};
   const {i,k,id,st,goods,missing,empty} = best;
-  const name = NAMES[k], up = NAMES[HOUSE_UP[k][0]];
+  const name = NAMES[k], up = NAMES[HOUSE_UP[k]];
   let advice;
   if (!st) advice = `${ready} ready to upgrade. Select this ${name} and press Z to make ${aN(up)}.`;
   else if (st >= 1000) advice = name + " → " + up + " · " + explain(st);
-  else if (missing > 0) {
+  else if (ownGoods(goods, stat(k, 10)) < W.house_own_goods(stat(k, 10))) {
+    // Goods of its own era first: without them it never grows.
+    const tier = stat(k, 10), could = RES_NAMES.map((_, r) => r).filter(r => !(goods >> r & 1) && W.res_era(r) === tier && canUseGood(r, tier));
+    advice = `${name} needs ${W.house_own_goods(tier)} goods of the ${ERA_NAMES[tier]} era and has ${ownGoods(goods, tier)}. Make ${could.map(r => RES_NAMES[r]).join(" or ")}.`;
+  } else if (missing > 0) {
     const wants = houseWants(k, goods).wants;
     const names = wants.map(r => RES_NAMES[r].toLowerCase());
     const producer = producerOf(nextWant(k, goods));
@@ -1244,8 +1248,96 @@ function renderEraGuide() {
     renderSelection(true);
   };
 }
+// What each step to the last era takes, from the town as it is now
+// (`road_map` in lib.rs works it out; each step starts where the one before
+// ends).
+function readRoadMap() {
+  const n = W.road_map(), v = new Float32Array(W.memory.buffer, W.road_map_ptr(), n);
+  let p = 0;
+  const patches = DEP_NAMES.map(() => ({ count: v[p++], x: v[p++], y: v[p++], dist: v[p++], across: !!v[p++] }));
+  const steps = [];
+  for (let s = v[p++]; s > 0; s--) {
+    const step = { era: v[p++], house: v[p++], goods: v[p++] + v[p++] * 65536, workers: v[p++], others: v[p++], beds: v[p++], kinds: [] };
+    for (let m = v[p++]; m > 0; m--) step.kinds.push({ k: v[p++], have: v[p++], more: v[p++] });
+    steps.push(step);
+  }
+  return { patches, steps };
+}
+function renderSteps() {
+  const body = $("stepsBody"), note = $("stepsNote");
+  body.replaceChildren();
+  if (observe) { note.textContent = "This page is for players: it counts from your own town."; return; }
+  const { patches, steps } = readRoadMap();
+  note.textContent = steps.length
+    ? "One way there: the fewest new buildings from what you have now, each step starting where the last one ends. Other goods work too. Soldiers' buildings and what they hold come on top."
+    : "You have reached the last era.";
+  steps.forEach((s, n) => body.append(stepCard(s, n === 0, patches)));
+}
+// One step: the houses to grow, what to build, the people, the patches.
+function stepCard(s, next, patches) {
+  const card = document.createElement("div"); card.className = "step" + (next ? " next" : "");
+  const h = document.createElement("h3"); h.textContent = `${ERA_NAMES[s.era]} era`;
+  const need = W.era_progress(1), goal = document.createElement("div"); goal.className = "goal";
+  goal.append(iconEl(s.house, ME, 40));
+  const what = document.createElement("div");
+  what.innerHTML = `<b>${need} ${HOUSE_NAMES[s.era].toLowerCase()}s${next ? `, you have ${W.era_progress(0)}` : ""}</b><span class="cost inline">${slotsHtml(slotsOf(s.house), false)} each</span>`;
+  goal.append(what);
+  card.append(h, goal);
+  const part = (title, el) => { const d = document.createElement("div"), t = document.createElement("h4"); t.textContent = title; d.append(t, el); card.append(d); };
+  const goods = document.createElement("span"); goods.className = "cost inline";
+  goods.innerHTML = RES_NAMES.map((name, r) => Math.floor(s.goods / 2 ** r) % 2 ? `<span title="${name}">${resIcon(r)}</span>` : "").join("");
+  part(`${need} of each good, to fill ${need} ${HOUSE_NAMES[s.era - 1].toLowerCase()}s first${W.house_own_goods(s.era - 1) ? ` (${W.house_own_goods(s.era - 1)} or more of the ${ERA_NAMES[s.era - 1]} era)` : ""}`, goods);
+  const list = document.createElement("ul"), more = s.kinds.filter(q => q.more);
+  for (const { k, have, more: m } of more) {
+    const li = document.createElement("li"), name = document.createElement("span"), b = document.createElement("b");
+    name.textContent = NAMES[k];
+    if (have) { const sm = document.createElement("small"); sm.textContent = next ? `You have ${have}` : `Besides the ${have} from before`; name.append(sm); }
+    b.textContent = `+${m}`;
+    li.title = DESC[k] || "";
+    li.append(iconEl(k, ME, 24), name, b);
+    list.append(li);
+  }
+  if (!more.length) { const li = document.createElement("li"); li.textContent = next ? "Nothing more: fill the houses and upgrade them" : "Nothing more"; list.append(li); }
+  part("Still to build", list);
+  // People: jobs against beds. (Houses only grow with every bed taken, so
+  // by then there are as many people as beds.)
+  const spare = s.beds - s.workers - s.others, ppl = document.createElement("div");
+  const row = (label, v, cls = "") => `<div class="row ${cls}"><span>${label}</span><b>${v}</b></div>`;
+  ppl.innerHTML = (next ? row("People now", W.people(4)) : "") + row("People, with those houses full", s.beds) + row("Workers needed", s.workers) + (s.others ? row("Soldiers you have", s.others) : "") + row(spare < 0 ? "Too few by" : "Left over", Math.abs(spare), spare < 0 ? "bad" : "");
+  part("People", ppl);
+  // Patches the new buildings stand by. (Not water: every dock has some.)
+  const by = new Map();
+  for (const { k, more: m } of more) {
+    const d = k === K.FishingBoat ? 14 : W.kind_deposit(k);
+    if (d >= 0 && d !== 5) by.set(d, [...(by.get(d) || []), plural(k, m)]);
+  }
+  if (by.size) {
+    const ul = document.createElement("ul");
+    for (const [d, who] of by) {
+      const p = patches[d], li = document.createElement("li"), t = document.createElement("span"), sm = document.createElement("small");
+      const name = DEP_NAMES[d].replace(/^an? /, "");
+      t.textContent = name[0].toUpperCase() + name.slice(1);
+      if (p.count) sm.textContent = `${p.count} found, nearest ${Math.round(p.dist)} tiles away${p.across ? " over water" : ""}`;
+      else { sm.textContent = "None found yet: scout for it"; sm.className = "missing"; }
+      t.append(sm);
+      t.title = "For " + who.join(" and ");
+      li.append(t);
+      if (p.count) {
+        const go = document.createElement("button"); go.className = "ghost"; go.textContent = "Show";
+        go.setAttribute("aria-label", `Show the nearest ${name}`);
+        go.onclick = () => { $("techScreen").hidden = true; centerOn(p.x, p.y); };
+        li.append(go);
+      }
+      ul.append(li);
+    }
+    part("Resource patches", ul);
+  }
+  return card;
+}
+$("techScreen").querySelector('[data-tab="steps"]').addEventListener("click", renderSteps);
 function renderTech() {
   renderEraGuide();
+  if (!$("techScreen").querySelector('.tabpanel[data-tab="steps"]').hidden) renderSteps();
   const body = $("techBody");
   body.replaceChildren();
   const reached = eraIndex();
@@ -1255,7 +1347,7 @@ function renderTech() {
     const goods = []; for (let r = 0; r < W.n_res(); r++) if (W.res_era(r) === era && W.is_house_good(r)) goods.push(r);
     const max = W.house_max_goods(era);
     col.innerHTML = `<h3>${["I", "II", "III", "IV", "V", "VI"][era]} · ${name}</h3>` +
-      `<div class="era-house"><b>${HOUSE_NAMES[era]}</b><span>up to ${max} goods, ${max * 2} people</span><span class="cost inline">${goods.map(r => `<span title="${RES_NAMES[r]}">${resIcon(r)}</span>`).join("")}</span></div>`;
+      `<div class="era-house"><b>${HOUSE_NAMES[era]}</b><span>up to ${max} goods, ${max * 2} people${W.house_own_goods(era) && era < W.era_progress(2) ? `; grows with ${W.house_own_goods(era)} of these` : ""}</span><span class="cost inline">${goods.map(r => `<span title="${RES_NAMES[r]}">${resIcon(r)}</span>`).join("")}</span></div>`;
     // Buildings first, then units, each in Rust's order.
     const kinds = allKinds().filter(k => W.kind_era(k) === era && k !== K.Capitol && k !== K.Worker && ![K.Blacksmith, K.DrillGround, K.RailDepot].includes(k));
     kinds.sort((a, b) => isBld(b) - isBld(a));
@@ -1673,7 +1765,7 @@ function renderCommands(sel) {
   const homes = mine.filter(i => HOUSE_UP[E(i, F.kind)] && !(E(i, F.flags) & 2));
   if (homes.length && !hasUnits && !workplaces.length) {
     const ids = homes.map(i => E(i, F.id)), states = ids.map(id => W.house_upgrade_state(id));
-    const ready = states.filter(s => s === 0).length, k = E(homes[0], F.kind), [up, mats] = HOUSE_UP[k];
+    const ready = states.filter(s => s === 0).length, k = E(homes[0], F.kind), up = HOUSE_UP[k], mats = upgradeMats(k);
     const fn = () => { const code = issue({ c: 14, ids }); if (code) { toast(explain(code), "bad"); Sfx.ui("error"); } else Sfx.ui("place"); selKey = ""; };
     const why = ready ? "" : explain(states.find(s => s !== 11) ?? 11);
     act(cmdButton(ready > 1 ? `Upgrade ${ready} houses` : `Upgrade to ${NAMES[up]}`, "Z", fn, { icon: iconEl(up, ME, 48), locked: !ready,
@@ -1755,20 +1847,33 @@ function nextWant(k, goods) {
   return wants.find(r => free(r) - W.housed(r) > 0) ?? wants[0];
 }
 // The kind a house can be upgraded to, and the extra materials it takes.
-const HOUSE_UP = { [K.Hut]: [K.Cottage, "1 more wood and 1 stone"], [K.Cottage]: [K.Townhouse, "1 more stone and 2 brick"],
-  [K.Townhouse]: [K.Tenement, "2 more brick"], [K.Tenement]: [K.Apartment, "2 steel"], [K.Apartment]: [K.TowerBlock, "1 more steel and 1 aluminum"] };
+const HOUSE_UP = { [K.Hut]: K.Cottage, [K.Cottage]: K.Townhouse, [K.Townhouse]: K.Tenement, [K.Tenement]: K.Apartment, [K.Apartment]: K.TowerBlock };
+// "1 more stone, 2 brick and 1 iron": what the bigger house holds that this
+// one doesn't.
+function upgradeMats(k) {
+  const had = new Map(slotsOf(k)), out = [];
+  for (const [r, n] of slotsOf(HOUSE_UP[k])) {
+    const h = had.get(r) || 0;
+    if (n > h) out.push(`${n - h} ${h ? "more " : ""}${RES_NAMES[r].toLowerCase()}`);
+  }
+  return out.length > 1 ? out.slice(0, -1).join(", ") + " and " + out[out.length - 1] : out[0] || "nothing more";
+}
 // What a house needs to be upgraded (by you: Upgrade, Z). Houses never shrink.
 function houseTierLine(k, goods, residents, beds, id) {
-  const tier = stat(k, 10), n = popcount(goods), max = W.house_max_goods(tier), t = HOUSE_UP[k];
-  if (!t || W.era_progress(2) < tier + 1) return "";
-  const [up, mats] = t, st = W.house_upgrade_state(id);
+  const tier = stat(k, 10), n = popcount(goods), max = W.house_max_goods(tier), up = HOUSE_UP[k];
+  if (!up || W.era_progress(2) < tier + 1) return "";
+  const mats = upgradeMats(k), st = W.house_upgrade_state(id);
   if (st === 0) return `<div class="statline good">Ready: upgrade it to ${aN(NAMES[up])} (Z), holding ${mats}.</div>`;
   if (W.era() + 1 < tier + 1) return `<div class="statline muted">Can be upgraded to ${aN(NAMES[up])} in the ${ERA_NAMES[tier]} era.</div>`;
   const need = [];
   if (residents < beds || beds === 0) need.push("every bed taken");
-  if (n < max) need.push(`all ${max} goods`);
-  return `<div class="statline muted">${need.length ? `Can be upgraded to ${aN(NAMES[up])} with ${need.join(" and ")} (and ${mats}).` : `Can be upgraded to ${aN(NAMES[up])} once ${mats} are free.`}</div>`;
+  const own = W.house_own_goods(tier), got = ownGoods(goods, tier);
+  if (n < max || got < own) need.push(`all ${max} goods` + (got < own ? `, ${own} or more from the ${ERA_NAMES[tier]} era (it has ${got})` : ""));
+  return `<div class="statline muted">${need.length ? `Can be upgraded to ${aN(NAMES[up])} with ${need.join(" and ")}, and ${mats}.` : `Can be upgraded to ${aN(NAMES[up])} once ${mats} are free.`}</div>`;
 }
+// How many of a house's goods are of era `tier` (it needs
+// `W.house_own_goods` of its own era's to grow).
+function ownGoods(goods, tier) { let n = 0; for (let r = 0; r < W.n_res(); r++) if (goods >> r & 1 && W.res_era(r) === tier) n++; return n; }
 function house_room(k, goods) { return W.house_max_goods(stat(k, 10)) - popcount(goods); }
 const popcount = v => { let n = 0; for (; v; v >>>= 1) n += v & 1; return n; };
 function explain(code) {
@@ -1781,6 +1886,7 @@ function explain(code) {
   if (code >= 30 && code < 40) return `Not until the ${ERA_NAMES[code - 30]} era`;
   return { 10: "That queue is full", 11: "Select a building that can train this", 12: "Can't build there",
     13: "Nobody is free in the town square to train", 14: "Not yet: it needs every bed taken and all the goods it can use",
+    16: "Not yet: too few of its goods are of its own era",
     15: "A submarine arms its nuke only at one of your docks: sail it there first" }[code] || "Can't do that";
 }
 // Why `k` can't be had right now, as an error code, or 0.

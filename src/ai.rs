@@ -291,12 +291,15 @@ fn producer_of(r: Res) -> Option<Kind> {
 /// Work the plans out now (`target`), not when the first computer player
 /// thinks: that froze the game for a quarter of a second, 11 s in.
 pub fn warm_up() {
-    target(0);
+    target(0, true);
 }
 
-fn target(era: u8) -> &'static econ::Plan {
+/// (`fish`: with fishing boats, or for a town that can have none; see
+/// `Game::ai_target`.)
+fn target(era: u8, fish: bool) -> &'static econ::Plan {
     static PLANS: std::sync::OnceLock<Vec<econ::Plan>> = std::sync::OnceLock::new();
-    &PLANS.get_or_init(|| (1..=5).map(econ::era_plan).chain(std::iter::once(econ::silo_plan())).collect())[era.min(5) as usize]
+    let all = PLANS.get_or_init(|| [true, false].into_iter().flat_map(|fish| (1..=5).map(move |e| econ::era_plan(e, fish)).chain(std::iter::once(econ::silo_plan(fish)))).collect());
+    &all[era.min(5) as usize + if fish { 0 } else { 6 }]
 }
 
 fn house_goods(era: u8) -> Vec<Res> {
@@ -314,6 +317,16 @@ pub(crate) struct Tally {
 // A second `impl Game` block, in a different file. Rust lets you split a
 // type's methods across modules, which keeps the AI code out of game.rs.
 impl Game {
+    /// The plan `me`'s town works toward: one without fish if it has got
+    /// past the Ancient era with no dock, for want of a shoal or a shore to
+    /// build it on. (Counting on fish, such a town stayed one good short of
+    /// its next houses for good: half the World map's stood still.)
+    fn ai_target(&self, me: u8) -> &'static econ::Plan {
+        let era = self.players[me as usize].era;
+        let fish = era == 0 || self.is_barb(me) || self.count_of(me, Kind::Dock) > 0;
+        target(era, fish)
+    }
+
     /// The most of `kind` this player's town needs now, never past
     /// `MAX_SAME`: for producers of materials (wood, stone, brick, iron,
     /// steel ...) as many as keep the supply ahead of use; for the houses'
@@ -372,7 +385,7 @@ impl Game {
             hard = MAX_SAME + 3;
         }
         if kind == Kind::Farm {
-            hard = target(self.players[me as usize].era).count(kind) as usize + 3;
+            hard = self.ai_target(me).count(kind) as usize + 3;
         }
         // Stone for the last houses before the Gunpowder era (which brings
         // the Stone Works) can run out with every quarry built: a house
@@ -413,7 +426,7 @@ impl Game {
         if kind == Kind::Farm || hard == usize::MAX || kind.stats().produces.is_empty() {
             return hard;
         }
-        let want = target(self.players[me as usize].era).count(kind) as usize;
+        let want = self.ai_target(me).count(kind) as usize;
         hard.min(if want > 0 { want + 1 + no_fish } else { 0 })
     }
 
@@ -820,9 +833,9 @@ impl Game {
             }
         }
         let all = house_goods(p.era);
-        let goods: Vec<Res> = target(p.era).goods.iter().copied().filter(|r| all.contains(r)).collect();
+        let goods: Vec<Res> = self.ai_target(c.me).goods.iter().copied().filter(|r| all.contains(r)).collect();
         let lacking = self.ents.iter().any(|e| {
-            e.alive && e.owner == c.me && e.built >= 1.0 && e.kind.house_tier().is_some_and(|t| (e.goods.count_ones() as usize) < (house_max_goods(t) as usize).min(goods.len()))
+            e.alive && e.owner == c.me && e.built >= 1.0 && e.kind.house_tier().is_some_and(|t| (e.goods.count_ones() as usize) < (house_max_goods(t) as usize).min(goods.len()) || (t == p.era && goods_of_era(e.goods, t) < house_own_goods(t)))
         });
         // Short of houses for the next era: more huts come first anyway.
         let houses = self.own(c.me).filter(|e| e.kind.house_tier().is_some()).count() as u32;
@@ -906,7 +919,7 @@ impl Game {
         // As many as the town's plan has (one over), and only while no fish
         // is spare: each is a person, and holds wood.
         let pl = &self.players[me as usize];
-        let want = (target(pl.era).count(Kind::FishingBoat) as usize + 1).min(shoals).min(10);
+        let want = (self.ai_target(me).count(Kind::FishingBoat) as usize + 1).min(shoals).min(10);
         if boats >= want || pl.spare(Res::Fish) > 0 || !self.ents[dock].queue.is_empty() || c.spare == 0 || self.ai_short_of(me, Kind::FishingBoat).is_some() {
             return Step::Blocked;
         }
@@ -922,7 +935,7 @@ impl Game {
         let p = &self.players[me as usize];
         self.own(me).filter(|e| e.built >= 1.0).find_map(|e| {
             let (tier, next) = (e.kind.house_tier()?, e.kind.upgrade()?);
-            if next.house_tier()? > p.era + 1 || e.residents < e.beds() || e.goods.count_ones() < house_max_goods(tier) as u32 {
+            if next.house_tier()? > p.era + 1 || e.residents < e.beds() || !goods_to_grow(e.goods, tier) {
                 return None;
             }
             let had = |r: Res| e.kind.stats().cost.iter().find(|&&(q, _)| q == r).map_or(0, |&(_, k)| k as i32);
@@ -995,7 +1008,7 @@ impl Game {
                 // `ai_fish` would plan it again at once, and the town
                 // waited for ever on a dock it kept tearing down (three
                 // towns stood still in the Ancient era, all wood held).
-                Kind::Dock => e.queue.is_empty() && e.built >= 1.0 && target(g.players[me as usize].era).count(Kind::FishingBoat) == 0,
+                Kind::Dock => e.queue.is_empty() && e.built >= 1.0 && g.ai_target(me).count(Kind::FishingBoat) == 0,
                 Kind::Tower => true,
                 // The Kiln (4 stone) makes three times a Brickworks' bricks,
                 // and the old ones hold the stone it is waiting for.

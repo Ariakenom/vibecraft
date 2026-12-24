@@ -184,7 +184,14 @@ so on. Each good has an era.
   goods, and you have free slots for the upgrade's materials (a cottage
   holds more wood and stone than a hut). A house is made only of what the era
   before its own has, since that's when it grows: a tenement (which brings
-  the Industrial era) takes more brick, not steel. Upgrading is **the
+  the Industrial era) takes more brick, not steel.
+- From the cottage on, at least **2 of its goods must be of its own era**
+  (`house_own_goods`, December 2026): a townhouse needs two of furniture,
+  books and circus shows before it can become a tenement. Before that,
+  older goods alone could fill every house from the Gunpowder era on, so
+  whole eras' consumer goods could be skipped. The goods are the
+  challenge, not the materials: no gunpowder in a tenement.
+- Upgrading is **the
   player's call** (Upgrade, Z, on the selected houses; a green arrow marks
   the ones that are ready), since it holds more materials. The computer
   upgrades its own. (It was automatic until playtests.)
@@ -196,6 +203,9 @@ so on. Each good has an era.
   a fanfare, and that era's buildings and units unlock. The era is kept
   even if houses later drop back.
 - There are no landmarks and no research.
+
+What each step takes, building by building, with workers and patches, is in
+[steps.md](steps.md), generated from the code.
 
 ### Shortages
 

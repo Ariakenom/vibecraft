@@ -685,6 +685,22 @@ pub fn beds_for(goods: u32) -> u8 {
 pub fn house_max_goods(tier: u8) -> u8 {
     3 + 2 * tier
 }
+/// How many of a house's goods must be of its own tier's era before it can
+/// grow: every era's industry is needed to leave it. (From the Gunpowder era
+/// on there are enough older goods to fill a house without any.) Huts eat
+/// nothing but Ancient goods anyway.
+pub fn house_own_goods(tier: u8) -> u8 {
+    if tier == 0 { 0 } else { 2 }
+}
+/// How many of `goods` (a bit per resource) are of era `tier`.
+pub fn goods_of_era(goods: u32, tier: u8) -> u8 {
+    Res::ALL.iter().filter(|r| r.is_house_good() && r.era() == tier && goods >> r.idx() & 1 == 1).count() as u8
+}
+/// Do a house's goods let it grow: as many as its tier can use, enough of
+/// them of its own era?
+pub fn goods_to_grow(goods: u32, tier: u8) -> bool {
+    goods.count_ones() >= house_max_goods(tier) as u32 && goods_of_era(goods, tier) >= house_own_goods(tier)
+}
 /// The balance target: a town shouldn't need more than this many buildings
 /// of one kind, apart from farms (fields), houses and Capitols. Not a rule:
 /// `econ.rs` checks the numbers against it, and the computer keeps to it.
