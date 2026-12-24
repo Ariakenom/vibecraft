@@ -445,12 +445,16 @@ static CAPITOL: Stats = Stats { attack: 5.0, range: 6.0, cooldown: 2.0, produces
 // cottage's extra wood and stone are free (`Game::upgrade_houses`).
 static HUT: Stats = building(300.0, 4.0, &[(Wood, 1)], 12.0, 2);
 static COTTAGE: Stats = building(450.0, 4.0, &[(Wood, 2), (Stone, 1)], 12.0, 2);
-static TOWNHOUSE: Stats = building(650.0, 4.0, &[(Wood, 2), (Stone, 2), (Brick, 2)], 12.0, 2);
-// (Each house is made of what the era before it has: tenements, which bring
-// the Industrial era, can't need steel, which only that era makes.)
-static TENEMENT: Stats = building(900.0, 4.0, &[(Wood, 2), (Stone, 2), (Brick, 4)], 12.0, 2);
-static APARTMENT: Stats = building(1200.0, 4.0, &[(Wood, 1), (Stone, 2), (Brick, 3), (Steel, 2)], 12.0, 2);
-static TOWER_BLOCK: Stats = building(1600.0, 4.0, &[(Stone, 2), (Brick, 2), (Steel, 3), (Aluminum, 1)], 12.0, 2);
+// Every house holds materials of the era it's grown in, the one before its
+// own, so no era can be skipped through on the last one's industry: iron and
+// brick (Medieval) for a townhouse, gunpowder (it blasts the foundations and
+// the stone) for a tenement, steel for an apartment, aluminum for a tower
+// block. Never of its own era: tenements bring the Industrial era, so they
+// can't need steel, which only that era makes.
+static TOWNHOUSE: Stats = building(650.0, 4.0, &[(Wood, 2), (Stone, 2), (Brick, 2), (Iron, 1)], 12.0, 2);
+static TENEMENT: Stats = building(900.0, 4.0, &[(Wood, 2), (Stone, 2), (Brick, 4), (Gunpowder, 2)], 12.0, 2);
+static APARTMENT: Stats = building(1200.0, 4.0, &[(Wood, 1), (Stone, 2), (Brick, 3), (Steel, 4)], 12.0, 2);
+static TOWER_BLOCK: Stats = building(1600.0, 4.0, &[(Stone, 2), (Brick, 2), (Steel, 4), (Aluminum, 2)], 12.0, 2);
 static BARRACKS: Stats = building(800.0, 6.0, &[(Wood, 3)], 30.0, 3);
 static RANGE: Stats = building(800.0, 6.0, &[(Wood, 3), (Stone, 1)], 30.0, 3);
 static STABLE: Stats = building(800.0, 6.0, &[(Wood, 3), (Stone, 2)], 35.0, 3);
