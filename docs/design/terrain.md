@@ -104,12 +104,27 @@ lakes, and ponds the noise makes, are shallow. Straits narrower than a tile
 (Gibraltar, the Bosporus, the Danish straits, Bab-el-Mandeb, Hormuz,
 Hudson Strait) are cut open so ships get through.
 
+## The waterline
+
+A tile is land or water, but the drawn shore isn't square (`smoothCoast` in
+`web/render3d.js`): each corner on it is raised or lowered by how much land
+lies within three tiles. The middle of every land tile is then kept above the
+water and of every water tile below it, so what looks like land can be walked
+on. Reeds grow along rivers and ponds, boulders lie more on open coasts
+(`bankOf` tells them apart by how much water is around). The polar ice's edge
+is rounded the same way, in `bakeTerrain` (`iceAt`).
+
 ## Forests
 
 - Trees stand on two tiles in five, a knight's-move lattice whose gaps all
   join up, with one in ten more left out (`map::thin_forests`). Units walk
   in the gaps, so a crowd has to string out to get through. No slowdown
   beyond that.
+- What tree stands where is only looks (`treeKind` in `web/render3d.js`):
+  woods lean to conifers or to broadleaves over some thirteen tiles, and
+  pine or spruce, oak or birch in smaller stands. Ferns, stumps and fallen
+  logs lie by some of the trees (`undergrowth`); they block nothing, can't
+  be clicked, and go when something is built there.
 - Trees block sight: among trees, at either end, sight reaches only
   `FOREST_SIGHT` (3) tiles, the same looking into a forest, out of one and
   within one (`Map::cover`: tree tiles and open tiles with two or more trees
