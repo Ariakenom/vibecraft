@@ -1712,7 +1712,10 @@ function glbName(kind) {
     [K.RocketArtillery]: "RocketArtillery", [K.Jet]: "Jet", [K.TowerBlock]: "TowerBlock", [K.UraniumMine]: "UraniumMine", [K.Reactor]: "Reactor",
     [K.CarPlant]: "CarPlant", [K.TvPlant]: "TvPlant", [K.MissileSilo]: "MissileSilo",
     [K.Sawmill]: "Lumbermill", [K.Stoneworks]: "Stoneworks", [K.Kiln]: "Kiln", [K.AirDefense]: "AirDefense", [K.Pasture]: "Pasture",
-    [K.Blacksmith]: "Blacksmith", [K.RailDepot]: "RailDepot", [K.RadarStation]: "RadarStation", [K.DrillGround]: "DrillGround", [K.SatelliteUplink]: "SatelliteUplink" };
+    [K.Blacksmith]: "Blacksmith", [K.RailDepot]: "RailDepot", [K.RadarStation]: "RadarStation", [K.DrillGround]: "DrillGround", [K.SatelliteUplink]: "SatelliteUplink",
+    [K.Hut]: "Hut", [K.Orchard]: "Orchard", [K.Church]: "Church", [K.Dock]: "Dock",
+    [K.FishingBoat]: "FishingBoat", [K.Transport]: "Transport", [K.Galley]: "Galley", [K.Cog]: "Cog", [K.Galleon]: "Galleon", [K.Ironclad]: "Ironclad",
+    [K.Destroyer]: "Destroyer", [K.Submarine]: "Submarine", [K.NuclearSub]: "NuclearSub", [K.Carrier]: "Carrier", [K.Whaler]: "Whaler", [K.Battleship]: "Battleship" };
   return GLB_NAMES[kind];
 }
 const AO_STRENGTH = 0.9;
@@ -1861,6 +1864,12 @@ function glbModel(kind, owner) {
   const m = glbModels && glbModels[glbName(kind)];
   if (!m) return null;
   if (isBld(kind)) return { body: teamGeo(m, owner) };
+  if (isNaval(kind)) {
+    // A boat's hull and rigging; its pennant, turrets and measures stay the code model's.
+    const code = unitModel(kind, owner);
+    code.body.dispose(); code.body = teamGeo(m, owner);
+    return code;
+  }
   if (!m.tool) return null;
   // Keep the code model's settings (tool tilt), swap the shapes.
   const code = unitModel(kind, owner);
