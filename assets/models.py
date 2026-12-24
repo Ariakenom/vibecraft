@@ -888,10 +888,14 @@ CREASE = 0.65   # radians: edges sharper than this stay crisp on a smooth surfac
 def loft(m, rings, colors, closed=False, vary=0.0, smooth=True):
     """A smooth skin over a row of rings, each a list of the same number of
     (x, y, z) points, with capped ends (or, `closed`, the last joined to the
-    first). `colors` is one colour, or one per span between two rings."""
+    first). `colors` is one colour, one per span between two rings, or a function
+    of the span and the side round it (None: an end cap)."""
     spans = len(rings) if closed else len(rings) - 1
-    if isinstance(colors, str):
-        colors = [colors] * spans
+    if callable(colors):
+        pick = colors
+    else:
+        each = [colors] * spans if isinstance(colors, str) else colors
+        pick = lambda i, j: each[i]
     n0 = len(m.bm.faces)
     t = bmesh.new()
     vs = [[t.verts.new(P(*q)) for q in ring] for ring in rings]
@@ -901,13 +905,13 @@ def loft(m, rings, colors, closed=False, vary=0.0, smooth=True):
         a, b = vs[i], vs[(i + 1) % len(vs)]
         for j in range(k):
             f = t.faces.new((a[j], a[(j + 1) % k], b[(j + 1) % k], b[j]))
-            paint[len(paint)] = colors[i]
+            paint[len(paint)] = pick(i, j)
     if not closed:
-        t.faces.new(vs[0]); paint[len(paint)] = colors[0]
-        t.faces.new(vs[-1]); paint[len(paint)] = colors[-1]
+        t.faces.new(vs[0]); paint[len(paint)] = pick(0, None)
+        t.faces.new(vs[-1]); paint[len(paint)] = pick(spans - 1, None)
     bmesh.ops.recalc_face_normals(t, faces=list(t.faces))
     was, m.smooth = m.smooth, smooth
-    m._take(t, colors[0], Matrix.Identity(4))
+    m._take(t, "#ffffff", Matrix.Identity(4))
     m.smooth = was
     m.bm.faces.ensure_lookup_table()
     edges = set()
@@ -1199,34 +1203,54 @@ def crossbowman():
 
 
 def trebuchet():
-    """A siege engine on wheels. The throwing arm is its tool (it swings when
-    it attacks); no skeleton: the whole engine just rolls."""
+    """A trebuchet on spoked wheels: braced A-frames, a windlass, a shield wall
+    in front. The throwing arm, with its weight and sling, is the tool (it
+    swings when it attacks); no skeleton: the whole engine just rolls."""
     m = Model("Trebuchet")
-    for side in (-1, 1):
-        m.box(0.56, 0.026, 0.015, TEAM, 0, 0.131, 0.196*side, vary=0)
-        for x in (-0.24, 0.24):
-            m.cyl(0.036, 0.036, 0.013, GOLD, x, 0.075, side*0.221, rx=math.pi/2)
-    for z in (-0.17, 0.17):
-        m.box(0.7, 0.05, 0.05, WOOD, 0, 0.1, z, vary=0.04)                 # base beams
-        for x in (-0.24, 0.24):
-            m.cyl(0.075, 0.075, 0.035, DARKWOOD, x, 0.075, z * 1.18, seg=10, rx=math.pi / 2, vary=0)  # wheels
-            m.cyl(0.02, 0.02, 0.04, IRON, x, 0.075, z * 1.28, seg=6, rx=math.pi / 2, vary=0)
-        for sx in (-1, 1):
-            m.box(0.04, 0.5, 0.04, WOOD, sx * 0.11, 0.33, z, rz=sx * 0.35, vary=0.04)  # A-frame legs
-    m.box(0.05, 0.05, 0.42, DARKWOOD, 0, 0.55, 0, vary=0)                 # the axle the arm swings on
-    for x in (-0.3, 0.3):
-        m.box(0.05, 0.05, 0.4, WOOD, x, 0.1, 0, vary=0.04)                 # cross beams
-    m.box(0.16, 0.05, 0.3, "#8c6238", -0.24, 0.14, 0, vary=0.04)           # a platform
-    m.ball(0.05, STONE2, -0.25, 0.2, 0.06, sub=1, vary=0.05)              # ammunition
-    m.ball(0.045, STONE2, -0.2, 0.2, -0.05, sub=1, vary=0.05)
-    m.box(0.03, 0.18, 0.03, DARKWOOD, 0.33, 0.2, 0.17, vary=0)
-    m.flag(0.14, 0.09, TEAM, 0.4, 0.25, 0.17)
-    t = Model("Trebuchet.tool")  # the arm: long end back and up, counterweight down at the front
-    t.box(0.04, 0.7, 0.04, "#8c6238", 0, 0.2, 0, rz=0.9, vary=0)
-    t.box(0.13, 0.13, 0.13, "#5a5148", 0.11, -0.11, 0, vary=0.05)          # counterweight box
-    t.box(0.14, 0.03, 0.14, DARKWOOD, 0.11, -0.04, 0, vary=0)
-    t.cyl(0.004, 0.004, 0.2, CLOTH, -0.3, 0.32, 0, seg=3, vary=0)           # the sling
-    t.ball(0.04, "#5a5148", -0.3, 0.22, 0, sub=1, vary=0.05)
+    W1, W2 = "#a9743f", "#7a5030"
+    for s in (-1, 1):
+        z = s * 0.17
+        m.box(0.76, 0.05, 0.045, W1, 0, 0.11, z, vary=0.04)
+        m.box(0.5, 0.02, 0.012, TEAM, 0, 0.115, s * 0.197, vary=0)
+        for x in (-0.27, 0.27):
+            spoked(m, x, 0.085, s * 0.225, 0.082, W2, spokes=6, wide=0.028, rim=0.02, hub=GOLD, tyre="#3a3a3e")
+        for d in (-0.26, 0.26):
+            pipe(m, [(d, 0.13, z), (d * 0.08, 0.575, s * 0.125)], 0.021, W1, seg=4)
+        m.box(0.27, 0.026, 0.024, W1, 0, 0.33, s * 0.152, vary=0.04)
+        pipe(m, [(-0.02, 0.12, z), (0.0, 0.42, s * 0.14)], 0.014, W2, seg=4)
+        m.box(0.075, 0.05, 0.05, IRON, 0, 0.56, s * 0.13, vary=0)
+    for x in (-0.33, 0.0, 0.33):
+        m.box(0.05, 0.045, 0.4, W2, x, 0.11, 0, vary=0.04)
+    disc(m, 0, 0.55, 0, 0.022, 0.34, IRON, seg=8)
+    # The windlass aft, with its handles.
+    disc(m, -0.27, 0.2, 0, 0.036, 0.3, W2, seg=8)
+    disc(m, -0.27, 0.2, 0, 0.044, 0.1, "#d8c48c", seg=8)
+    for s in (-1, 1):
+        pipe(m, [(-0.33, 0.12, s * 0.15), (-0.27, 0.23, s * 0.15)], 0.014, W1, seg=4)
+        for a in (0.5, 0.5 + math.pi / 2):
+            m.box(0.13, 0.012, 0.012, W1, -0.27, 0.2, s * 0.17, rz=a, vary=0)
+    # A shield wall before the crew, in the team's colours.
+    for i in range(4):
+        m.box(0.022, 0.21, 0.082, TEAM if i % 2 else CLOTH, 0.385, 0.235, -0.126 + i * 0.084, rz=0.18, vary=0)
+    m.box(0.03, 0.022, 0.35, W2, 0.37, 0.3, 0, rz=0.18, vary=0); m.box(0.03, 0.022, 0.35, W2, 0.393, 0.17, 0, rz=0.18, vary=0)
+    for x, y, z in ((-0.14, 0.17, 0.07), (-0.14, 0.17, -0.02), (-0.13, 0.17, -0.1), (-0.14, 0.235, 0.025)):
+        m.ball(0.045, "#a39c8e", x, y, z, sub=1, jitter=0.06, vary=0.05)
+    m.box(0.15, 0.02, 0.3, W1, -0.14, 0.125, 0, vary=0.04)
+    t = Model("Trebuchet.tool")  # the arm: long end back and up, its weight down in front
+    d = Vector((-math.sin(0.9), math.cos(0.9), 0))
+    at = lambda f, up=0.0: (d.x * f + d.y * up, d.y * f - d.x * up, 0)
+    pipe(t, [at(-0.17), at(0.0), at(0.3), at(0.56)], 0.026, "#b98247", seg=6)
+    for f in (-0.08, 0.05, 0.16, 0.36):
+        pipe(t, [at(f - 0.013), at(f + 0.013)], 0.032, "#d8c48c" if f > 0.1 else IRON, seg=6)
+    wx, wy = at(-0.16)[0], at(-0.16)[1] - 0.09
+    deck(t, [(wy - 0.075, wx - 0.055, wx + 0.055, -0.07, 0.07), (wy + 0.055, wx - 0.08, wx + 0.08, -0.085, 0.085)], "#6f4a2a")
+    t.box(0.172, 0.026, 0.182, TEAM, wx, wy + 0.045, 0, vary=0); t.box(0.14, 0.02, 0.166, IRON, wx, wy - 0.03, 0, vary=0)
+    for s in (-1, 1):
+        pipe(t, [(wx, wy + 0.05, s * 0.075), at(-0.16)], 0.009, IRON, seg=4)
+    tip = at(0.56)
+    for s in (-1, 1):
+        pipe(t, [tip, (tip[0] - 0.03, tip[1] - 0.24, s * 0.03)], 0.005, "#e6d9b5", seg=3)
+    t.ball(0.046, "#a39c8e", tip[0] - 0.03, tip[1] - 0.26, 0, sub=1, jitter=0.05, vary=0.05)
     return dict(body=m, tool=t, tool_at=(0.0, 0.55, 0.0), tool_bone="body", pivots={})
 
 def cottage():
@@ -4457,6 +4481,796 @@ def satellite_uplink():
     return m
 
 
+# --- Boats, December 2026 ----------------------------------------------------------
+# Bow +x, the waterline about y = 0, port and starboard alike unless it says so.
+# The game adds the moving parts, at the places `boatModel` in render3d.js gives:
+# the pennant at the masthead (each boat's staff ends just there), the battleship's
+# turrets, the transport's passengers, the fishing net, aircraft on a carrier.
+def ship(m, x0, x1, wide, high, skin, deck, band, rail="#c79a5a", keel=None, stern=0.55, sheer=0.04, draft=0.08, rake=0.1,
+         taper=0.5, point=1.7, strake=0.05, n=14, vary=0.0, bulwark=0.022):
+    """A hull with rounded bilges, a bulwark and a deck inside it. Returns at(x):
+    the deck's height and the hull's half width there. (The same measures as
+    hullGeos in render3d.js, so the game's own parts sit right on it.)"""
+    keel = keel or skin
+    rows, st = [], []
+    for i in range(n + 1):
+        t = i / n
+        f = stern + (1 - stern) * math.sin(t / 0.3 * math.pi / 2) if t < 0.3 else 1 if t < taper else 1 - ((t - taper) / (1 - taper)) ** point
+        hw = max(0.006, wide / 2 * f); x = x0 + t * (x1 - x0)
+        yd = high - draft + sheer * (2 * t - 1) ** 2
+        yk = -draft + high * 0.6 * max(0, (t - 0.75) / 0.25) ** 2
+        xd = x + rake * t ** 4
+        def at(k, z):   # a point k of the way up the side
+            return (x + (xd - x) * k, yk + (yd - yk) * k, z)
+        cap = min(0.014, hw * 0.5)
+        s = max(0.35, 1 - strake / max(0.02, yd - yk))
+        half = [at(0.1, hw * 0.5), at(0.34, hw * 0.84), at(s, hw * 0.985), at(s, hw + 0.005), (xd, yd, hw + 0.005), (xd, yd + 0.006, hw - cap * 0.2), (xd, yd + 0.006, hw - cap), (xd, yd - bulwark, hw - cap)]
+        rows.append([at(0, 0)] + half + [(a, b, -c) for a, b, c in reversed(half)])
+        st.append((x, yd - bulwark, hw))
+    side = [keel, keel, skin, band, band, rail, rail, skin, deck, skin, rail, rail, band, band, skin, keel, keel]
+    loft(m, rows, lambda i, j: skin if j is None else side[j], vary=vary)
+    def at(x):
+        t = max(0, min(1, (x - x0) / (x1 - x0))) * n
+        i = min(n - 1, int(t)); k = t - i
+        return st[i][1] + (st[i + 1][1] - st[i][1]) * k, st[i][2] + (st[i + 1][2] - st[i][2]) * k
+    return at
+
+def sail(m, x, y, w, h, belly, colors, z=0.0, cols=6, rows=5, narrow=1.0):
+    """A square sail filled by the wind from astern, centred at (x, y, z), `w`
+    across. `colors(row, column)` paints it (row 0 at the foot)."""
+    rings = []
+    for i in range(rows + 1):
+        v = i / rows
+        ww = w * (1 + (narrow - 1) * v)
+        bulge = lambda u: belly * math.sin(math.pi * (0.12 + 0.8 * (1 - v))) * (1 - (2 * u - 1) ** 2 * 0.75)
+        front = [(x + bulge(j / cols), y + (v - 0.5) * h - 0.03 * h * (1 - v) * (1 - (2 * j / cols - 1) ** 2) * -1, z + (j / cols - 0.5) * ww) for j in range(cols + 1)]
+        rings.append(front + [(a - 0.008, b, c) for a, b, c in reversed(front)])
+    k = 2 * (cols + 1)
+    def paint(i, j):
+        if j is None: return colors(0, 0)
+        return colors(i, min(cols - 1, j if j < cols else max(0, k - 2 - j)))
+    return loft(m, rings, paint)
+
+def yard(m, x, y, w, r=0.011, z=0.0):
+    hull_ = [(x, y, z - w / 2), (x, y, z), (x, y, z + w / 2)]
+    pipe(m, hull_, r, DARKWOOD, seg=5)
+    for s in (-1, 1):
+        m.ball(r * 1.5, GOLD, x, y, z + s * w / 2, sub=0, vary=0)
+
+def pennant_staff(m, x, y, z=0.0, h=0.2):
+    """The staff the game's pennant flies from: its cloth is centred at height y."""
+    pipe(m, [(x, y + 0.038 - h, z), (x, y + 0.038, z)], 0.007, DARKWOOD, seg=5)
+    m.ball(0.015, GOLD, x, y + 0.043, z, sub=1, vary=0)
+
+def sailor(m, x, y, z, coat, hat, k=1.0, brim=False):
+    lathe(m, [(0.026 * k, y), (0.034 * k, y + 0.05 * k), (0.02 * k, y + 0.095 * k)], coat, x, z, seg=8)
+    m.smooth = True
+    sphere(m, 0.028 * k, SKIN, x, y + 0.118 * k, z, seg=8, rings=6)
+    m.smooth = False
+    if brim: lathe(m, [(0.056 * k, y + 0.128 * k), (0.028 * k, y + 0.142 * k), (0.014 * k, y + 0.165 * k)], hat, x, z, seg=10)
+    else: lathe(m, [(0.031 * k, y + 0.126 * k), (0.026 * k, y + 0.148 * k), (0.005 * k, y + 0.154 * k)], hat, x, z, seg=8)
+
+def shrouds(m, x, top, at, spread=0.1, n=3, col="#3a2c20"):
+    """Rigging from a masthead down to both rails."""
+    for s in (-1, 1):
+        for i in range(n):
+            xx = x - spread * (i - (n - 1) / 2) * 1.6 - 0.02
+            y, hw = at(xx)
+            pipe(m, [(x, top, 0), (xx, y + 0.02, s * hw * 0.97)], 0.0035, col, seg=3)
+
+def fishing_boat():
+    """A small lugger: a tan three-cornered sail with a team stripe, nets and
+    floats aft, baskets of fish and the fisher at the bow."""
+    m = Model("FishingBoat")
+    at = ship(m, -0.3, 0.42, 0.26, 0.15, "#a97a48", "#d6b27c", TEAM, stern=0.7, sheer=0.05, rake=0.06, strake=0.035, vary=0.05, keel="#7a5532")
+    y = at(0.08)[0]
+    pipe(m, [(0.08, y, 0), (0.08, 0.66, 0)], 0.013, DARKWOOD, seg=6)
+    a, b = (-0.2, 0.2 + y), (0.27, 0.6)                                      # its slanting yard
+    pipe(m, [(a[0], a[1], 0.012), (b[0], b[1], 0.012)], 0.01, "#6b4a2c", seg=5)
+    rows = []
+    for i in range(7):                                                      # the sail, from its foot up to the yard
+        v = i / 6
+        ring = []
+        for j in range(7):
+            u = j / 6
+            foot = (-0.22 + 0.46 * u, 0.1 + 0.03 * u + y); head = (a[0] + (b[0] - a[0]) * u, a[1] + (b[1] - a[1]) * u - 0.008)
+            ring.append((foot[0] + (head[0] - foot[0]) * v, foot[1] + (head[1] - foot[1]) * v, 0.02 + 0.075 * math.sin(math.pi * u) * math.sin(math.pi * (0.15 + 0.75 * v))))
+        rows.append(ring + [(p, q, r - 0.007) for p, q, r in reversed(ring)])
+    loft(m, rows, lambda i, j: TEAM if i == 1 and j is not None else "#e8cfa0" if i % 2 else "#f2dfb8")
+    for x, z, r in ((-0.2, 0.03, 0.06), (-0.14, -0.04, 0.05), (-0.23, -0.03, 0.045)):          # the net, heaped
+        m.ball(r, "#8fa68a", x, at(x)[0] + 0.015, z, sub=1, sy=0.6, jitter=0.12, vary=0.1)
+    for x, z in ((-0.2, 0.05), (-0.13, -0.02), (-0.25, 0.0), (-0.17, -0.06)):
+        m.ball(0.017, "#e0552a", x, at(x)[0] + 0.055, z, sub=1, vary=0)
+    for x, z in ((0.0, 0.07), (0.01, -0.07)):                                 # baskets of silver fish
+        yy = at(x)[0]
+        lathe(m, [(0.028, yy), (0.036, yy + 0.045), (0.03, yy + 0.045), (0.028, yy + 0.035)], ["#b98a4a", "#b98a4a", "#b98a4a", "#c3d6de"], x, z, seg=9)
+    m.box(0.03, 0.012, 0.2, "#b98a58", 0.16, at(0.16)[0] + 0.03, 0, vary=0)
+    sailor(m, 0.25, at(0.25)[0], 0.02, "#4f7a9a", "#e6c766", 1.25, brim=True)
+    pipe(m, [(0.25, 0.17, 0.04), (0.4, 0.27, 0.2)], 0.005, "#6b4a2c", seg=4)
+    pipe(m, [(0.4, 0.27, 0.2), (0.42, 0.02, 0.23)], 0.002, "#efe6d1", seg=3)
+    pipe(m, [(-0.29, at(-0.3)[0] + 0.07, 0), (-0.36, 0.02, 0)], 0.012, "#6b4a2c", seg=5)       # the rudder
+    pennant_staff(m, 0.08, 0.6687)
+    return m
+
+def transport():
+    """A broad trading ship: a striped square sail, benches along both sides for
+    the soldiers aboard, a lashed cargo amidships and a steering oar."""
+    m = Model("Transport")
+    at = ship(m, -0.52, 0.72, 0.5, 0.23, "#8a5f38", "#c39a62", TEAM, stern=0.8, sheer=0.05, taper=0.55, point=1.4, rake=0.05, vary=0.05, keel="#5e4026")
+    pipe(m, [(0.05, 0.12, 0), (0.05, 1.02, 0)], 0.022, DARKWOOD, seg=7)
+    sail(m, 0.07, 0.64, 0.58, 0.44, 0.1, lambda i, j: TEAM if i in (1, 3) else "#f4ead0")
+    yard(m, 0.055, 0.865, 0.66, 0.014)
+    shrouds(m, 0.05, 0.98, at)
+    for s in (-1, 1):                                                       # benches the passengers stand on (y 0.24)
+        m.box(0.86, 0.02, 0.1, "#a97a48", 0.03, 0.23, s * 0.165, vary=0.04)
+        for x in (-0.34, -0.1, 0.16, 0.42):
+            m.box(0.025, 0.1, 0.08, "#6e4a2c", x, 0.175, s * 0.165, vary=0)
+        for i in range(5):                                                  # shields along the rail
+            x = -0.36 + i * 0.17
+            disc(m, x, at(x)[0] + 0.005, s * (at(x)[1] + 0.012), 0.052, 0.014, TEAM if i % 2 else "#e8dcc0", seg=12)
+            disc(m, x, at(x)[0] + 0.005, s * (at(x)[1] + 0.02), 0.016, 0.014, GOLD, seg=8)
+    y = at(0)[0]
+    for x, z, h, c in ((-0.32, 0.04, 0.12, "#b88a58"), (-0.32, -0.07, 0.1, "#a07a4f"), (-0.2, 0.0, 0.13, "#b0824e"), (-0.27, -0.01, 0.1, "#c39a62")):
+        m.box(0.11, h, 0.1, c, x, y + h / 2 + (0.12 if x == -0.27 else 0), z, bevel=0.006, vary=0.04)
+    for x, z in ((0.26, 0.055), (0.26, -0.055), (0.36, 0.0)):
+        lathe(m, [(0.036, y), (0.047, y + 0.035), (0.047, y + 0.075), (0.036, y + 0.11), (0.01, y + 0.11)], ["#8a5f35", IRON, "#8a5f35", "#6e4a2c"], x, z, seg=10)
+    deck(m, [(y, 0.09, 0.2, -0.09, 0.09), (y + 0.07, 0.1, 0.19, -0.08, 0.08), (y + 0.1, 0.13, 0.16, -0.05, 0.05)], TEAM_DARK)
+    sailor(m, -0.44, at(-0.44)[0], 0.0, "#b8402e", "#3a2c20", 1.2)
+    pipe(m, [(-0.44, 0.3, 0.06), (-0.5, 0.2, 0.2), (-0.6, -0.06, 0.27)], 0.013, "#6e4a2c", seg=5)
+    m.box(0.05, 0.12, 0.02, "#6e4a2c", -0.6, -0.04, 0.27, vary=0)
+    for k in range(4):                                                      # the curled sternpost
+        a = 0.2 + k * 0.45
+        m.box(0.035, 0.07, 0.045, "#6e4a2c", -0.55 - 0.05 * math.sin(a), 0.19 + k * 0.05, 0, rz=a, vary=0)
+    pennant_staff(m, 0.05, 1.0287)
+    return m
+
+def galley():
+    """A war galley: a red hull with an eye and a bronze ram, two dozen oars,
+    shields along the rail, a striped sail and the captain's awning."""
+    m = Model("Galley")
+    RED = "#c2412e"
+    at = ship(m, -0.56, 0.62, 0.27, 0.15, "#7d5230", "#c39a62", RED, stern=0.5, sheer=0.03, taper=0.45, point=2.0, rake=0.02, strake=0.03, vary=0.05, rail=GOLD, keel="#4e3420")
+    for s in (-1, 1):
+        for i in range(11):
+            x = -0.42 + i * 0.077
+            pipe(m, [(x + 0.02, 0.09, s * 0.1), (x - 0.03, -0.03, s * 0.37)], 0.0065, "#d9b880", seg=4)
+            slab(m, [(x - 0.045, -0.05), (x - 0.015, -0.05), (x - 0.02, -0.015), (x - 0.04, -0.015)], s * 0.355, s * 0.415, "#ecd3a0")
+            if i % 2 == 0:
+                hw = at(x)[1]
+                disc(m, x, at(x)[0] + 0.02, s * (hw + 0.012), 0.036, 0.012, TEAM if i % 4 else "#f2e6c8", seg=10)
+                disc(m, x, at(x)[0] + 0.02, s * (hw + 0.02), 0.012, 0.01, GOLD, seg=6)
+        disc(m, 0.5, 0.05, s * 0.066, 0.034, 0.012, "#f6f0de", seg=12)         # the eye
+        disc(m, 0.505, 0.05, s * 0.072, 0.017, 0.012, "#1a1410", seg=8)
+        m.box(0.76, 0.012, 0.02, GOLD, -0.03, at(0)[0] - 0.02, s * 0.142, vary=0)
+    hull(m, [(0.56, -0.03, 0.03, 0.03), (0.68, -0.035, 0.024, 0.024), (0.7, -0.035, 0.034, 0.03), (0.74, -0.035, 0.03, 0.026), (0.83, -0.035, 0.004, 0.004)], "#c98f3a", seg=8)
+    curl = [(-0.56, 0.1), (-0.63, 0.18), (-0.665, 0.28), (-0.645, 0.38), (-0.58, 0.42), (-0.53, 0.385), (-0.545, 0.34)]
+    pipe(m, [(x, y, 0) for x, y in curl], 0.022, RED, seg=6)
+    m.ball(0.032, GOLD, -0.548, 0.335, 0, sub=1, vary=0)
+    pipe(m, [(0.02, 0.05, 0), (0.02, 0.72, 0)], 0.016, DARKWOOD, seg=6)
+    sail(m, 0.035, 0.44, 0.46, 0.33, 0.08, lambda i, j: TEAM if j % 2 else "#f4ead0")
+    yard(m, 0.025, 0.61, 0.52)
+    shrouds(m, 0.02, 0.68, at, n=2)
+    y = at(-0.42)[0]
+    vault(m, 0, 0, -0.1, 0.1, 0.09, 0.05, RED, seg=8)
+    put(m, count(m) - 18, -0.41, y + 0.13, 0, math.pi / 2)
+    for dx in (-0.08, 0.08):
+        for z in (-0.075, 0.075):
+            pipe(m, [(-0.41 + dx, y, z), (-0.41 + dx, y + 0.13, z)], 0.007, GOLD, seg=4)
+    m.box(0.62, 0.018, 0.07, "#a97a48", 0.02, at(0)[0] + 0.012, 0, vary=0.03)     # the gangway
+    sailor(m, 0.34, at(0.34)[0], 0, "#8f2f22", GOLD, 1.1); sailor(m, -0.41, y, 0, TEAM, GOLD, 1.0)
+    pennant_staff(m, 0.02, 0.7281)
+    return m
+
+def cog():
+    """A war cog: battlemented castles fore and aft, a great sail with a white
+    cross on the team's colour, and archers in the crow's nest."""
+    m = Model("Cog")
+    W1, W2 = "#a5784a", "#5a3a22"
+    at = ship(m, -0.5, 0.66, 0.42, 0.28, "#8a5f38", "#c39a62", W2, stern=0.78, sheer=0.06, taper=0.5, point=1.5, rake=0.08, vary=0.06, keel="#5e4026")
+    for x, w, d, h in ((-0.36, 0.27, 0.37, 0.19), (0.46, 0.2, 0.25, 0.15)):
+        y = at(x)[0]
+        for sx in (-1, 1):
+            for sz in (-1, 1):
+                m.box(0.026, h, 0.026, W2, x + sx * (w / 2 - 0.02), y + h / 2, sz * (d / 2 - 0.02), vary=0)
+        m.box(w - 0.05, h, d - 0.05, "#3a2718", x, y + h / 2, 0, vary=0)
+        for s in (-1, 1):                                                   # arches between the posts
+            for i in range(3):
+                m.box(w / 4, h * 0.35, 0.012, W1, x + (i - 1) * w / 3.4, y + h * 0.82, s * (d / 2 - 0.018), vary=0.05)
+        m.box(w + 0.03, 0.022, d + 0.03, W1, x, y + h, 0, vary=0.03)
+        for s in (-1, 1):
+            m.box(w + 0.03, 0.055, 0.014, TEAM, x, y + h + 0.035, s * (d / 2 + 0.008), vary=0)
+            m.box(0.014, 0.055, d + 0.03, TEAM, x + s * (w / 2 + 0.008), y + h + 0.035, 0, vary=0)
+            for i in range(4):
+                m.box(0.036, 0.04, 0.02, W1, x - w / 2 + 0.012 + i * (w - 0.024) / 3, y + h + 0.08, s * (d / 2 + 0.006), vary=0.05)
+            for i in range(1, 4):
+                m.box(0.02, 0.04, 0.036, W1, x + s * (w / 2 + 0.006), y + h + 0.08, -d / 2 + i * d / 4, vary=0.05)
+        sailor(m, x, y + h + 0.01, 0.05, "#7d858f", IRON, 1.15)
+    pipe(m, [(0.05, 0.15, 0), (0.05, 1.19, 0)], 0.025, DARKWOOD, seg=7)
+    sail(m, 0.07, 0.72, 0.6, 0.5, 0.11, lambda i, j: "#f8f2e2" if j in (3,) or i == 3 else TEAM, cols=7, rows=6)
+    yard(m, 0.055, 0.98, 0.68, 0.014)
+    shrouds(m, 0.05, 1.05, at)
+    lathe(m, [(0.045, 1.05), (0.07, 1.075), (0.075, 1.13), (0.06, 1.13), (0.055, 1.09)], W1, 0.05, 0, seg=10)
+    for i in range(5):                                                      # oval ports of the clinker planks
+        for s in (-1, 1):
+            x = -0.3 + i * 0.16
+            m.box(0.02, 0.1, 0.012, W2, x, 0.09, s * (at(x)[1] + 0.002), vary=0)
+    m.box(0.035, 0.24, 0.03, W2, -0.525, 0.05, 0, vary=0)
+    pennant_staff(m, 0.05, 1.1985, h=0.16)
+    return m
+
+def galleon():
+    """A galleon: a gilded, windowed sterncastle with lanterns, a row of open
+    gunports, three masts of full sails, topsails, a sprit and rigging."""
+    m = Model("Galleon")
+    W1, W2, W3 = "#7a4f2c", "#94643a", "#4a2f1a"
+    at = ship(m, -0.6, 0.72, 0.4, 0.28, W1, "#c9a062", GOLD, stern=0.72, sheer=0.07, taper=0.5, point=1.6, rake=0.1, strake=0.03, vary=0.05, keel=W3, n=16)
+    y0 = at(-0.45)[0]
+    # The stern, in three steps leaning aft.
+    for a, b, lo, hi, w, c in ((-0.64, -0.26, 0.0, 0.13, 0.155, W2), (-0.67, -0.4, 0.13, 0.25, 0.14, W1), (-0.69, -0.52, 0.25, 0.34, 0.12, W2)):
+        deck(m, [(y0 + lo, a + 0.03, b, -w, w), (y0 + hi, a, b, -w * 0.93, w * 0.93)], c)
+        m.box(b - a + 0.03, 0.014, w * 1.98, GOLD, (a + b) / 2, y0 + hi + 0.004, 0, vary=0)
+        for s in (-1, 1):
+            for i in range(3):
+                m.box(0.035, 0.04, 0.012, "#ffd98a", a + 0.09 + i * (b - a - 0.12) / 2.4, y0 + (lo + hi) / 2, s * w * 0.968, vary=0)
+        for i in range(4):
+            m.box(0.012, 0.055, 0.045, "#ffd98a", a + 0.012, y0 + (lo + hi) / 2 + 0.005, (i - 1.5) * w * 0.48, vary=0)
+    for z in (-0.1, 0, 0.1):
+        lathe(m, [(0.012, y0 + 0.35), (0.024, y0 + 0.375), (0.02, y0 + 0.4), (0.004, y0 + 0.415)], ["#ffd98a", "#ffd98a", GOLD], -0.68, z, seg=6)
+    # Gunports with their lids up.
+    for i in range(7):
+        x = -0.28 + i * 0.115
+        for s in (-1, 1):
+            hw = at(x)[1]
+            m.box(0.05, 0.042, 0.012, "#1a120a", x, 0.09, s * hw * 0.985, vary=0)
+            m.box(0.052, 0.006, 0.042, "#c2412e", x, 0.12, s * (hw + 0.018), rx=s * -0.35, vary=0)
+            pipe(m, [(x, 0.088, s * hw * 0.97), (x, 0.088, s * (hw + 0.05))], 0.011, "#2a2c30", seg=6)
+    for s in (-1, 1):                                                       # a gilt line under the ports, along the hull
+        pipe(m, [(-0.55 + i * 0.13, 0.055, s * (at(-0.55 + i * 0.13)[1] * 0.985 + 0.002)) for i in range(8)], 0.007, GOLD, seg=4)
+    pipe(m, [(0.62, 0.23, 0), (1.03, 0.44, 0)], 0.014, DARKWOOD, seg=6)        # the bowsprit and its little sail
+    sail(m, 0.92, 0.29, 0.2, 0.15, 0.035, lambda i, j: "#f4ead0", cols=4, rows=3)
+    lathe(m, [(0.012, 0.2), (0.03, 0.24), (0.026, 0.28), (0.008, 0.31)], GOLD, 0.83, 0, seg=8)   # the figurehead
+    for x, h, w in ((0.36, 0.86, 0.38), (0.0, 1.1, 0.5), (-0.33, 0.8, 0.32)):
+        y = at(x)[0]
+        base = y + (0.13 if x < -0.3 else 0)
+        pipe(m, [(x, y, 0), (x, y + h, 0)], 0.02, DARKWOOD, seg=6)
+        sail(m, x + 0.016, base + (h - base + y) * 0.38, w, h * 0.36, 0.085, lambda i, j: TEAM if x == 0.0 and i in (2,) else "#f6edd6")
+        yard(m, x + 0.006, base + (h - base + y) * 0.38 + h * 0.18, w + 0.06)
+        sail(m, x + 0.016, y + h * 0.8, w * 0.74, h * 0.24, 0.06, lambda i, j: "#efe3c6", rows=4, narrow=0.86)
+        yard(m, x + 0.006, y + h * 0.92, w * 0.7)
+        lathe(m, [(0.03, y + h * 0.63), (0.05, y + h * 0.655), (0.05, y + h * 0.68)], W2, x, 0, seg=8)
+        shrouds(m, x, y + h * 0.64, at, spread=0.05, n=3)
+    pipe(m, [(0.0, 1.2, 0), (0.36, 0.95, 0), (1.0, 0.43, 0)], 0.0035, "#3a2c20", seg=3)
+    pipe(m, [(0.0, 1.2, 0), (-0.33, 0.95, 0), (-0.68, y0 + 0.36, 0)], 0.0035, "#3a2c20", seg=3)
+    pipe(m, [(-0.7, y0 + 0.33, 0), (-0.76, y0 + 0.62, 0)], 0.008, DARKWOOD, seg=5)
+    m.flag(0.2, 0.13, TEAM, -0.64, y0 + 0.55, 0)
+    pennant_staff(m, 0.0, 1.2591, h=0.12)
+    return m
+
+def ironclad():
+    """A casemate ironclad: sloping riveted plate with shuttered guns, a tall
+    banded funnel, ventilators, a pilot house and a ram."""
+    m = Model("Ironclad")
+    PL, PL2, DK = "#5a5550", "#6d6760", "#24211f"
+    at = ship(m, -0.6, 0.66, 0.42, 0.15, "#3a3633", "#7a6a55", TEAM, stern=0.6, sheer=0.0, taper=0.55, point=1.8, rake=-0.04, strake=0.03, rail="#8b929b", keel=DK, bulwark=0.01)
+    y = at(0)[0]
+    a, b, w = (-0.38, 0.32, 0.19), (-0.24, 0.17, 0.1), 0.2
+    deck(m, [(y - 0.01, a[0], a[1], -a[2], a[2]), (y + w, b[0], b[1], -b[2], b[2])], PL)
+    m.box(0.4, 0.012, 0.19, "#3f3a36", -0.035, y + w + 0.004, 0, vary=0)
+    for i in range(8):                                                      # the grating on top
+        m.box(0.008, 0.012, 0.17, PL2, -0.2 + i * 0.048, y + w + 0.013, 0, vary=0)
+    for s in (-1, 1):
+        for i in range(6):                                                  # ribs of the plating
+            f = i / 5
+            pipe(m, [(-0.34 + f * 0.62, y, s * 0.188), (-0.225 + f * 0.38, y + w, s * 0.1)], 0.006, PL2, seg=4)
+        for x in (-0.2, -0.035, 0.13):
+            m.box(0.062, 0.06, 0.05, DK, x, y + 0.085, s * 0.137, rx=s * 0.4, vary=0)
+            m.box(0.07, 0.03, 0.01, PL2, x, y + 0.128, s * 0.15, rx=s * 0.9, vary=0)
+            pipe(m, [(x, y + 0.08, s * 0.13), (x, y + 0.08, s * 0.245)], 0.014, "#2f3236", seg=8)
+        for x in (-0.13, 0.05):                                             # cowl ventilators
+            pipe(m, [(x, y + w, s * 0.055), (x, y + w + 0.06, s * 0.055), (x + 0.03, y + w + 0.075, s * 0.055)], 0.013, "#c2412e", seg=7)
+    pipe(m, [(0.25, y + 0.07, 0), (0.42, y + 0.07, 0)], 0.017, "#2f3236", seg=8)
+    lathe(m, [(0.075, y + w), (0.075, y + w + 0.02), (0.058, y + w + 0.03), (0.054, y + 0.42), (0.056, y + 0.42), (0.056, y + 0.48), (0.053, y + 0.48), (0.052, y + 0.53), (0.068, y + 0.54), (0.068, y + 0.57), (0.045, y + 0.57), (0.045, y + 0.53)],
+          [PL2, PL2, DK, TEAM, TEAM, TEAM, DK, PL2, PL2, PL2, "#0f0d0c"], -0.1, 0, seg=14)
+    for s in (-1, 1):
+        for x in (-0.24, 0.1):
+            pipe(m, [(-0.1, y + 0.4, 0), (x, y + w, s * 0.09)], 0.003, DK, seg=3)
+    deck(m, [(y + w, 0.06, 0.16, -0.05, 0.05), (y + w + 0.055, 0.075, 0.145, -0.035, 0.035)], PL2)
+    m.box(0.012, 0.014, 0.05, DK, 0.147, y + w + 0.035, 0, vary=0)
+    hull(m, [(0.58, -0.03, 0.035, 0.045), (0.7, -0.035, 0.025, 0.03), (0.8, -0.04, 0.004, 0.004)], DK, seg=8)
+    for s in (-1, 1):                                                       # a boat hung either side
+        hull(m, [(-0.57, 0.1, 0.004, 0.004), (-0.54, 0.085, 0.018, 0.022), (-0.46, 0.085, 0.022, 0.028), (-0.4, 0.095, 0.004, 0.004)], "#efe6d1", seg=8, z=s * 0.1)
+    pennant_staff(m, -0.5, 0.768, h=0.72)
+    return m
+
+def turret(m, x, y, d, k=1.0, guns=1, col="#9fb0b4"):
+    """A gunhouse on its ring, facing d (1 forward, -1 aft)."""
+    n0 = count(m)
+    m.cyl(0.055, 0.052, 0.02, "#4a5c66", 0, 0.01, 0, seg=12, vary=0)
+    loft(m, [[(-0.055, yy, -w), (0.03, yy, -w), (0.055 - (yy - 0.02) * 0.4, yy, -w * 0.45), (0.055 - (yy - 0.02) * 0.4, yy, w * 0.45), (0.03, yy, w), (-0.055, yy, w)] for yy, w in ((0.02, 0.048), (0.062, 0.042))], col)
+    for i in range(guns):
+        z = (i - (guns - 1) / 2) * 0.032
+        pipe(m, [(0.045, 0.043, z), (0.17, 0.05, z)], 0.0085, "#2f3a42", seg=6)
+    put(m, n0, x, y, 0, 0 if d > 0 else math.pi, k)
+
+def destroyer():
+    """A lean destroyer: raked bow, twin gunhouses stepped forward, a bridge
+    with a band of windows, two raked funnels, torpedo tubes, boats, a
+    lattice mast and depth charges aft."""
+    m = Model("Destroyer")
+    G, G2, DK = "#a3b2b6", "#7f8f96", "#35454f"
+    at = ship(m, -0.66, 0.84, 0.28, 0.2, G, "#8a949a", TEAM, stern=0.55, sheer=0.02, taper=0.4, point=1.9, rake=0.14, strake=0.022, n=16, rail="#d3dcde", keel="#7d3a30")
+    y = lambda x: at(x)[0]
+    turret(m, 0.52, y(0.52), 1, guns=2); deck(m, [(y(0.34), 0.27, 0.43, -0.075, 0.075), (y(0.34) + 0.05, 0.28, 0.42, -0.065, 0.065)], G)
+    turret(m, 0.36, y(0.34) + 0.05, 1, guns=2); turret(m, -0.5, y(-0.5), -1, guns=2)
+    # The bridge.
+    deck(m, [(y(0.15), 0.03, 0.27, -0.095, 0.095), (y(0.15) + 0.1, 0.04, 0.26, -0.09, 0.09)], G)
+    deck(m, [(y(0.15) + 0.1, 0.09, 0.25, -0.085, 0.085), (y(0.15) + 0.125, 0.09, 0.255, -0.09, 0.09), (y(0.15) + 0.16, 0.095, 0.265, -0.095, 0.095), (y(0.15) + 0.185, 0.095, 0.26, -0.09, 0.09)], [G, "#2c4654", G])
+    deck(m, [(y(0.15) + 0.185, 0.12, 0.21, -0.05, 0.05), (y(0.15) + 0.215, 0.13, 0.2, -0.04, 0.04)], G2)
+    for s in (-1, 1):
+        m.box(0.07, 0.03, 0.05, G2, 0.18, y(0.15) + 0.14, s * 0.11, vary=0)
+        hull(m, [(-0.17, 0.2, 0.004, 0.004), (-0.14, 0.19, 0.018, 0.02), (-0.06, 0.19, 0.02, 0.024), (-0.01, 0.195, 0.004, 0.004)], "#efe6d1", seg=8, z=s * 0.105)
+        for x in (-0.14, -0.05):
+            pipe(m, [(x, 0.14, s * 0.1), (x, 0.235, s * 0.1), (x, 0.24, s * 0.12)], 0.004, G2, seg=4)
+        for i in range(7):                                                  # portholes
+            x = -0.3 + i * 0.12
+            disc(m, x, 0.075, s * (at(x)[1] + 0.001), 0.009, 0.006, DK, seg=8)
+    for x, h in ((-0.03, 0.27), (-0.23, 0.24)):                                 # funnels
+        yy = y(x)
+        ell = lambda cx, cy, r: [(cx + 1.25 * r * math.cos(a), cy, r * math.sin(a)) for a in (i * math.tau / 14 for i in range(14))]
+        tilt = lambda f: x - 0.09 * f
+        loft(m, [ell(tilt(0), yy, 0.052), ell(tilt(0.6), yy + h * 0.6, 0.044), ell(tilt(0.61), yy + h * 0.61, 0.046), ell(tilt(0.8), yy + h * 0.8, 0.046), ell(tilt(0.81), yy + h * 0.81, 0.043), ell(tilt(1), yy + h, 0.044), ell(tilt(1), yy + h, 0.032), ell(tilt(0.95), yy + h * 0.95, 0.03)],
+             [G, TEAM, TEAM, TEAM, DK, DK, "#14181b"])
+    lattice(m, 0.1, 0, y(0.1) + 0.18, 0.62, 0.035, 0.012, 3, DK, leg=0.005, brace=0.003)
+    pipe(m, [(0.1, 0.62, 0), (0.1, 0.73, 0)], 0.006, DK, seg=5)
+    for yy, w in ((0.5, 0.2), (0.6, 0.14)):
+        pipe(m, [(0.1, yy, -w / 2), (0.1, yy, w / 2)], 0.005, DK, seg=4)
+    m.box(0.012, 0.045, 0.13, "#cfd8da", 0.125, 0.55, 0, rz=-0.2, vary=0)
+    # Torpedo tubes, a gun platform and depth charges.
+    m.cyl(0.05, 0.05, 0.02, DK, -0.37, y(-0.37) + 0.01, 0, seg=12, vary=0)
+    for i in range(4):
+        pipe(m, [(-0.45, y(-0.37) + 0.04, (i - 1.5) * 0.026), (-0.28, y(-0.37) + 0.04, (i - 1.5) * 0.026)], 0.012, G2, seg=7)
+    for i in range(4):
+        pipe(m, [(-0.62, y(-0.62) + 0.02, (i - 1.8) * 0.034), (-0.62, y(-0.62) + 0.02, (i - 1.2) * 0.034)], 0.017, "#5d6a45", seg=8)
+    pipe(m, [(0.1, 0.7, 0), (0.86, y(0.8) + 0.03, 0)], 0.0025, DK, seg=3); pipe(m, [(0.1, 0.7, 0), (-0.64, y(-0.6) + 0.06, 0)], 0.0025, DK, seg=3)
+    pennant_staff(m, 0.1, 0.758, h=0.1)
+    return m
+
+def submarine():
+    """A diesel submarine on the surface: a rounded hull with ballast tanks, a
+    slatted deck, a conning tower with its rail and periscopes, a deck gun."""
+    m = Model("Submarine")
+    H, H2, D, DK = "#4a6470", "#3a515c", "#7d8a90", "#262d32"
+    hull(m, [(0.62, 0.0, 0.004, 0.004), (0.59, -0.01, 0.03, 0.022), (0.48, -0.022, 0.055, 0.055), (0.28, -0.032, 0.066, 0.088), (0.0, -0.035, 0.068, 0.1), (-0.26, -0.033, 0.063, 0.088), (-0.46, -0.025, 0.045, 0.05), (-0.58, -0.015, 0.022, 0.018), (-0.62, -0.01, 0.004, 0.004)], H, seg=16)
+    for s in (-1, 1):                                                       # saddle tanks with the team's stripe
+        hull(m, [(0.3, -0.04, 0.005, 0.01), (0.22, -0.04, 0.036, 0.035), (-0.18, -0.04, 0.036, 0.035), (-0.28, -0.04, 0.005, 0.01)], H2, seg=8, z=s * 0.09)
+        m.box(0.5, 0.012, 0.012, TEAM, 0.02, 0.012, s * 0.099, vary=0)
+        for i in range(9):
+            m.box(0.03, 0.008, 0.008, DK, -0.32 + i * 0.08, 0.034, s * 0.052, vary=0)
+        m.box(0.09, 0.006, 0.09, H2, 0.47, -0.02, s * 0.075, vary=0); m.box(0.07, 0.006, 0.07, H2, -0.53, -0.015, s * 0.05, vary=0)
+    loft(m, [[(x, yy, z) for x, z in ((0.55, -0.012), (0.55, 0.012), (0.4, 0.042), (-0.36, 0.045), (-0.5, 0.02), (-0.5, -0.02), (-0.36, -0.045), (0.4, -0.042))] for yy in (0.02, 0.05)], D)
+    for i in range(14):
+        m.box(0.012, 0.004, 0.07, "#65727a", -0.32 + i * 0.05, 0.052, 0, vary=0)
+    ell = lambda r, yy, g=1.9: [(0.02 + g * r * math.cos(a), yy, r * math.sin(a)) for a in (i * math.tau / 16 for i in range(16))]
+    loft(m, [ell(0.05, 0.05), ell(0.042, 0.12), ell(0.044, 0.121), ell(0.044, 0.155), ell(0.041, 0.156), ell(0.045, 0.185), ell(0.039, 0.185), ell(0.036, 0.165)], [H, TEAM, TEAM, TEAM, H, H, DK])
+    pipe(m, ell(0.044, 0.215, 1.8)[4:13], 0.004, "#d3dcde", seg=4)
+    for i in range(4, 13, 2):
+        a, b = ell(0.044, 0.18, 1.8)[i], ell(0.044, 0.215, 1.8)[i]
+        pipe(m, [a, b], 0.0035, "#d3dcde", seg=4)
+    pipe(m, [(0.055, 0.16, 0), (0.055, 0.37, 0)], 0.007, DK, seg=6); pipe(m, [(0.05, 0.37, 0), (0.07, 0.372, 0)], 0.009, DK, seg=6)
+    pipe(m, [(0.0, 0.16, 0.012), (0.0, 0.31, 0.012)], 0.0055, DK, seg=5)
+    lathe(m, [(0.026, 0.05), (0.02, 0.075), (0.012, 0.09)], DK, 0.25, 0, seg=8)   # the deck gun
+    pipe(m, [(0.21, 0.09, 0), (0.28, 0.1, 0)], 0.013, "#4a565c", seg=6); pipe(m, [(0.27, 0.1, 0), (0.4, 0.118, 0)], 0.007, DK, seg=6)
+    pipe(m, [(0.58, 0.035, 0), (0.08, 0.2, 0)], 0.0028, DK, seg=3); pipe(m, [(-0.52, 0.035, 0), (-0.05, 0.19, 0)], 0.0028, DK, seg=3)
+    foil(m, [(-0.03, -0.5, 0.1, 0.008, 0), (0.075, -0.53, 0.06, 0.006, 0)], H2, upright=True)
+    sailor(m, 0.0, 0.165, 0.0, "#2e4657", "#f4f1e8", 0.7)
+    pennant_staff(m, 0.02, 0.4, h=0.22)
+    return m
+
+def nuclear_sub():
+    """A nuclear submarine: a smooth black teardrop, a faired fin with diving
+    planes, a cruciform tail, and missile hatches, two of them open."""
+    m = Model("NuclearSub")
+    H, H2, LT = "#22333f", "#1a2831", "#e8e6e0"
+    prof = [(0.73, 0.004), (0.7, 0.05), (0.64, 0.09), (0.52, 0.13), (0.34, 0.153), (0.1, 0.16), (-0.3, 0.16), (-0.5, 0.145), (-0.68, 0.105), (-0.84, 0.055), (-0.95, 0.015)]
+    hull(m, [(x, -0.045, r * 0.62, r) for x, r in prof], H, seg=20)
+    for x in (0.44, -0.5):                                                  # white draught bands
+        r = 0.143 if x > 0 else 0.146
+        hull(m, [(x + 0.012, -0.045, r * 0.632, r * 1.015), (x - 0.012, -0.045, r * 0.632, r * 1.015)], LT if x > 0 else TEAM, seg=20)
+    loft(m, [[(0.3 + g * math.copysign(abs(math.cos(a)) ** 0.8, math.cos(a)), yy, w * math.sin(a)) for a in (i * math.tau / 16 for i in range(16))]
+             for yy, g, w in ((0.03, 0.15, 0.04), (0.08, 0.125, 0.033), (0.175, 0.112, 0.03), (0.176, 0.114, 0.032), (0.215, 0.11, 0.031), (0.216, 0.108, 0.029), (0.24, 0.1, 0.024))], [H, H, TEAM, TEAM, TEAM, H])
+    foil(m, both([(0, 0.37, 0.09, 0.012, 0.15), (0.16, 0.345, 0.055, 0.006, 0.15)]), H2)
+    for x, h in ((0.34, 0.4), (0.3, 0.35), (0.26, 0.31)):
+        pipe(m, [(x, 0.23, 0), (x, h - 0.02, 0)], 0.007, "#4a565c", seg=6)
+    # Hatches in two rows; the aftmost pair stand open on their missiles.
+    for i in range(6):
+        for s in (-1, 1):
+            x, z = 0.06 - i * 0.098, s * 0.052
+            yy = -0.045 + 0.099 * math.sqrt(max(0, 1 - (z / 0.16) ** 2)) - 0.002
+            m.cyl(0.04, 0.04, 0.012, LT, x, yy, z, seg=14, vary=0)
+            m.cyl(0.031, 0.031, 0.014, H2 if i < 5 else "#0c1216", x, yy + 0.001, z, seg=14, vary=0)
+            if i == 5:
+                lathe(m, [(0.022, yy), (0.022, yy + 0.016), (0.012, yy + 0.034), (0.002, yy + 0.042)], ["#f1efe8", "#cf4030", "#cf4030"], x, z, seg=10)
+                m.cyl(0.034, 0.034, 0.008, LT, x - 0.042, yy + 0.034, z, seg=14, rz=1.25, vary=0)
+    foil(m, [(-0.03, -0.72, 0.16, 0.014, 0), (0.1, -0.78, 0.11, 0.01, 0), (0.2, -0.84, 0.07, 0.006, 0)], H, upright=True)
+    foil(m, both([(0, -0.7, 0.16, 0.014, -0.035), (0.17, -0.8, 0.08, 0.007, -0.03)]), H)
+    m.box(0.05, 0.03, 0.012, TEAM, -0.865, 0.165, 0, vary=0)
+    pennant_staff(m, 0.3, 0.42, h=0.2)
+    return m
+
+def carrier():
+    """An aircraft carrier: a flared hull under a marked flight deck, an angled
+    landing strip, lifts, a stepped island to starboard with radars, and
+    guns on sponsons. The deck's top is at y 0.1675: aircraft park on it."""
+    m = Model("Carrier")
+    G, G2, DK, DECK = "#8b9ba1", "#6d7d85", "#35424a", "#5b646a"
+    ship(m, -0.84, 0.86, 0.42, 0.2, G2, "#6a7278", TEAM, stern=0.7, sheer=0.0, taper=0.55, point=1.7, rake=0.1, strake=0.026, n=16, rail="#9fb0b4", keel="#7d3a30")
+    top = 0.1675
+    outline = [(-0.84, -0.2), (-0.8, -0.25), (0.3, -0.255), (0.62, -0.22), (0.88, -0.1), (0.9, 0.0), (0.88, 0.1), (0.6, 0.23), (0.22, 0.25), (-0.1, 0.33), (-0.72, 0.36), (-0.8, 0.3), (-0.84, 0.2)]
+    loft(m, [[(x * 0.94, 0.105, z * 0.8) for x, z in outline], [(x, top - 0.022, z) for x, z in outline], [(x, top, z) for x, z in outline], [(x * 0.985, top, z * 0.97) for x, z in outline]], [G, DK, DECK])
+    WH, YL = "#eef0e6", "#f2c93a"
+    mark = lambda w, d, c, x, z, ry=0, up=0.0: m.box(w, 0.004, d, c, x, top + 0.0015 + up, z, ry=ry, vary=0)
+    ang = 0.17
+    for k in range(9):
+        mark(0.1, 0.014, WH, -0.7 + k * 0.17, -0.06)
+    for s in (-1, 1):                                                       # the landing strip, edged and centred
+        mark(0.98, 0.01, WH, -0.32 - s * 0.012, 0.14 + s * 0.085, ang)
+    for k in range(6):
+        mark(0.09, 0.012, YL, -0.7 + k * 0.155 + 0.0, 0.205 - k * 0.155 * math.tan(ang), ang)
+    for k in range(4):                                                      # arrester wires
+        mark(0.006, 0.17, DK, -0.62 + k * 0.05, 0.19 - k * 0.0085, ang)
+    for x, z, w, d in ((0.3, 0.17, 0.15, 0.12), (-0.52, -0.17, 0.15, 0.12), (0.42, -0.17, 0.15, 0.11)):
+        mark(w, d, WH, x, z); mark(w - 0.014, d - 0.014, "#48525a", x, z, up=0.0025)
+    mark(0.07, 0.1, YL, 0.79, 0.0); mark(0.05, 0.075, DECK, 0.79, 0.0, up=0.0025)
+    for z in (-0.045, 0.045):
+        mark(0.44, 0.012, "#3f484e", 0.62, z)                                # catapults
+    # The island.
+    cz = -0.21
+    deck(m, [(top, -0.05, 0.29, cz - 0.045, cz + 0.045), (top + 0.1, -0.04, 0.28, cz - 0.042, cz + 0.042)], G)
+    m.box(0.33, 0.022, 0.092, TEAM, 0.12, top + 0.05, cz, vary=0)
+    deck(m, [(top + 0.1, 0.03, 0.26, cz - 0.045, cz + 0.045), (top + 0.13, 0.03, 0.265, cz - 0.05, cz + 0.05), (top + 0.16, 0.03, 0.272, cz - 0.054, cz + 0.054), (top + 0.18, 0.035, 0.265, cz - 0.05, cz + 0.05)], [G, "#26404e", G])
+    deck(m, [(top + 0.18, 0.08, 0.22, cz - 0.036, cz + 0.036), (top + 0.205, 0.08, 0.225, cz - 0.04, cz + 0.04), (top + 0.23, 0.085, 0.22, cz - 0.037, cz + 0.037)], ["#26404e", G])
+    ell = lambda f, r: [(0.0 - 0.05 * f + 1.4 * r * math.cos(a), top + 0.1 + 0.15 * f, cz + r * math.sin(a)) for a in (i * math.tau / 12 for i in range(12))]
+    loft(m, [ell(0, 0.034), ell(0.75, 0.03), ell(1, 0.031), ell(1, 0.022), ell(0.9, 0.02)], [G, DK, DK, "#14181b"])
+    lattice(m, 0.16, cz, top + 0.23, 0.58, 0.022, 0.01, 2, DK, leg=0.005, brace=0.003)
+    m.box(0.012, 0.045, 0.1, "#cfd8da", 0.18, 0.49, cz, rz=-0.2, vary=0)
+    pipe(m, [(0.16, 0.54, cz - 0.05), (0.16, 0.54, cz + 0.05)], 0.004, DK, seg=4); pipe(m, [(0.16, 0.57, cz), (0.16, 0.64, cz)], 0.005, DK, seg=4)
+    m.smooth = True
+    sphere(m, 0.024, "#f1efe8", 0.06, top + 0.2, cz, seg=10, rings=6)
+    m.smooth = False
+    for x, z in ((-0.7, -0.262), (0.5, -0.255), (-0.35, 0.36), (0.42, 0.25)):       # guns on sponsons
+        s = 1 if z > 0 else -1
+        m.box(0.08, 0.018, 0.09, G2, x, top - 0.045, z - s * 0.02, vary=0)
+        lathe(m, [(0.018, top - 0.04), (0.016, top - 0.02), (0.006, top - 0.012)], G, x, z, seg=8)
+        pipe(m, [(x, top - 0.026, z), (x + 0.03, top - 0.012, z + s * 0.045)], 0.005, DK, seg=5)
+    pennant_staff(m, 0.16, 0.68, cz, h=0.08)
+    return m
+
+def whaler():
+    """A steam whaler: a dark hull, a tall lookout mast, a banded funnel, the
+    brick try-works smoking amidships, whaleboats in davits and a harpoon gun."""
+    m = Model("Whaler")
+    at = ship(m, -0.42, 0.56, 0.32, 0.18, "#4a423c", "#b08a5a", TEAM, stern=0.75, sheer=0.06, rake=0.08, strake=0.035, vary=0.04, keel="#7d3a30")
+    y = lambda x: at(x)[0]
+    pipe(m, [(-0.06, y(-0.06), 0), (-0.06, 0.79, 0)], 0.017, DARKWOOD, seg=6)
+    lathe(m, [(0.03, 0.62), (0.047, 0.645), (0.05, 0.7), (0.04, 0.7), (0.037, 0.66)], "#a5784a", -0.06, 0, seg=10)
+    sailor(m, -0.045, 0.655, 0.0, "#37505f", "#2a2c30", 0.72)
+    pipe(m, [(-0.06, 0.56, -0.16), (-0.06, 0.56, 0.16)], 0.009, DARKWOOD, seg=5)
+    pipe(m, [(-0.06, 0.52, -0.13), (-0.06, 0.52, 0.13)], 0.022, "#efe3c6", seg=6)   # a furled sail
+    shrouds(m, -0.06, 0.6, at, n=2, spread=0.09)
+    pipe(m, [(-0.06, 0.74, 0), (0.58, y(0.55) + 0.05, 0)], 0.003, "#3a2c20", seg=3)
+    deck(m, [(y(0.1), 0.02, 0.2, -0.07, 0.07), (y(0.1) + 0.06, 0.025, 0.195, -0.065, 0.065)], "#c9a878")
+    m.box(0.19, 0.012, 0.15, "#6e4a2c", 0.11, y(0.1) + 0.064, 0, vary=0)
+    lathe(m, [(0.036, y(0.1) + 0.06), (0.033, y(0.1) + 0.16), (0.036, y(0.1) + 0.161), (0.036, y(0.1) + 0.2), (0.033, y(0.1) + 0.201), (0.034, y(0.1) + 0.235), (0.024, y(0.1) + 0.235), (0.023, y(0.1) + 0.2)], ["#2a2c30", TEAM, TEAM, TEAM, "#2a2c30", "#2a2c30", "#0f0d0c"], 0.11, 0, seg=12)
+    # The try-works: a brick furnace with two pots of oil.
+    m.box(0.15, 0.07, 0.17, "#a8452e", -0.25, y(-0.25) + 0.035, 0, bevel=0.004, vary=0.05)
+    m.box(0.012, 0.035, 0.1, "#ff9a3a", -0.171, y(-0.25) + 0.025, 0, vary=0)
+    for s in (-1, 1):
+        lathe(m, [(0.03, y(-0.25) + 0.07), (0.038, y(-0.25) + 0.09), (0.03, y(-0.25) + 0.09), (0.004, y(-0.25) + 0.084)], [IRON, IRON, "#e8b84a"], -0.25, s * 0.042, seg=10)
+        hull(m, [(-0.16, 0.185, 0.004, 0.004), (-0.12, 0.17, 0.018, 0.022), (0.0, 0.17, 0.02, 0.026), (0.07, 0.185, 0.004, 0.004)], "#f1e6cc", seg=8, z=s * 0.165)
+        for x in (-0.1, 0.02):
+            pipe(m, [(x, 0.12, s * 0.14), (x, 0.225, s * 0.14), (x, 0.23, s * 0.165)], 0.005, IRON, seg=4)
+    # The harpoon gun, and the man behind it.
+    yy = y(0.45)
+    lathe(m, [(0.03, yy), (0.018, yy + 0.03), (0.014, yy + 0.06)], IRON, 0.45, 0, seg=8)
+    pipe(m, [(0.39, yy + 0.062, 0), (0.54, yy + 0.09, 0)], 0.014, "#3e4146", seg=8)
+    pipe(m, [(0.54, yy + 0.09, 0), (0.63, yy + 0.107, 0)], 0.005, IRON, seg=5)
+    hull(m, [(0.62, yy + 0.105, 0.012, 0.018), (0.665, yy + 0.114, 0.002, 0.002)], "#d3dcde", seg=6)
+    sailor(m, 0.35, y(0.35), 0.0, "#c79a3a", "#2a2c30", 1.15)
+    for x, z in ((0.27, 0.07), (0.27, -0.07), (-0.36, 0.06)):
+        lathe(m, [(0.022, y(x)), (0.028, y(x) + 0.03), (0.022, y(x) + 0.06), (0.004, y(x) + 0.06)], ["#8a5f35", "#8a5f35", "#6e4a2c"], x, z, seg=8)
+    pennant_staff(m, -0.06, 0.8024, h=0.12)
+    return m
+
+def battleship():
+    """A battleship: a long armoured hull, barbettes for the three turrets the
+    game mounts and trains (at heights 0.2279, 0.291 and 0.2308), a tiered
+    tower with rangefinders, a broad funnel and rows of secondary guns."""
+    m = Model("Battleship")
+    G, G2, DK = "#8a959d", "#707c85", "#35424a"
+    at = ship(m, -0.95, 1.05, 0.42, 0.24, G, "#b0926a", TEAM, stern=0.6, sheer=0.03, taper=0.45, point=1.7, rake=0.12, strake=0.026, n=18, rail="#d3dcde", keel="#7d3a30")
+    y = lambda x: at(x)[0]
+    for x, t in ((0.62, 0.2279), (0.36, 0.291), (-0.6, 0.2308)):                   # the turrets sit 0.04 above these
+        lathe(m, [(0.118, y(x)), (0.112, y(x) + 0.02), (0.104, t - 0.052), (0.104, t - 0.04), (0.02, t - 0.04)], [G2, G2, DK, DK], x, 0, seg=18)
+    Y = y(0.05)
+    deck(m, [(Y, -0.42, 0.24, -0.15, 0.15), (Y + 0.075, -0.41, 0.23, -0.143, 0.143)], G)
+    m.box(0.62, 0.012, 0.27, "#9c8460", -0.09, Y + 0.078, 0, vary=0)
+    deck(m, [(Y + 0.08, 0.0, 0.215, -0.105, 0.105), (Y + 0.15, 0.01, 0.205, -0.095, 0.095)], G)
+    # The tower, in tiers with bands of windows.
+    for a, b, lo, hi, w, c in ((0.045, 0.195, 0.15, 0.2, 0.07, G), (0.05, 0.2, 0.2, 0.225, 0.074, "#26404e"), (0.045, 0.205, 0.225, 0.24, 0.08, G2), (0.065, 0.17, 0.24, 0.33, 0.052, G),
+                              (0.06, 0.18, 0.33, 0.352, 0.058, "#26404e"), (0.055, 0.185, 0.352, 0.366, 0.064, G2), (0.085, 0.15, 0.366, 0.41, 0.034, G)):
+        deck(m, [(Y + lo, a, b, -w, w), (Y + hi, a + 0.004, b - 0.004, -w * 0.97, w * 0.97)], c)
+    pipe(m, [(0.12, Y + 0.425, -0.1), (0.12, Y + 0.425, 0.1)], 0.014, G2, seg=6)     # the rangefinder
+    lattice(m, 0.1, 0, Y + 0.41, 0.86, 0.03, 0.01, 3, DK, leg=0.005, brace=0.003)
+    for yy, w in ((0.74, 0.22), (0.83, 0.14)):
+        pipe(m, [(0.1, yy, -w / 2), (0.1, yy, w / 2)], 0.005, DK, seg=4)
+    m.box(0.014, 0.05, 0.14, "#cfd8da", 0.13, 0.78, 0, rz=-0.2, vary=0); pipe(m, [(0.1, 0.85, 0), (0.1, 0.95, 0)], 0.006, DK, seg=5)
+    ell = lambda f, r: [(-0.13 - 0.07 * f + 1.35 * r * math.cos(a), Y + 0.08 + 0.27 * f, r * math.sin(a)) for a in (i * math.tau / 16 for i in range(16))]
+    loft(m, [ell(0, 0.08), ell(0.62, 0.07), ell(0.63, 0.073), ell(0.8, 0.073), ell(0.81, 0.069), ell(1, 0.072), ell(1, 0.055), ell(0.92, 0.05)], [G, TEAM, TEAM, TEAM, DK, DK, "#14181b"])
+    deck(m, [(Y + 0.08, -0.39, -0.29, -0.07, 0.07), (Y + 0.18, -0.38, -0.3, -0.06, 0.06)], G)
+    lathe(m, [(0.05, Y + 0.18), (0.045, Y + 0.21), (0.01, Y + 0.22)], G2, -0.34, 0, seg=10)
+    for s in (-1, 1):
+        for x in (-0.36, -0.24, -0.02, 0.1):                                 # secondary guns in casemates
+            lathe(m, [(0.034, Y + 0.02), (0.032, Y + 0.055), (0.012, Y + 0.068)], G2, x, s * 0.15, seg=9)
+            pipe(m, [(x + 0.01, Y + 0.045, s * 0.17), (x + 0.03, Y + 0.052, s * 0.245)], 0.007, DK, seg=6)
+        for x in (-0.24, 0.02):                                             # light guns above
+            lathe(m, [(0.02, Y + 0.085), (0.018, Y + 0.105), (0.005, Y + 0.112)], G, x, s * 0.115, seg=8)
+            pipe(m, [(x, Y + 0.1, s * 0.115), (x + 0.01, Y + 0.135, s * 0.16)], 0.004, DK, seg=4)
+        hull(m, [(-0.22, Y + 0.125, 0.004, 0.004), (-0.19, Y + 0.11, 0.018, 0.02), (-0.1, Y + 0.11, 0.02, 0.024), (-0.05, Y + 0.125, 0.004, 0.004)], "#efe6d1", seg=8, z=s * 0.115)
+        for i in range(11):
+            x = -0.62 + i * 0.13
+            disc(m, x, 0.09, s * (at(x)[1] + 0.001), 0.01, 0.006, DK, seg=8)
+        pipe(m, [(0.95, 0.12, s * 0.055), (0.93, 0.06, s * 0.062)], 0.012, DK, seg=5)     # anchors
+    pipe(m, [(0.1, 0.93, 0), (1.1, y(1.0) + 0.05, 0)], 0.0028, DK, seg=3); pipe(m, [(0.1, 0.93, 0), (-0.92, y(-0.9) + 0.12, 0)], 0.0028, DK, seg=3)
+    pipe(m, [(-0.9, y(-0.9), 0), (-0.93, y(-0.9) + 0.32, 0)], 0.007, DK, seg=5)
+    m.flag(0.18, 0.11, TEAM, -0.84, y(-0.9) + 0.255, 0)
+    pennant_staff(m, 0.1, 0.9982, h=0.1)
+    return m
+
+# --- The last buildings that were drawn in code ------------------------------------
+def thatch(m, x, z, tiers, colors, n=26):
+    """A thatched cone in courses, each with a ragged lower edge: tiers of
+    (radius at the foot, height of the foot, radius at the top, height)."""
+    for (r0, y0, r1, y1), c in zip(tiers, colors):
+        foot, up = [], []
+        for i in range(n):
+            a = i * math.tau / n
+            k = 1 + (0.035 if i % 2 else -0.02) + random.uniform(-0.012, 0.012)
+            foot.append((x + r0 * k * math.cos(a), y0 - (0.025 if i % 2 else 0) + random.uniform(-0.008, 0.008), z + r0 * k * math.sin(a)))
+            up.append((x + r1 * math.cos(a), y1, z + r1 * math.sin(a)))
+        inner = [(x + (r0 - 0.07) * math.cos(i * math.tau / n), y0 + 0.02, z + (r0 - 0.07) * math.sin(i * math.tau / n)) for i in range(n)]
+        loft(m, [inner, foot, up], c, vary=0.09, smooth=False)
+
+def hut():
+    """A round hut under a shaggy thatched roof, its poles crossed at the smoke
+    hole (the game's smoke rises at (0, 1.35, 0)); a cooking pot, a hide on
+    a frame and firewood outside."""
+    m = Model("Hut")
+    foundation(m, 2, col="#a58c66")
+    x, z = -0.05, -0.12
+    lathe(m, [(0.64, FLOOR - 0.01), (0.63, 0.17), (0.585, 0.18), (0.58, 0.6)], ["#8d8375", "#8d8375", "#ead0a0"], x, z, seg=20)
+    for i in range(13):
+        a = (i + 0.5) * math.tau / 13
+        if abs(a - math.pi / 2) < 0.3:
+            continue
+        pipe(m, [(x + 0.6 * math.cos(a), 0.15, z + 0.6 * math.sin(a)), (x + 0.59 * math.cos(a), 0.62, z + 0.59 * math.sin(a))], 0.028, "#7a5532", seg=5)
+    thatch(m, x, z, [(0.8, 0.57, 0.56, 0.8), (0.65, 0.74, 0.4, 0.98), (0.47, 0.92, 0.24, 1.14), (0.31, 1.08, 0.09, 1.3)], ["#c08a3c", "#d09c48", "#dcae58", "#e6bf6c"])
+    for i in range(5):                                                      # crossed poles at the top
+        a = i * math.tau / 5
+        pipe(m, [(x + 0.11 * math.cos(a), 1.2, z + 0.11 * math.sin(a)), (x - 0.08 * math.cos(a), 1.46, z - 0.08 * math.sin(a))], 0.016, DARKWOOD, seg=4)
+    hoop(m, x, 1.3, z, 0.045, 0.014, "#8a5f35", seg=8)
+    m.box(0.3, 0.42, 0.06, "#2c1e14", x, FLOOR + 0.21, z + 0.58, vary=0)        # the doorway, its blanket drawn aside
+    for s_ in (-1, 1):
+        pipe(m, [(x + s_ * 0.18, FLOOR, z + 0.62), (x + s_ * 0.16, 0.56, z + 0.62)], 0.03, "#7a5532", seg=5)
+    pipe(m, [(x - 0.24, 0.55, z + 0.63), (x + 0.24, 0.55, z + 0.63)], 0.032, "#8a5f35", seg=5)
+    m.box(0.12, 0.36, 0.025, TEAM, x + 0.1, 0.35, z + 0.625, vary=0); m.box(0.12, 0.035, 0.028, GOLD, x + 0.1, 0.22, z + 0.626, vary=0)
+    m.box(0.36, 0.03, 0.18, "#a39c8e", x, FLOOR + 0.01, z + 0.74, bevel=0.01, vary=0.04)
+    # A pot over the fire.
+    fx, fz = 0.55, 0.62
+    for i in range(7):
+        a = i * math.tau / 7
+        m.rock(0.05, "#8f8878", fx + 0.13 * math.cos(a), FLOOR - 0.01, fz + 0.13 * math.sin(a))
+    m.cyl(0.07, 0.0, 0.12, "#ff9a3a", fx, FLOOR + 0.06, fz, seg=6, vary=0)
+    for i in range(3):
+        a = i * math.tau / 3 + 0.3
+        pipe(m, [(fx + 0.17 * math.cos(a), FLOOR, fz + 0.17 * math.sin(a)), (fx - 0.015 * math.cos(a), 0.52, fz - 0.015 * math.sin(a))], 0.014, "#7a5532", seg=4)
+    lathe(m, [(0.02, 0.23), (0.07, 0.26), (0.08, 0.31), (0.065, 0.35), (0.075, 0.36), (0.055, 0.36), (0.01, 0.345)], ["#3a3a3e"] * 5 + ["#c98a4a"], fx, fz, seg=10)
+    # A hide stretched to dry, and firewood.
+    for z0 in (-0.55, -0.2):
+        pipe(m, [(0.8, FLOOR, z0), (0.76, 0.55, z0)], 0.02, "#7a5532", seg=4)
+    pipe(m, [(0.765, 0.5, -0.6), (0.765, 0.5, -0.15)], 0.018, "#7a5532", seg=4)
+    loft(m, [[(0.775 + d, y0, -0.375 + w) for y0, w in ((0.17, -0.09), (0.2, -0.13), (0.33, -0.1), (0.47, -0.14), (0.47, 0.14), (0.33, 0.1), (0.2, 0.13), (0.17, 0.09))] for d in (0, 0.015)], "#c79a68")
+    for i, (dx, dy) in enumerate(((0, 0), (0.115, 0), (0.23, 0), (0.058, 0.1), (0.172, 0.1))):
+        logs = [(-0.72 + dx, FLOOR + 0.055 + dy, 0.5), (-0.72 + dx, FLOOR + 0.055 + dy, 0.78)]
+        pipe(m, logs, 0.055, "#8a5a36", seg=7)
+        pipe(m, [(logs[1][0], logs[1][1], 0.778), (logs[1][0], logs[1][1], 0.784)], 0.04, "#e0b878", seg=7)
+    m.pole_flag(-0.8, 0.82, 0.95)
+    return m
+
+def orchard():
+    """Four fruit trees heavy with apples, a ladder and full baskets under them,
+    beehives and a tiled shed, fenced with split rails."""
+    m = Model("Orchard")
+    m.box(1.88, 0.5, 1.88, "#6f5a3c", 0, -0.2, 0, vary=0.02)
+    m.box(1.86, 0.05, 1.86, "#7da645", 0, 0.045, 0, vary=0.02)
+    for i in range(3):
+        m.box(1.5, 0.012, 0.16, "#8fb551", 0.05, 0.072, -0.5 + i * 0.5, vary=0.03)
+    for x, z, k in ((0.42, -0.4, 1.0), (0.45, 0.4, 0.92), (-0.36, 0.36, 1.05), (-0.2, -0.16, 0.8)):
+        pipe(m, [(x, 0.05, z), (x + 0.02, 0.3 * k, z), (x, 0.5 * k, z + 0.02)], 0.045 * k, "#6e4a2c", seg=6)
+        for a in (0.6, 2.7, 4.6):
+            pipe(m, [(x + 0.01, 0.3 * k, z), (x + 0.17 * k * math.cos(a), 0.5 * k, z + 0.17 * k * math.sin(a))], 0.022 * k, "#6e4a2c", seg=4)
+        blobs = [(0, 0.56, 0, 0.25, "#3f7a34"), (0.16, 0.6, 0.09, 0.18, "#4f8c38"), (-0.15, 0.61, 0.07, 0.19, "#5a983c"), (0.02, 0.62, -0.17, 0.18, "#4f8c38"), (0.02, 0.77, 0.02, 0.19, "#7fb84a")]
+        for dx, y, dz, r, c in blobs:
+            m.ball(r * k, c, x + dx * k, y * k, z + dz * k, sub=1, sy=0.86, jitter=0.08, vary=0.12, ry=random.random() * 6)
+        for i in range(11):                                                 # apples, just proud of the leaves
+            a, e = i * 2.4, 0.1 + 0.75 * ((i * 0.37) % 1)
+            r = 0.285 * k * math.cos(e)
+            m.ball(0.04 * k, "#e0402c" if i % 3 else "#f0a030", x + r * math.cos(a), 0.61 * k + 0.24 * k * math.sin(e), z + r * math.sin(a), sub=1, vary=0.05)
+    for s in (-1, 1):                                                       # a ladder in the big tree
+        pipe(m, [(-0.62 + s * 0.04, 0.06, 0.72 + s * 0.03), (-0.44 + s * 0.04, 0.7, 0.46 + s * 0.03)], 0.013, "#c89a5c", seg=4)
+    for i in range(6):
+        f = (i + 0.6) / 6.4
+        m.box(0.1, 0.014, 0.014, "#c89a5c", -0.62 + 0.18 * f, 0.06 + 0.64 * f, 0.72 - 0.26 * f, ry=-0.6, vary=0)
+    for x, z in ((0.05, 0.66), (0.24, 0.72), (0.12, 0.02)):                     # baskets
+        lathe(m, [(0.06, 0.07), (0.085, 0.16), (0.072, 0.16), (0.066, 0.13)], "#b98a4a", x, z, seg=10)
+        for i in range(5):
+            a = i * math.tau / 5
+            m.ball(0.034, "#e0402c" if i % 2 else "#f0a030", x + 0.04 * math.cos(a), 0.165, z + 0.04 * math.sin(a), sub=1, vary=0.05)
+        m.ball(0.036, "#e0402c", x, 0.19, z, sub=1, vary=0)
+    # The shed.
+    m.box(0.52, 0.34, 0.4, "#a87b4c", -0.6, 0.24, -0.62, vary=0.04)
+    for x in (-0.86, -0.34):
+        for z in (-0.82, -0.42):
+            m.box(0.05, 0.36, 0.05, DARKWOOD, x, 0.25, z, vary=0)
+    m.roof(0.52, 0.42, 0.24, "#8a4030", -0.6, 0.42, -0.62, rows=3, row_col="#cf5a3a", over=0.07)
+    m.box(0.17, 0.26, 0.02, "#3a281a", -0.6, 0.2, -0.413, vary=0)
+    for i in range(2):                                                      # beehives, white and team coloured
+        x = 0.72 - i * 0.24
+        for j in range(3):
+            m.box(0.16, 0.085, 0.15, TEAM if j == 1 else "#f1ead6", x, 0.12 + j * 0.088, -0.78, vary=0)
+        m.box(0.19, 0.025, 0.18, "#8b929b", x, 0.36, -0.78, vary=0)
+        m.box(0.07, 0.014, 0.012, "#2a1f15", x, 0.095, -0.702, vary=0)
+    for x0, z0, x1, z1, n in ((-0.9, 0.9, -0.2, 0.9, 3), (0.2, 0.9, 0.9, 0.9, 3), (0.9, -0.9, 0.9, 0.9, 5), (-0.9, -0.3, -0.9, 0.9, 4), (0.05, -0.9, 0.9, -0.9, 3)):
+        fence(m, x0, z0, x1, z1, n, h=0.27, col="#b98a58")
+    m.pole_flag(-0.88, 0.88, 0.75, w=0.28, fh=0.17)
+    return m
+
+def church():
+    """A stone church: buttressed nave under a steep slate roof, tall windows
+    lit from inside, a round apse, and a bell tower with a team coloured spire."""
+    m = Model("Church")
+    foundation(m, 2, col="#b8b09c")
+    WALL, STO, LIT, LEAD = "#ebdfc2", "#b3a994", "#ffc95e", "#4a3a30"
+    x = -0.2
+    m.box(0.92, 0.72, 1.24, WALL, x, FLOOR + 0.36, 0.04, vary=0.015)
+    m.box(0.98, 0.07, 1.3, STO, x, FLOOR + 0.035, 0.04, vary=0.02)
+    lathe(m, [(0.36, FLOOR), (0.36, 0.58), (0.4, 0.59), (0.4, 0.63), (0.2, 0.84), (0.01, 0.92)], [WALL, STO, STO, "#3f5470", "#3f5470"], x, -0.56, seg=16)
+    m.prism(0.92, 1.24, 0.6, WALL, 0, 0, 0)
+    m.bm.verts.ensure_lookup_table()
+    n0 = count(m) - 6
+    bmesh.ops.delete(m.bm, geom=m.bm.verts[n0:], context="VERTS")
+    for z in (-0.56, 0.64):                                                  # the gables
+        loft(m, [[(x + dx, y, z + d) for dx, y in ((-0.46, 0.8), (0.46, 0.8), (0.0, 1.42))] for d in (-0.025, 0.025)], WALL)
+    m.roof(1.24, 0.92, 0.62, "#2f4058", x, 0.8, 0.04, ry=math.pi / 2, rows=5, row_col="#465f80", over=0.07)
+    def arched(px, y, pz, w, h, face, lit=LIT):
+        # A pointed window: a dark frame, the glass, a mullion.
+        for k, d, c in ((1.35, 0.0, LEAD), (1.0, 0.012, lit)):
+            o = [(-w / 2 * k, -h / 2 * (1 + (k - 1) * 0.4)), (w / 2 * k, -h / 2 * (1 + (k - 1) * 0.4)), (w / 2 * k, h * 0.2), (w * 0.28 * k, h * 0.2 + w * 0.5 * k), (0, h * 0.2 + w * 0.8 * k), (-w * 0.28 * k, h * 0.2 + w * 0.5 * k), (-w / 2 * k, h * 0.2)]
+            sg = 1 if face > 0 else -1
+            if abs(face) == 1:
+                loft(m, [[(px + sg * (d + t), y + b, pz + a) for a, b in o] for t in (-0.02, 0.012)], c)
+            else:
+                loft(m, [[(px + a, y + b, pz + sg * (d + t)) for a, b in o] for t in (-0.02, 0.012)], c)
+    for s in (-1, 1):
+        for z in (-0.56, -0.16, 0.24, 0.62):                                  # buttresses, sloped off at the top
+            px = x + s * 0.46
+            loft(m, [[(px, y0, z - 0.05), (px + s * w, y0, z - 0.05), (px + s * w, y0, z + 0.05), (px, y0, z + 0.05)] for y0, w in ((FLOOR, 0.14), (0.42, 0.13), (0.46, 0.09), (0.66, 0.08), (0.74, 0.015))], STO)
+        for z in (-0.36, 0.04, 0.43):
+            arched(x + s * 0.465, 0.45, z, 0.13, 0.34, s)
+    for i in range(3):
+        a = math.pi + (i + 1) * math.pi / 4
+        m.box(0.09, 0.26, 0.05, LEAD, x + 0.35 * math.cos(a), 0.36, -0.56 + 0.35 * math.sin(a), ry=math.pi / 2 - a, vary=0)
+        m.box(0.06, 0.21, 0.06, LIT, x + 0.35 * math.cos(a), 0.36, -0.56 + 0.35 * math.sin(a), ry=math.pi / 2 - a, vary=0)
+    # The west front: a deep door and a rose window.
+    arched(x, 0.3, 0.665, 0.25, 0.36, 2, lit="#5e3d24"); m.box(0.012, 0.36, 0.02, "#2c1e14", x, 0.3, 0.69, vary=0)
+    m.box(0.42, 0.05, 0.16, STO, x, FLOOR + 0.02, 0.76, vary=0.03)
+    disc(m, x, 0.9, 0.67, 0.155, 0.05, STO, seg=18); disc(m, x, 0.9, 0.68, 0.125, 0.05, LIT, seg=16)
+    for i in range(4):
+        m.box(0.25, 0.016, 0.02, LEAD, x, 0.9, 0.707, rz=i * math.pi / 4, vary=0)
+    disc(m, x, 0.9, 0.69, 0.04, 0.05, TEAM, seg=10)
+    # The tower: string courses, tall louvres, corner pinnacles, the spire.
+    tx, tz, w = 0.56, 0.38, 0.27
+    m.box(w * 2, 1.36, w * 2, WALL, tx, FLOOR + 0.68, tz, vary=0.015)
+    for sx in (-1, 1):
+        for sz in (-1, 1):
+            m.box(0.09, 1.4, 0.09, STO, tx + sx * w, FLOOR + 0.7, tz + sz * w, vary=0.03)
+            deck(m, [(1.56, tx + sx * w - 0.045, tx + sx * w + 0.045, tz + sz * w - 0.045, tz + sz * w + 0.045), (1.76, tx + sx * w - 0.008, tx + sx * w + 0.008, tz + sz * w - 0.008, tz + sz * w + 0.008)], STO)
+    for y in (0.5, 0.96, 1.46):
+        m.box(w * 2 + 0.1, 0.05, w * 2 + 0.1, STO, tx, y, tz, vary=0.03)
+    for face, px, pz in ((2, tx, tz + w), (1, tx + w, tz), (-2, tx, tz - w), (-1, tx - w, tz)):
+        arched(px, 1.17, pz, 0.17, 0.32, face, lit="#33261c")
+    m.box(0.13, 0.15, 0.02, GOLD, tx, 1.14, tz + w + 0.012, vary=0)
+    arched(tx, 0.72, tz + w, 0.1, 0.22, 2)
+    ring = lambda r, y: [(tx + r * math.cos(a), y, tz + r * math.sin(a)) for a in ((i + 0.5) * math.tau / 8 for i in range(8))]
+    loft(m, [ring(0.33, 1.49), ring(0.31, 1.54), ring(0.21, 1.86), ring(0.215, 1.865), ring(0.19, 1.94), ring(0.185, 1.945), ring(0.02, 2.5)], [TEAM, TEAM, GOLD, GOLD, TEAM, TEAM])
+    m.ball(0.04, GOLD, tx, 2.53, tz, sub=1, vary=0)
+    m.box(0.04, 0.3, 0.04, GOLD, tx, 2.68, tz, vary=0); m.box(0.19, 0.04, 0.04, GOLD, tx, 2.73, tz, vary=0)
+    for gx, gz in ((0.5, -0.35), (0.72, -0.3), (0.5, -0.65), (0.74, -0.62)):       # the churchyard
+        loft(m, [[(gx - 0.05, FLOOR, gz + d), (gx + 0.05, FLOOR, gz + d), (gx + 0.05, FLOOR + 0.11, gz + d), (gx, FLOOR + 0.155, gz + d), (gx - 0.05, FLOOR + 0.11, gz + d)] for d in (-0.015, 0.015)], "#a7a294")
+    return m
+
+def dock():
+    """A boathouse on the shore, its doors open to a plank pier running out over
+    the water (+z), with a treadle crane, a rowing boat, nets and lanterns."""
+    m = Model("Dock")
+    m.box(1.56, 0.5, 1.06, "#7d7668", 0, -0.12, -0.4, vary=0.03)
+    for i in range(6):
+        m.box(0.24, 0.1, 0.05, "#a39c8e", -0.64 + i * 0.256, 0.09, 0.135, bevel=0.01, vary=0.06)
+    WALL, W2 = "#a5784a", "#8a5f38"
+    m.box(1.4, 0.58, 0.9, W2, 0, 0.42, -0.42, vary=0.02)
+    for i in range(11):                                                      # upright boards
+        for z in (-0.88, 0.035):
+            if z > 0 and 3 <= i <= 7: continue
+            m.box(0.118, 0.58, 0.018, WALL, -0.635 + i * 0.127, 0.42, z, vary=0.09)
+    for i in range(7):
+        for x in (-0.707, 0.707):
+            m.box(0.018, 0.58, 0.12, WALL, x, 0.42, -0.81 + i * 0.13, vary=0.09)
+    for x in (-0.7, 0.7):
+        for z in (-0.87, 0.03):
+            m.box(0.08, 0.62, 0.08, DARKWOOD, x, 0.43, z, vary=0)
+        loft(m, [[(x + d, y, z) for y, z in ((0.71, -0.87), (0.71, 0.03), (1.2, -0.42))] for d in (-0.02, 0.02)], WALL)
+    m.roof(1.44, 0.92, 0.5, "#2f4a54", 0, 0.71, -0.42, rows=4, row_col="#4d727c", over=0.1)
+    m.box(0.66, 0.46, 0.03, "#2a1f15", 0, 0.37, 0.035, vary=0)                 # inside, dark, a hull on the stocks
+    for s in (-1, 1):
+        m.box(0.3, 0.46, 0.03, "#6e4a2c", s * 0.47, 0.37, 0.13, ry=s * -0.75, vary=0)
+        m.box(0.05, 0.075, 0.05, "#ffc25a", s * 0.66, 0.47, 0.1, vary=0)
+    m.box(0.8, 0.07, 0.06, DARKWOOD, 0, 0.64, 0.05, vary=0)
+    m.box(0.42, 0.1, 0.025, TEAM, 0, 0.52, 0.09, vary=0)
+    # The pier.
+    for k in range(13):
+        m.box(0.64 + random.uniform(-0.03, 0.03), 0.034, 0.118, ("#a97a48", "#96693c", "#b98a58")[k % 3], 0.2, 0.075, 0.2 + k * 0.128, ry=random.uniform(-0.02, 0.02), vary=0.05)
+    for x in (-0.08, 0.48):
+        m.box(0.05, 0.05, 1.68, DARKWOOD, x, 0.035, 0.94, vary=0)
+        for z in (0.5, 1.1, 1.72):
+            pipe(m, [(x, -0.5, z), (x, 0.26 if z > 1 else 0.1, z)], 0.038, "#5e4026", seg=7)
+            if z > 1: pipe(m, [(x, 0.19, z), (x, 0.215, z)], 0.047, "#e8dcc0", seg=7)
+        pipe(m, [(x, -0.35, 0.55), (x, 0.03, 1.05)], 0.02, "#5e4026", seg=4)
+    # The crane.
+    cx, cz = -0.04, 1.42
+    pipe(m, [(cx, 0.08, cz), (cx, 1.12, cz)], 0.04, "#7a5532", seg=6)
+    pipe(m, [(cx, 0.95, cz - 0.2), (cx, 1.2, cz + 0.62)], 0.03, "#8a5f38", seg=4)
+    pipe(m, [(cx, 0.55, cz), (cx, 1.09, cz + 0.32)], 0.02, "#7a5532", seg=4)
+    disc(m, cx, 1.19, cz + 0.6, 0.045, 0.03, IRON, seg=10)
+    pipe(m, [(cx, 1.2, cz + 0.645), (cx, 0.74, cz + 0.645)], 0.007, "#d8c48c", seg=4)
+    m.box(0.19, 0.16, 0.19, "#b0824e", cx, 0.62, cz + 0.645, bevel=0.01, vary=0.04)
+    for s in (-1, 1):
+        pipe(m, [(cx + s * 0.09, 0.7, cz + 0.645), (cx, 0.76, cz + 0.645)], 0.006, "#d8c48c", seg=4)
+    n0 = count(m); spoked(m, 0, 0, 0, 0.13, "#a9743f", spokes=6, wide=0.03, rim=0.03, hub=DARKWOOD); put(m, n0, cx - 0.06, 0.42, cz, math.pi / 2)
+    # A rowing boat alongside.
+    n0 = count(m)
+    at = ship(m, -0.3, 0.3, 0.24, 0.15, "#c2412e", "#b98a58", "#f1e6cc", stern=0.6, sheer=0.03, draft=0.06, rake=0.04, strake=0.025, n=9, bulwark=0.055)
+    for x in (-0.13, 0.03):
+        m.box(0.05, 0.012, 0.2, "#d6b27c", x, 0.07, 0, vary=0)
+    for s in (-1, 1):
+        pipe(m, [(-0.24, 0.085, s * 0.03), (0.2, 0.09, s * 0.07)], 0.007, "#d6b27c", seg=4)
+    put(m, n0, 0.74, -0.09, 1.1, math.pi / 2 + 0.08, 1.15)
+    pipe(m, [(0.5, 0.2, 1.1), (0.66, 0.06, 0.85)], 0.007, "#d8c48c", seg=4)
+    # On the quay: a net hung to dry, barrels, a crate, a coil of rope.
+    for x in (-0.76, -0.36):
+        pipe(m, [(x, 0.1, 0.3), (x, 0.62, 0.3)], 0.018, DARKWOOD, seg=4)
+    m.box(0.62, 0.3, 0.42, "#7d7668", -0.56, -0.04, 0.34, vary=0.02)
+    for i in range(6):
+        pipe(m, [(-0.74 + i * 0.072, 0.58, 0.3), (-0.74 + i * 0.072, 0.2, 0.32)], 0.0045, "#6f9a8a", seg=3)
+    for i in range(5):
+        pipe(m, [(-0.75, 0.56 - i * 0.085, 0.3), (-0.37, 0.56 - i * 0.085, 0.3)], 0.0045, "#6f9a8a", seg=3)
+    for i in range(3):
+        m.ball(0.026, "#e0552a", -0.7 + i * 0.14, 0.2, 0.33, sub=1, vary=0)
+    barrel(m, -0.72, 0.46, r=0.075, h=0.18, y=0.11); barrel(m, -0.55, 0.48, r=0.07, h=0.17, y=0.11); crate(m, -0.38, 0.45, s=0.14, y=0.11, ry=0.3)
+    for k in range(2):
+        hoop(m, 0.38, 0.105 + k * 0.024, 0.45, 0.07, 0.014, "#d8c48c", seg=12)
+    m.pole_flag(-0.72, -0.98, 1.35)
+    return m
+
+
 def clear_scene():
     for ob in list(bpy.data.objects):
         bpy.data.objects.remove(ob, do_unlink=True)
@@ -4599,14 +5413,15 @@ def main():
                       townhouse, saltpeter_works, powder_mill, carpenter, printer, circus,
                       tenement, coal_mine, steel_mill, explosives_works, cannery, coal_yard, press, factory,
                       apartment, oil_well, bauxite_mine, power_plant, haber_bosch, radio_factory, tank_works, airfield,
-                      tower_block, uranium_mine, reactor, car_plant, tv_plant, missile_silo,
+                      tower_block, uranium_mine, reactor, car_plant, tv_plant, missile_silo, hut, orchard, church, dock,
                       lumber_mill, stoneworks, kiln, air_defense, pasture,
                       blacksmith, field_hospital, rail_depot, radar_station, drill_ground, satellite_uplink],
         "resources": [pine, oak, bush, stone, gold, iron_ore, clay_pit, sheep_herd, saltpeter, coal_seam, oil_field, bauxite, uranium_ore, wild_horse, deer_herd],
         "units": [citizen, spearman, archer, horseman, swordsman, crossbowman, knight, trebuchet, musketeer, dragoon, cannon,
                   rifleman, machine_gunner, field_gun, infantry, tank, fighter, bomber, rocket_artillery, jet],
+        "boats": [fishing_boat, transport, galley, cog, galleon, ironclad, destroyer, submarine, nuclear_sub, carrier, whaler, battleship],
     }
-    ao_dist = {"buildings": 0.5, "resources": 0.2, "units": 0.1}
+    ao_dist = {"buildings": 0.5, "resources": 0.2, "units": 0.1, "boats": 0.12}
     all_objs, pivots_all = [], []
     for row, (g, makers) in enumerate(groups.items()):
         objs = []

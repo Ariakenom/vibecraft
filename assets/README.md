@@ -32,9 +32,9 @@ says how), two scripts draw the models with the game's own icon renderer:
     node gallery.mjs out-dir            # every model on four sheets, named
     node closeup.mjs out.png Knight,Bakery,deer   # a few, large, from two sides
 
-Add `simple` to either for the models built in code. Boats, the Hut, the
-Orchard, the Dock and the fish have no Blender model: they are built in
-`web/render3d.js` (`boatModel`, `buildingModel`, `resourceModels`).
+Add `simple` to either for the models built in code. The fish
+have no Blender model: they are built in `web/render3d.js`
+(`resourceModels`).
 
 ## Telling them apart
 
@@ -93,6 +93,11 @@ conventions, which the game relies on:
   pivot is an empty child object named `<Unit>.<bone>` (e.g.
   `Spearman.armR` at the shoulder). The game animates the bones itself
   (`animateRig` in `web/render3d.js`); there are no animation clips.
+- **Boats** are a hull and rigging only, bow +X, the waterline at y = 0.
+  `boatModel` in `web/render3d.js` still gives the pennant, the battleship's
+  turrets, the size and the height, and the game adds passengers, nets and
+  parked aircraft at fixed places: `ship()` in `models.py` uses the same
+  measures as `hullGeos`, so keep a boat's hull numbers the same in both.
 - **Buildings** are centred on their footprint (2, 3 or 4 tiles square,
   see `src/defs.rs`) with the ground at zero.
 - **Team colours:** paint parts pure magenta `#ff00ff` (team colour) or
