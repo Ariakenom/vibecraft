@@ -85,6 +85,32 @@ check(await sel() === "Archer,Archer", `Ctrl+Shift-click drops its kind (${await
 await pickAll();
 await page.click(nth(1));
 check(await sel() === "Spearman", `a plain click selects just that one (${await sel()})`);
+// A house's goods say where they come from, and a click finds the makers:
+// a Farm for grain selects your Farm and looks at it; fish, with nothing
+// that makes it, says what would. The grain's tooltip counts the houses
+// that could use one.
+const goods = await page.evaluate(async () => {
+  const c = findOwn(K.Capitol), x = E(c, F.x) | 0, y = E(c, F.y) | 0;
+  const hut = W.debug_spawn(K.Hut, x + 9, y - 6), farm = W.debug_spawn(K.Farm, x - 14, y + 10);
+  readWorld(); setSelection([hut]); renderSelection(true);
+  const R = name => RES_NAMES.indexOf(name.toLowerCase()), span = r => document.querySelector(`#sel [data-good="${r}"]`);
+  const title = span(R("Grain"))?.title || "";
+  const fx = E(byId.get(farm), F.x), fy = E(byId.get(farm), F.y);
+  span(R("Grain")).click();
+  readWorld();
+  const picked = selection().map(i => E(i, F.id));
+  const looked = Math.hypot(cam.x - fx, cam.y - fy);
+  setSelection([hut]); renderSelection(true);
+  const before = document.querySelectorAll(".toast").length;
+  span(R("Fish")).click();
+  const toasts = [...document.querySelectorAll(".toast")].slice(before).map(t => t.textContent);
+  resTipFor = R("Grain"); renderResTip();
+  return { title, picked, farm, looked, toasts, tip: $("restip").textContent };
+});
+check(/Made by a Farm: you have 1, click to find it/.test(goods.title), `a good says what makes it (${goods.title})`);
+check(goods.picked.length === 1 && goods.picked[0] === goods.farm && goods.looked < 1, `clicking it selects your Farm and looks at it (${goods.picked}, ${goods.looked.toFixed(1)} tiles off)`);
+check(goods.toasts.some(t => /^No .* yet/.test(t)), `with nothing that makes it, it says what would (${goods.toasts})`);
+check(/Houses that could use one\s*\d/.test(goods.tip), `the grain's tooltip counts the houses that could use one`);
 check(errors.length === 0, `no page errors${errors.length ? ": " + errors[0] : ""}`);
 await b.close();
 process.exit(failed() ? 1 : 0);
