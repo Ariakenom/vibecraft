@@ -652,9 +652,16 @@ function worldPosPatch(sh) {
 // between grass and sand is crisp, a little ragged, and darker where the sand
 // is wet. Grass and sand get a fine grain. The painted texture only provides
 // the broad colours (meadow patches, earth and rock on slopes).
+// Mountains (`aRock`: how much of the ground there is mountain) are drawn here
+// too, in flat facets: banded brown rock, darker than the pale stone people
+// quarry, scree round the foot, and snow lying where it's high and not steep.
 function groundPatch(sh) {
   worldPosPatch(sh);
-  sh.fragmentShader = sh.fragmentShader.replace("void main() {", `
+  sh.vertexShader = "attribute float aRock;\nvarying float vRock;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n    vRock = aRock;");
+  sh.fragmentShader = "varying float vRock;\n" + sh.fragmentShader.replace("#include <normal_fragment_begin>", `#include <normal_fragment_begin>
+    vec3 facet = normalize(cross(dFdx(vViewPosition), dFdy(vViewPosition)));
+    normal = normalize(mix(normal, facet, rockAmt * 0.9));`).replace("void main() {", `
+    float rockAmt = 0.0;
     // The sand line's wobble (x) and the grain (y, z) at a flat-world spot.
     vec3 groundNoise(vec2 g) {
       return vec3(vnoise2(g * 0.8) * 0.6 + vnoise2(g * 2.6) * 0.3 + vnoise2(g * 7.0) * 0.1, vnoise2(g * 40.0), vnoise2(g * 13.0));
@@ -684,6 +691,26 @@ function groundPatch(sh) {
       vec3 grass = diffuseColor.rgb * mix(vec3(1.0), tint, meadow) * (1.0 - 0.17 * rim);
       grass *= 1.0 + (grain2 - 0.5) * 0.065 + (grain - 0.5) * 0.033;
       diffuseColor.rgb = mix(grass, sand, sandAmt);
+      vec3 gfx = dFdx(vGW), gfy = dFdy(vGW);
+      if (vRock > 0.02) {
+        float up = abs(normalize(cross(gfx, gfy)).y);        // 1 flat, 0 a wall
+        float ragged = (gn - 0.5) * 0.5 + (grain2 - 0.5) * 0.12;
+        // Scree: trodden earth and gravel, thickening toward the rock.
+        float scree = smoothstep(0.03, 0.2, vRock + ragged * 0.35);
+        vec3 gravel = mix(vec3(0.25, 0.19, 0.12), vec3(0.42, 0.36, 0.28), smoothstep(0.62, 0.72, grain2) * 0.8 + 0.2 * grain);
+        diffuseColor.rgb = mix(diffuseColor.rgb, gravel, scree * 0.85);
+        rockAmt = smoothstep(0.24, 0.3, vRock + ragged * 0.4 + (1.0 - up) * 0.25);
+        // Every facet its own shade, with faint uneven bedding across it.
+        vec3 side = normalize(cross(gfx, gfy));
+        float tone = 0.5 + 0.5 * sin(dot(side, vec3(9.0, 4.0, 13.0)));
+        float bed = smoothstep(0.35, 0.65, vnoise3(vec3(g.x * 0.5, vGW.y * 5.5, g.y * 0.5)));
+        vec3 rock = mix(vec3(0.19, 0.165, 0.15), vec3(0.31, 0.27, 0.235), 0.65 * tone + 0.35 * bed);
+        rock *= 0.86 + 0.2 * grain2 + 0.1 * grain;
+        float line2 = 3.15 + (gn - 0.5) * 1.1 + (grain2 - 0.5) * 0.2 + max(0.0, 0.72 - up) * 5.0;
+        float snow = smoothstep(-0.05, 0.05, vGW.y - line2);
+        rock = mix(rock, vec3(0.8, 0.86, 0.93) * (0.94 + 0.08 * grain), snow);
+        diffuseColor.rgb = mix(diffuseColor.rgb, rock, rockAmt);
+      }
     }`);
 }
 
@@ -715,6 +742,40 @@ function rockPatch(gold) {
   };
   patch.cacheKey = gold ? "gold" : "stone";
   return patch;
+}
+
+// Oil: rock and stained earth round the pool, and the pool itself (`aWave` 1)
+// black and glossy. It mirrors the sky, a film on it breaks the light into
+// slow swirls of colour, and now and then a bubble swells up and bursts.
+function oilPatch(sh) {
+  worldPosPatch(sh);
+  sh.uniforms.uTime = timeUniform;
+  sh.vertexShader = "attribute float aWave;\nvarying float vPool;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\n    vPool = aWave;");
+  sh.fragmentShader = "uniform float uTime;\nvarying float vPool;\n" + NOISE_GLSL + SKY_GLSL + sh.fragmentShader.replace("#include <emissivemap_fragment>", `#include <emissivemap_fragment>
+    if (vPool > 0.5) {
+      vec2 p = vGW.xz;
+      // One bubble a cell, each in its own time: a dome, then a ring.
+      vec2 cell = floor(p * 1.9), at = fract(p * 1.9) - 0.5;
+      float own = hash13(vec3(cell, 3.0)), life = fract(uTime * 0.13 + own * 9.0);
+      at += (vec2(hash13(vec3(cell, 7.0)), hash13(vec3(cell, 11.0))) - 0.5) * 0.45;
+      float r = length(at), size = 0.16 * smoothstep(0.0, 0.5, life) * step(life, 0.55) * step(0.35, own);
+      float dome = size > 0.0 ? 1.0 - smoothstep(size * 0.86, size, r) : 0.0;
+      float grow = (life - 0.55) / 0.3;
+      float ring = step(0.35, own) * step(0.0, grow) * step(grow, 1.0) * (1.0 - grow) * (1.0 - smoothstep(0.02, 0.05, abs(r - 0.13 - grow * 0.24)));
+      vec2 slope = 0.05 * (vec2(vnoise2(p * 2.1 + uTime * 0.1), vnoise2(p * 2.1 + 9.0 - uTime * 0.08)) - 0.5) - dome * at / 0.16 * 0.9 + ring * at * 1.4;
+      vec3 n = normalize((viewMatrix * vec4(normalize(vec3(-slope.x, 1.0, -slope.y)), 0.0)).xyz);
+      vec3 V = normalize(vViewPosition);
+      vec3 R = normalize((vec4(reflect(-V, n), 0.0) * viewMatrix).xyz);
+      R.y = abs(R.y);
+      float fres = 0.06 + 0.94 * pow(1.0 - max(dot(n, V), 0.0), 5.0);
+      totalEmissiveRadiance += skyColor(R) * vec3(0.95, 0.85, 0.7) * fres * 0.85 + vec3(1.0, 0.88, 0.66) * pow(max(dot(R, SUN_DIR), 0.0), 220.0) * 0.8;
+      // The film: bent bands of colour, thin and only in places.
+      vec2 q = p * 0.9 + 1.6 * vec2(vnoise2(p * 0.8 + uTime * 0.03), vnoise2(p * 0.8 + 5.0 - uTime * 0.025));
+      float thick = vnoise2(q) * 0.7 + vnoise2(q * 2.3 + 4.0) * 0.3;
+      vec3 rainbow = 0.5 + 0.5 * cos(6.283 * (thick * 9.0 + vec3(0.0, 0.33, 0.67)));
+      rainbow = mix(vec3(dot(rainbow, vec3(0.33))), rainbow, 0.6);
+      totalEmissiveRadiance += rainbow * rainbow * 0.045 * smoothstep(0.42, 0.62, vnoise2(p * 1.1 + 20.0));
+    }`);
 }
 
 // A big sphere around the camera, painted with the sky colour, the sun's
@@ -2199,15 +2260,19 @@ function computeHeights() {
   // Shallow water (5, the fords): of the water round a corner, how much is
   // shallow. Its ground lies just under the surface, so people wade.
   const shallowShare = new Float32Array(cw * ch);
+  // How much of each corner's ground is mountain, blurred with the heights.
+  let rocky = new Float32Array(cw * ch);
   for (let cy = 0; cy <= MH; cy++) for (let cx = 0; cx <= MW; cx++) {
-    let sum = 0, n = 0, land = 0, shallow = 0;
+    let sum = 0, n = 0, land = 0, shallow = 0, high = 0;
     for (const [dx, dy] of [[-1, -1], [0, -1], [-1, 0], [0, 0]]) {
       const [tx, ty] = tileAt(cx + dx, cy + dy);
       if (tx < 0 || ty < 0 || tx >= MW || ty >= MH) continue;
       sum += elevOf(shade[ty * MW + tx] / 255); n++;
       const t = ter[ty * MW + tx];
       if (t === 1 || t === 5 || t === 6) { wet[cy * cw + cx] = 1; if (t === 5) shallow++; } else land++;
+      if (t === 7) high++;
     }
+    rocky[cy * cw + cx] = n ? high / n : 0;
     h[cy * cw + cx] = n ? sum / n : -1;
     landShare[cy * cw + cx] = n ? land / n : 0;
     shallowShare[cy * cw + cx] = n > land ? shallow / (n - land) : 0;
@@ -2219,19 +2284,19 @@ function computeHeights() {
   // the shore are set below anyway.)
   const kind = i => landShare[i] === 1 ? 1 : landShare[i] === 0 ? 0 : 2;
   for (let pass = 0; pass < 2; pass++) {
-    const o = new Float32Array(h.length);
+    const o = new Float32Array(h.length), or = new Float32Array(h.length);
     for (let cy = 0; cy < ch; cy++) for (let cx = 0; cx < cw; cx++) {
       const me = kind(cy * cw + cx);
-      let sum = 0, n = 0;
+      let sum = 0, n = 0, high = 0;
       for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
         const [x, y] = cornerAt(cx + dx, cy + dy);
         if (x < 0 || y < 0 || x >= cw || y >= ch || (me !== 2 && kind(y * cw + x) !== me)) continue;
         const wgt = dx || dy ? 1 : 2;
-        sum += h[y * cw + x] * wgt; n += wgt;
+        sum += h[y * cw + x] * wgt; n += wgt; high += rocky[y * cw + x] * wgt;
       }
-      o[cy * cw + cx] = sum / n;
+      o[cy * cw + cx] = sum / n; or[cy * cw + cx] = high / n;
     }
-    h = o;
+    h = o; rocky = or;
   }
   // Keep water below the surface and land above it. A corner on the shore
   // (water and land both) sits at the waterline, a little above where it's
@@ -2242,11 +2307,32 @@ function computeHeights() {
     const l = landShare[i], sh = shallowShare[i];
     h[i] = l === 0 ? (sh > 0 ? -0.4 + sh * 0.16 : Math.min(h[i], -0.4)) : l === 1 ? Math.max(h[i], 0.02) : WATER_Y + (l - 0.5) * 0.3;
   }
+  // Mountains stand up in peaks and ridges, higher the further in from their
+  // edge. Only how they look: sight, range and speed go by `Map::elevation`.
+  // (`inner`: how far in a corner is, in tiles, up to 5.)
+  R3.calm = h.slice();   // (the ground without its peaks, for the camera: `calmAt`)
+  const inner = rocky.map(v => v > 0.3 ? 5 : 0);
+  for (let pass = 0; pass < 2; pass++) for (let k = 0; k < inner.length; k++) {
+    const i = pass ? inner.length - 1 - k : k;
+    if (!inner[i]) continue;
+    const x = i % cw, y = Math.floor(i / cw), back = pass ? 1 : -1;
+    for (const [dx, dy, far] of [[back, 0, 1], [0, back, 1], [back, back, 1.4], [-back, back, 1.4]]) {
+      if (x + dx < 0 || y + dy < 0 || x + dx >= cw || y + dy >= ch) continue;
+      inner[i] = Math.min(inner[i], inner[(y + dy) * cw + x + dx] + far);
+    }
+  }
+  for (let i = 0; i < h.length; i++) {
+    if (rocky[i] < 0.05 || landShare[i] < 1) continue;
+    const x = i % cw, y = Math.floor(i / cw), m = Math.min(1, (rocky[i] - 0.05) / 0.7);
+    const ridge = 1 - Math.abs(2 * vnoise(x / 4.1, y / 4.1, 61) - 1), crag = hash2(x + 5, y + 77);
+    h[i] += m * m * (3 - 2 * m) * (inner[i] * (0.1 + 0.78 * ridge * ridge + 0.38 * crag * crag) + 0.5 * (crag - 0.5));
+  }
   // (On the Globe each corner on a seam is in the heights twice, once per
   // face; worked out from slightly different neighbours, they could differ
   // by a hair and show a crack. Both get their average.)
   if (globe) globeSeamTwins(cw, (i, j) => { h[i] = h[j] = (h[i] + h[j]) / 2; });
   R3.heights = h;
+  R3.rocky = rocky;
   R3.hTop = null;
   R3.wet = wet;
 }
@@ -2277,12 +2363,13 @@ function buildWorld() {
   }
   if (R3.fireballs) R3.fireballs.length = 0;
   R3.popFrom = performance.now() + 1500; // (no popping in for what's there from the start)
-  for (const k of ["terrain", "shore", "water", "tufts", "flowers", "pebbles"]) if (R3[k]) { disposeTree(R3[k]); R3[k] = null; }
+  for (const k of ["terrain", "shore", "water", "tufts", "flowers", "pebbles", "crags"]) if (R3[k]) { disposeTree(R3[k]); R3[k] = null; }
   R3.fowTex?.dispose();
   R3.heightTex?.dispose();
   if (R3.terrainGeo) { R3.terrainGeo.dispose(); R3.terrainGeo = null; }
   if (R3.res) for (const m of R3.res.values()) { scene.remove(m); m.dispose(); }
   R3.resKey = "";
+  R3.oreTiles = R3.oreSeen = null;
   R3.flattened = new Set();
   R3.flatBase = new Map(); // ground height under each levelled site, by "x0,y0,size"
 
@@ -2311,8 +2398,20 @@ function buildWorld() {
     const g = new THREE.PlaneGeometry(w, d, w, d);
     g.rotateX(-Math.PI / 2);
     g.translate(bx + w / 2, 0, by + d / 2);
+    // How rocky each corner is, for the ground shader; and only mountains
+    // throw shadows: the rest is too flat to be worth a second drawing.
+    const rock = new Float32Array((w + 1) * (d + 1));
+    let peaks = false;
+    for (let y = 0; y <= d; y++) for (let x = 0; x <= w; x++) {
+      const v = R3.rocky[(by + y) * cw + bx + x];
+      rock[y * (w + 1) + x] = v;
+      if (v > 0.3) peaks = true;
+    }
+    g.setAttribute("aRock", new THREE.BufferAttribute(rock, 1));
     const m = new THREE.Mesh(g, mat);
     m.receiveShadow = true;
+    m.castShadow = peaks;
+    if (peaks) m.customDepthMaterial = R3.groundDepth ??= depthMat();
     m.userData.block = [bx, by, w, d];
     terrain.add(m);
   }
@@ -2374,7 +2473,8 @@ function buildWorld() {
   });
   if (!R3.resLook) {
     R3.resLook = { pine: look(true), oak: look(true), bush: look(true), stone: look(false, stoneMat), gold: look(false, goldMat) };
-    for (const k of ["horse", "deer", "iron", "clay", "sheep", "fish", "nitrate", "coal", "oil", "bauxite", "uranium", "whale"]) R3.resLook[k] = look(false);
+    for (const k of ["horse", "deer", "iron", "clay", "sheep", "fish", "nitrate", "coal", "bauxite", "uranium", "whale"]) R3.resLook[k] = look(false);
+    R3.resLook.oil = look(false, withFow(new THREE.MeshLambertMaterial({ vertexColors: true }), oilPatch));
   }
   R3.res = new Map(); // RES_KINDS index * 65536 + block -> its mesh
 }
@@ -2766,16 +2866,18 @@ const MAX_GRASS = 0.42;
 function buildTufts() {
   const ter = u8(W.terrain_ptr(), MW * MH);
   // Sort within each block. Only retain instances reachable at full density.
-  const tufts = [], flowers = [], pebbles = [];
+  const tufts = [], flowers = [], pebbles = [], crags = [];
   for (let by = 0; by < MH; by += BLOCK) for (let bx = 0; bx < MW; bx += BLOCK) {
-    const spots = [];
+    const spots = [], rocks = [];
     for (let ty = by; ty < Math.min(by + BLOCK, MH); ty++) for (let tx = bx; tx < Math.min(bx + BLOCK, MW); tx++) {
       const t = ter[ty * MW + tx];
+      if (t === 7 && hash2(tx + 19, ty + 41) < 0.4) rocks.push([tx + 0.1 + hash2(tx * 7, ty + 3) * 0.8, ty + 0.1 + hash2(ty * 11, tx + 5) * 0.8, hash2(tx + 13, ty * 17)]);
       if (t !== 0 && t !== 3) continue;
       for (let k = 0; k < 3; k++) spots.push([tx + 0.1 + hash2(tx * 7 + k, ty) * 0.8, ty + 0.1 + hash2(ty * 11 + k, tx * 3) * 0.8, hash2(tx + k * 13, ty * 17), hash2(tx * 5 + k * 29, ty * 3 + 11)]);
     }
     spots.sort((a, b) => a[3] - b[3]);
     const box = [bx, by, bx + BLOCK, by + BLOCK];
+    if (rocks.length) crags.push({ box, spots: rocks, total: rocks.length });
     const stones = spots.filter(s => s[2] > 0.95);
     if (stones.length) pebbles.push({ box, spots: stones, total: stones.length });
     const total = spots.length;
@@ -2804,8 +2906,20 @@ function buildTufts() {
   pg.setAttribute("color", new THREE.Float32BufferAttribute(new Array(pg.attributes.position.count * 3).fill(0.3), 3));
   R3.pebbles = inBlocks(pebbles, pg, stoneMat);
   R3.pebbles.userData.pebbles = true;
+  // Broken rock lying on the mountains.
+  R3.crags = inBlocks(crags, cragGeometry(), stoneMat);
+  for (const m of R3.crags.children) m.castShadow = true;
   placeTufts();
-  R3.scene.add(R3.tufts, R3.flowers, R3.pebbles);
+  R3.scene.add(R3.tufts, R3.flowers, R3.pebbles, R3.crags);
+}
+// Three split boulders leaning together, 30 triangles.
+function cragGeometry() {
+  const m = new Model();
+  for (const [x, z, w, h, turn, lean, c] of [[0, 0, 0.17, 0.3, 0.3, 0.2, "#77695e"], [0.17, 0.07, 0.12, 0.17, 1.2, -0.25, "#8a7a6c"], [-0.08, 0.16, 0.1, 0.12, 2.1, 0.15, "#695c53"]])
+    m.add(new THREE.CylinderGeometry(w * 0.45, w, h, 5, 1).toNonIndexed().rotateX(lean).rotateY(turn).translate(0, h * 0.32, 0), c, x, 0, z);
+  const g = m.build();
+  g.computeVertexNormals();
+  return g;
 }
 function inBlocks(blocks, geo, mat) {
   const g = new THREE.Group();
@@ -2820,9 +2934,9 @@ function inBlocks(blocks, geo, mat) {
 // (Re)position all tufts: called after the ground under a building is levelled.
 // With a region (corners ax..bx, ay..by), only the tufts in it.
 function placeTufts(ax = -1e9, ay = -1e9, bx = 1e9, by = 1e9) {
-  const blocked = t => R3.flattened?.has(t) || R3.scorched?.has(t);
+  const blocked = t => R3.flattened?.has(t) || R3.scorched?.has(t) || R3.oreTiles?.[t] > 0;
   const all = ax === -1e9;
-  const put = (mesh, spots, pebbles) => {
+  const put = (mesh, spots, pebbles, crags) => {
     let lo = Infinity, hi = -1;
     spots.forEach((s, i) => {
       if (s[0] < ax || s[0] > bx || s[1] < ay || s[1] > by) return;
@@ -2831,7 +2945,7 @@ function placeTufts(ax = -1e9, ay = -1e9, bx = 1e9, by = 1e9) {
       const hidden = blocked((Math.floor(s[1]) * MW + Math.floor(s[0]))) || hAt(s[0], s[1]) < 0.24;
       _p.set(s[0], hAt(s[0], s[1]) - 0.01, s[1]);
       _q.setFromAxisAngle(_up, s[2] * 40);
-      _s.setScalar(hidden ? 0 : (pebbles ? 0.7 : 1.0) + s[2] * 0.6);
+      _s.setScalar(hidden ? 0 : crags ? 0.55 + s[2] * s[2] * 1.5 : (pebbles ? 0.7 : 1.0) + s[2] * 0.6);
       _m4.compose(_p, _q, _s);
       mesh.setMatrixAt(i, _m4);
     });
@@ -2847,12 +2961,12 @@ function placeTufts(ax = -1e9, ay = -1e9, bx = 1e9, by = 1e9) {
     // (A few tufts moving a little doesn't change the block's bounds.)
     if (all) mesh.computeBoundingSphere();
   };
-  for (const g of [R3.tufts, R3.flowers, R3.pebbles]) {
+  for (const g of [R3.tufts, R3.flowers, R3.pebbles, R3.crags]) {
     if (!g) continue;
     for (const m of g.children) {
       const [x0, y0, x1, y1] = m.userData.box;
       if (x1 < ax || x0 > bx || y1 < ay || y0 > by) continue;
-      put(m, m.userData.spots, g.userData.pebbles);
+      put(m, m.userData.spots, g.userData.pebbles, g === R3.crags);
     }
   }
 }
@@ -3016,11 +3130,20 @@ function hAt(x, y) {
   return fx + fy <= 1 ? a + (b - a) * fx + (c - a) * fy : d + (c - d) * (1 - fx) + (b - d) * (1 - fy);
 }
 const groundAt = (x, y) => Math.max(hAt(x, y), WATER_Y + 0.02);
+// The height the camera goes by: riding over every crag of a mountain, the
+// view jolted up and down as it panned.
+function calmAt(x, y) {
+  const h = R3.calm; if (!h) return 0;
+  const cw = MW + 1;
+  x = Math.max(0, Math.min(MW - 0.001, x)); y = Math.max(0, Math.min(MH - 0.001, y));
+  const x0 = Math.floor(x), y0 = Math.floor(y), fx = x - x0, fy = y - y0, i = y0 * cw + x0;
+  return (h[i] * (1 - fx) + h[i + 1] * fx) * (1 - fy) + (h[i + cw] * (1 - fx) + h[i + cw + 1] * fx) * fy;
+}
 
 // --- Camera ------------------------------------------------------------------
 function placeCamera() {
   const c = R3.camera;
-  const gy = Math.max(0, hAt(cam.x, cam.y));
+  const gy = Math.max(0, calmAt(cam.x, cam.y));
   let horiz = Math.cos(cam.pitch) * cam.dist, up = Math.sin(cam.pitch) * cam.dist, lookY = gy;
   if (GLOBE.on) {
     // Things are drawn smaller toward a face's edges, so the camera comes
@@ -3039,6 +3162,8 @@ function placeCamera() {
     }
   }
   c.position.set(cam.x + Math.sin(cam.yaw) * horiz, lookY + up, cam.y + Math.cos(cam.yaw) * horiz);
+  // (Zoomed right in beside a peak, over it rather than inside it.)
+  if (!GLOBE.on) c.position.y = Math.max(c.position.y, hAt(c.position.x, c.position.z) + 1.5);
   c.lookAt(cam.x, lookY, cam.y);
   // Compose the title view beside the lobby on wide screens.
   if (titleSpin && view._w >= 1150) {
@@ -3196,9 +3321,8 @@ function pickAt(sx, sy) {
     if (tg >= 0) return { x: ray.origin.x + ray.direction.x * tg, y: ray.origin.z + ray.direction.z * tg, what: "ground" };
     return screenToGround(sx, sy);
   }
-  if (hit.object.userData.facesPerTile) {
-    const { tiles, facesPerTile } = hit.object.userData;
-    const tile = tiles[Math.floor(hit.faceIndex / facesPerTile)];
+  if (hit.object.userData.faceTile) {
+    const tile = hit.object.userData.tiles[hit.object.userData.faceTile[hit.faceIndex]];
     return { x: tile % MW + 0.5, y: Math.floor(tile / MW) + 0.5, what: "res" };
   }
   if (hit.object.isInstancedMesh) {
@@ -5227,6 +5351,10 @@ function isDepositSurface(dep) {
   return dep === 2 || dep === 6 || dep === 7 || (dep >= 9 && dep <= 12);
 }
 
+// A deposit's ground, drawn as one piece over its tiles. Its outline is its
+// own, not the tiles': the surface rises out of the ground a little inside
+// their edge, rounded at the corners and wandering, and dips under it beyond.
+// It never leaves the deposit's tiles, so what's drawn is always minable.
 function depositSurface(key, dep, tiles, ore) {
   // Cache by tile and its eight neighbours, including across block borders.
   // Exploration elsewhere shouldn't rebuild or upload this geometry.
@@ -5247,57 +5375,87 @@ function depositSurface(key, dep, tiles, ore) {
     return;
   }
   const iron = dep === 6, clay = dep === 7, salt = dep === 9;
-  const coal = dep === 10, oil = dep === 11, bauxite = dep === 12;
-  const n = clay || oil || bauxite ? 6 : 4;
-  const pos = [], colors = [], color = new THREE.Color();
-  // Shared lattice points use the same noise and distance to the nearest
-  // exposed edge from either side. Each tile still owns its triangles.
+  const coal = dep === 10, oil = dep === 11, bauxite = dep === 12, stone = dep === 2;
+  const n = stone || iron || coal ? 5 : 6;
+  const pos = [], colors = [], pool = [], faceTile = [], color = new THREE.Color();
+  let owner = 0;
+  // How far inside the outline a spot of a tile is (under 0: outside), and
+  // how far from the nearest tile without the deposit (up to 1). Neighbouring
+  // tiles work out the same for a spot on their border.
+  const inset = (mask, u, v, x, z) => {
+    let d = 1, share = 0;
+    const cols = [Math.max(0, 0.5 - u), 0, Math.max(0, u - 0.5)], rows = [Math.max(0, 0.5 - v), 0, Math.max(0, v - 0.5)];
+    cols[1] = 1 - cols[0] - cols[2]; rows[1] = 1 - rows[0] - rows[2];
+    for (let b = 0; b < 9; b++) {
+      const i = b % 3, j = Math.floor(b / 3);
+      if (mask & (1 << b)) { share += cols[i] * rows[j]; continue; }
+      d = Math.min(d, Math.hypot(i === 0 ? u : i === 2 ? 1 - u : 0, j === 0 ? v : j === 2 ? 1 - v : 0));
+    }
+    const wander = oil ? 0.02 + 0.13 * vnoise(x * 1.5, z * 1.5, 19) : 0.03 + 0.3 * vnoise(x * 1.1, z * 1.1, 19);
+    return [Math.min(share, 0.5 + d) - 0.5 - wander, d];
+  };
+  const put = (p, hex, k, wet) => {
+    pos.push(p[0], p[1], p[2]);
+    color.setHex(hex);
+    colors.push(color.r * k, color.g * k, color.b * k);
+    pool.push(wet ? 1 : 0);
+  };
+  const tri = (a, b, c, hex, k = 1, wet = false) => { put(a, hex, k, wet); put(b, hex, k, wet); put(c, hex, k, wet); faceTile.push(owner); };
+  // A loose rock, chunk or crystal: a leaning pyramid with four sides.
+  const chunk = (x, y, z, r, h, lean, turn, hex) => {
+    const top = [x + lean * Math.cos(turn), y + h, z + lean * Math.sin(turn)], foot = [];
+    for (let i = 0; i < 4; i++) {
+      const a = turn + i * Math.PI / 2, w = r * (0.8 + 0.4 * hash2(Math.round(x * 97) + i, Math.round(z * 89)));
+      foot.push([x + w * Math.cos(a), y - 0.05, z + w * Math.sin(a)]);
+    }
+    for (let i = 0; i < 4; i++) tri(foot[(i + 1) % 4], foot[i], top, hex, 0.88 + 0.08 * i);
+  };
+  // Shared lattice points use the same noise and the same `inset` from
+  // either side. Each tile still owns its triangles.
   for (let k = 0; k < tiles.length; k++) {
+    owner = k;
     const tx = tiles[k] % MW, tz = Math.floor(tiles[k] / MW), grid = [];
+    // How high the surface stands at a spot `q` inside the outline.
+    const rise = (x, z, q, d, noise) => {
+      if (q <= 0) return Math.max(-0.12, q * 1.4) - 0.015;
+      const ridge = vnoise(x * 0.64, z * 0.64, 87), wide = d * d * (3 - 2 * d);
+      if (clay) return q < 0.13 ? 0.05 + q * (1.5 + 1.9 * ridge) + 0.04 * noise : q < 0.22 ? 0.11 + 0.04 * noise : 0.055;
+      if (oil) return q < 0.06 ? 0.05 + 0.05 * noise : 0.045;
+      if (salt) return 0.05 + 0.05 * noise + 0.12 * Math.sqrt(q) * ridge;
+      if (coal) return Math.min(1, q / 0.1) * (0.1 + (0.35 + 0.65 * wide) * (0.34 + 0.24 * Math.sin(6 * x + 2 * z + 2 * ridge) + 0.24 * noise));
+      if (bauxite) return (q < 0.1 ? 0.3 : q < 0.2 ? 0.66 : 1) * (0.42 + 0.62 * ridge) * (0.7 + 0.3 * wide) + 0.05 * noise;
+      // Stone breaks in ledges; iron stands in jagged ribs.
+      const h = (0.45 + 0.55 * wide) * (0.5 + 1.15 * ridge + 0.4 * (vnoise(x * 1.9, z * 1.9, 31) - 0.5));
+      if (iron) return Math.min(1, 0.3 + q / 0.12) * (h * 0.85 + 0.34 * noise);
+      return Math.min(1, 0.45 + q / 0.14) * (Math.floor(h / 0.3 + noise * 0.75) * 0.3 + 0.2) + 0.05 * noise;
+    };
     for (let j = 0; j <= n; j++) for (let i = 0; i <= n; i++) {
       const u = i / n, v = j / n, gx = tx * n + i, gz = tz * n + j;
-      const noise = hash2(gx + 9, gz + 51);
-      let d = 1;
-      for (let b = 0; b < 9; b++) if (!(masks[k] & (1 << b))) {
-        const dx = b % 3 - 1, dz = Math.floor(b / 3) - 1;
-        d = Math.min(d, Math.hypot(dx < 0 ? u : dx > 0 ? 1 - u : 0,
-                                  dz < 0 ? v : dz > 0 ? 1 - v : 0));
-      }
-      const x = gx / n + (hash2(gx, gz) - 0.5) * 0.56 / n;
-      const z = gz / n + (hash2(gz + 35, gx) - 0.5) * 0.56 / n;
-      const ridge = vnoise(x * 0.64, z * 0.64, 87);
-      let h;
-      if (d === 0) h = -0.07;
-      else if (clay) h = d < 0.21 ? 0.16 + 0.29 * ridge + 0.09 * noise
-        : d < 0.36 ? 0.115 + 0.05 * noise : 0.083;
-      else if (oil) h = d < 0.21 ? 0.09 + 0.14 * noise : 0.068;
-      else if (salt) h = 0.06 + 0.08 * noise + 0.055 * ridge;
-      else if (coal) {
-        const seam = Math.sin(6 * x + 2 * z + 2 * ridge);
-        h = Math.sqrt(d) * (0.42 + 0.28 * seam + 0.23 * noise);
-      } else if (bauxite) {
-        const cap = 0.53 + 0.57 * ridge;
-        h = cap * (d < 0.21 ? 0.35 : d < 0.4 ? 0.71 : 1) + 0.06 * noise;
-      } else h = Math.pow(d, 0.52) * (0.62 + 1.18 * ridge + 0.22 * noise);
-      grid.push([x, groundAt(x, z) + h, z, d, h]);
+      const x = gx / n + (hash2(gx, gz) - 0.5) * 0.5 / n;
+      const z = gz / n + (hash2(gz + 35, gx) - 0.5) * 0.5 / n;
+      const [q, d] = inset(masks[k], u, v, x, z);
+      const h = rise(x, z, q, d, hash2(gx + 9, gz + 51));
+      grid.push([x, groundAt(x, z) + h, z, q, h]);
     }
-    function face(a, b, c) {
-      const d = (a[3] + b[3] + c[3]) / 3;
-      const band = (a[4] + b[4] + c[4] + 0.32 * (a[0] + b[0] + c[0])) / 3;
-      const vein = band - Math.floor(band);
-      const tint = oil ? (d < 0.15 ? 0x987551 : d < 0.27 ? 0x534135 : d < 0.38 ? 0x283345 : 0x11151e)
-        : salt ? (d < 0.21 ? 0xb9a686 : vein < 0.26 ? 0xe9ddc9 : 0xfff9ea)
-        : coal ? (d < 0.18 ? 0x493e39 : vein < 0.18 ? 0x495160 : 0x222632)
-        : bauxite ? (d < 0.21 ? 0x983b22 : d < 0.31 ? 0xffb76b : d < 0.45 ? 0xb74220 : 0xda622d)
-        : clay ? (d < 0.15 ? 0xa9452b : d < 0.27 ? 0xe27b44 : d < 0.4 ? 0xbc5536 : 0xe39462)
-        : iron ? (vein < 0.23 ? 0xc75c30 : vein < 0.32 ? 0x94452c : 0x504b50)
-        : (d < 0.24 ? 0x797e85 : 0xa4a6aa);
-      color.setHex(tint);
-      for (const p of [a, b, c]) {
-        pos.push(p[0], p[1], p[2]);
-        colors.push(color.r, color.g, color.b);
-      }
-    }
+    const face = (a, b, c) => {
+      // (Wholly under the ground: nothing to see.)
+      if (a[4] < -0.03 && b[4] < -0.03 && c[4] < -0.03) return;
+      const q = (a[3] + b[3] + c[3]) / 3, x = (a[0] + b[0] + c[0]) / 3, z = (a[2] + b[2] + c[2]) / 3;
+      const band = (a[4] + b[4] + c[4]) / 3 + 0.32 * x + 0.1 * z, vein = band * 1.25 - Math.floor(band * 1.25);
+      const patch = vnoise(x * 0.8, z * 0.8, 43);
+      // How level the facet is: ledges and walls of a cutting are coloured apart.
+      const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
+      const ny = uz * vx - ux * vz, level = Math.abs(ny) / (Math.hypot(uy * vz - uz * vy, ny, ux * vy - uy * vx) || 1);
+      const wet = oil && Math.max(a[3], b[3], c[3]) >= 0.07 && Math.min(a[3], b[3], c[3]) >= 0.03;
+      const tint = oil ? (wet ? 0x07080b : q < 0.02 ? 0x5d4a36 : q < 0.07 ? 0x3a2d24 : 0x1d1a1a)
+        : salt ? (q < 0.03 ? 0xb39f7d : q < 0.08 ? 0xdccdb0 : patch < 0.4 ? 0xeee6d6 : 0xfffbf0)
+        : coal ? (q < 0.03 ? 0x4b3b30 : vein < 0.16 ? 0x596273 : vein < 0.24 ? 0x343a47 : 0x1f232d)
+        : bauxite ? (q < 0.02 ? 0x8a3a24 : level < 0.72 ? (patch < 0.55 ? 0x9f3520 : 0xb8452a) : q > 0.2 ? (patch < 0.5 ? 0xd96a35 : 0xcc6030) : 0xe99a5e)
+        : clay ? (q < 0.02 ? 0x9a4a30 : level < 0.8 ? 0xb5502f : q < 0.2 ? 0xd07a4c : patch < 0.45 ? 0xd98a5c : 0xe5a071)
+        : iron ? (q < 0.02 ? 0x6b4234 : vein < 0.2 ? 0xc75c30 : vein < 0.3 ? 0x8d422b : patch < 0.5 ? 0x504b50 : 0x5c555a)
+        : (q < 0.03 ? 0x85827c : patch < 0.45 ? 0xa4a6aa : 0xb3b2af);
+      tri(a, b, c, tint, 0.95 + 0.1 * hash2(Math.round(x * 41), Math.round(z * 37)), wet);
+    };
     for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) {
       const a = j * (n + 1) + i, b = a + n + 1;
       if (hash2(tx * n + i, tz * n + j) < 0.5) {
@@ -5306,11 +5464,24 @@ function depositSurface(key, dep, tiles, ore) {
         face(grid[a], grid[b], grid[a + 1]); face(grid[a + 1], grid[b], grid[b + 1]);
       }
     }
+    // Loose pieces: rubble round the edge, crystals and chunks on top.
+    for (let i = 0; i < 5; i++) {
+      const u = hash2(tx * 5 + i, tz * 3 + 7), v = hash2(tz * 5 + i, tx * 3 + 11), size = hash2(tx + i * 17, tz + i * 5), turn = size * 40;
+      const x = tx + u, z = tz + v, [q, d] = inset(masks[k], u, v, x, z), y = groundAt(x, z) + Math.max(0, rise(x, z, q, d, 0.4));
+      const edge = q > -0.05 && q < 0.08;
+      if (salt && q > 0.06) chunk(x, y, z, 0.05 + 0.05 * size, 0.12 + 0.24 * size, 0.09 * size, turn, size > 0.5 ? 0xffffff : 0xe3edf0);
+      else if (oil && edge) chunk(x, y, z, 0.07 + 0.07 * size, 0.07 + 0.1 * size, 0.02, turn, size > 0.5 ? 0x6f5c47 : 0x3b332d);
+      else if (coal && (edge || i < 2) && q > -0.05) chunk(x, y, z, 0.07 + 0.08 * size, 0.1 + 0.12 * size, 0.04, turn, size > 0.6 ? 0x49505f : 0x23262f);
+      else if (clay && edge) chunk(x, y, z, 0.06 + 0.06 * size, 0.06 + 0.08 * size, 0.02, turn, 0xb2583a);
+      else if (bauxite && edge) chunk(x, y, z, 0.07 + 0.08 * size, 0.08 + 0.12 * size, 0.03, turn, size > 0.5 ? 0xd96a35 : 0xa93c22);
+      else if (iron && edge) chunk(x, y, z, 0.08 + 0.08 * size, 0.1 + 0.16 * size, 0.05, turn, size > 0.55 ? 0xc75c30 : 0x5c555a);
+      else if (stone && edge) chunk(x, y, z, 0.08 + 0.1 * size, 0.1 + 0.14 * size, 0.04, turn, 0xa8a7a4);
+    }
   }
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
   geo.setAttribute("color", new THREE.Float32BufferAttribute(colors, 3));
-  geo.setAttribute("aWave", new THREE.BufferAttribute(new Float32Array(pos.length / 3), 1));
+  geo.setAttribute("aWave", new THREE.Float32BufferAttribute(pool, 1)); // (only oil's own shader reads it as a pool: 0 elsewhere)
   geo.computeVertexNormals();
   if (!m) {
     const look = R3.resLook[RES_KINDS[Math.floor(key / 65536)]];
@@ -5324,8 +5495,23 @@ function depositSurface(key, dep, tiles, ore) {
     m.geometry.dispose();
     m.geometry = geo;
   }
-  m.userData = { tiles, masks, facesPerTile: 2 * n * n };
+  m.userData = { tiles, masks, faceTile };
   m.count = 1;
+}
+
+// No grass grows through ore: hide the tufts on deposit tiles just come to
+// light, a block of the map at a time.
+function clearOreGrass(ore) {
+  const seen = R3.oreSeen ??= new Uint8Array(MW * MH), boxes = new Map(), bw = Math.ceil(MW / BLOCK);
+  for (let i = 0; i < resCount; i++) {
+    const tx = resBuf[i * 5], ty = resBuf[i * 5 + 1], t = ty * MW + tx;
+    if (!ore[t] || seen[t]) continue;
+    seen[t] = 1;
+    const b = Math.floor(ty / BLOCK) * bw + Math.floor(tx / BLOCK), at = boxes.get(b);
+    if (!at) boxes.set(b, [tx, ty, tx + 1, ty + 1]);
+    else { at[0] = Math.min(at[0], tx); at[1] = Math.min(at[1], ty); at[2] = Math.max(at[2], tx + 1); at[3] = Math.max(at[3], ty + 1); }
+  }
+  for (const box of boxes.values()) placeTufts(...box);
 }
 
 function updateResources() {
@@ -5438,6 +5624,7 @@ function updateResources() {
     m.userData.res[m.count * 2] = tx; m.userData.res[m.count * 2 + 1] = ty;
     m.count++;
   }
+  clearOreGrass(ore);
   for (const m of R3.res.values()) {
     m.visible = m.count > 0;
     if (!m.isInstancedMesh) continue;
@@ -6244,7 +6431,7 @@ function renderScene() {
   // The ground's plane, as the camera sees it (see placeCamera).
   const V = R3.camera.matrixWorldInverse;
   u.uPlaneN.value.set(0, 1, 0).transformDirection(V);
-  u.uPlaneD.value = _v3.set(cam.x, Math.max(0, hAt(cam.x, cam.y)), cam.y).applyMatrix4(V).dot(u.uPlaneN.value);
+  u.uPlaneD.value = _v3.set(cam.x, Math.max(0, calmAt(cam.x, cam.y)), cam.y).applyMatrix4(V).dot(u.uPlaneN.value);
   r.setRenderTarget(null);
   const ao = GFX.ao ? 1 : 0, tl = tilt > 0 ? 1 : 0;
   if (Post.mat.defines.USE_AO !== ao || Post.mat.defines.USE_TILT !== tl) { Post.mat.defines.USE_AO = ao; Post.mat.defines.USE_TILT = tl; Post.mat.needsUpdate = true; }
