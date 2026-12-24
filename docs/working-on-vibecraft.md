@@ -131,6 +131,21 @@ What to run is in the README (Testing). Notes for running it:
   differently. The replay's `version.deployed` is the commit the server had
   deployed when the game started.
 
+## What a balance change does
+
+`docs/design/steps.md` lists what each era takes: new buildings, slots made
+and held, workers against people, and how far the patches are on each kind of
+map. It's generated from the tables in `src/defs.rs` and the map generators:
+
+    VC_WRITE=1 cargo test --release steps_report
+    git diff docs/design/steps.md
+
+Regenerate it with every change to costs, producers, houses or maps, and
+commit it with the change: the diff is the overview of what changed, and the
+`steps_report` test fails while it's out of date. The Eras screen (K, "What
+each step takes") shows the same calculation (`econ::road_map`) from the
+player's own town.
+
 ## The computer players
 
 How `src/ai.rs` decides is documented there. The tools to measure it all

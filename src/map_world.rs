@@ -545,7 +545,7 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
             (x + (a.cos() * d) as i32, y + (a.sin() * d) as i32)
         }
     };
-    let place = |terrain: &mut Vec<u8>, feat: &mut Vec<Feat>, keep: &[(f32, f32, f32)], cx: i32, cy: i32, f: Feat, r: f32, ring_max: i32| -> bool {
+    let place = |terrain: &mut Vec<u8>, feat: &mut Vec<Feat>, keep: &[(f32, f32, f32)], cx: i32, cy: i32, f: Feat, r: f32, ring_max: i32, on: Option<&[bool]>| -> bool {
         let far = reach(f, r);
         // (Only the kept-clear spots in reach of this search: checking all
         // of them for every tile made a 512 planet's 80 camp sites take 4 s.)
@@ -553,7 +553,7 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
         let keep: Vec<(f32, f32, f32)> = keep.iter().copied().filter(|&(kx, ky, k)| gdist((cx as f32, cy as f32), (kx, ky)) <= k + span).collect();
         let keep = &keep[..];
         let fits = |terrain: &[u8], feat: &[Feat], x: i32, y: i32| {
-            if !in_world((x as f32, y as f32), far + 3.0) {
+            if !in_world((x as f32, y as f32), far + 3.0) || on.is_some_and(|land| !land[ix(x, y)]) {
                 return false;
             }
             let tiles = shape_tiles(terrain, w, h, f, x, y, r, seed);
@@ -608,12 +608,32 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
     for (bi, &(bx, by)) in bases.iter().enumerate() {
         let turn = hash(bi as i32, 923, seed) * std::f32::consts::TAU;
         let mut k = 0;
+        // The land the town stands on: what people can walk to.
+        let mut home = vec![false; terrain.len()];
+        home[ix(bx, by)] = true;
+        let mut todo = vec![(bx, by)];
+        while let Some((x, y)) = todo.pop() {
+            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                let (nx, ny) = if globe { cube::resolve_tile(x + dx, y + dy) } else { (x + dx, y + dy) };
+                if !globe && (nx < 0 || ny < 0 || nx >= w || ny >= h) {
+                    continue;
+                }
+                if !home[ix(nx, ny)] && !matches!(terrain[ix(nx, ny)], WATER | EDGE | ICE) {
+                    home[ix(nx, ny)] = true;
+                    todo.push((nx, ny));
+                }
+            }
+        }
         for &(lo, hi, kinds) in &bands {
             for (j, &(f, r)) in kinds.iter().enumerate() {
                 k += 1;
                 // (After 12 tries, on a small continent where the band is
-                // mostly sea, the search round each spot widens.)
-                for t in 0..36 {
+                // mostly sea, the search round each spot widens, and may
+                // come closer in: every start should walk to its own iron
+                // and saltpeter, which its houses need. Only past 48 tries
+                // will land across the water do.)
+                for t in 0..84 {
+                    let lo = if (12..48).contains(&t) { lo.min(26.0) } else { lo };
                     let a = turn + (j as f32 + 0.5) / kinds.len() as f32 * std::f32::consts::TAU + t as f32 * 2.4;
                     let d = lo + (hi - lo) * hash(bi as i32 * 64 + k, 53 + t, seed);
                     let (px, py) = out_from(bx, by, a, d);
@@ -626,7 +646,7 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
                     // come nearer than the band: it keeps 20 tiles from every
                     // town, where only wood stands.)
                     let keep: Vec<(f32, f32, f32)> = keep_clear.iter().copied().chain(all_bases.iter().map(|&(x, y)| (x, y, 20.0))).collect();
-                    if place(&mut terrain, &mut feat, &keep, px, py, f, r, if t < 12 { 6 } else { 14 }) {
+                    if place(&mut terrain, &mut feat, &keep, px, py, f, r, if t < 12 { 6 } else { 14 }, (t < 48).then_some(&home[..])) {
                         break;
                     }
                 }
@@ -735,11 +755,11 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
                 let a = a0 + t as f32 * 0.7;
                 let d = 9.0 + 2.0 * ((j + t) % 6) as f32 + if t >= 40 { 7.0 } else if t >= 24 { 4.0 } else { 0.0 };
                 let (px, py) = out_from(s.x, s.y, a, d);
-                if place(&mut terrain, &mut feat, &keep_clear, px, py, f, r, 3) {
+                if place(&mut terrain, &mut feat, &keep_clear, px, py, f, r, 3, None) {
                     break;
                 }
                 if t == 55 {
-                    place(&mut terrain, &mut feat, &keep_clear, s.x, s.y, f, r, 18);
+                    place(&mut terrain, &mut feat, &keep_clear, s.x, s.y, f, r, 18, None);
                 }
             }
         }
@@ -767,7 +787,7 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
             if !in_world(p, 10.0) || !matches!(terrain[ix(x, y)], GRASS | HILL) || near_base(p) < if matches!(f, Feat::Coal | Feat::Oil | Feat::Bauxite | Feat::Uranium) { 100.0 } else { 34.0 } {
                 continue;
             }
-            put += place(&mut terrain, &mut feat, &keep_clear, x, y, f, r, 4) as usize;
+            put += place(&mut terrain, &mut feat, &keep_clear, x, y, f, r, 4, None) as usize;
         }
     }
 

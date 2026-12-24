@@ -387,7 +387,8 @@ impl Game {
     }
 
     /// Can house `i` grow into the next kind now? It can when every bed is
-    /// taken, it uses as many goods as its tier allows, the bigger house's
+    /// taken, it uses as many goods as its tier allows, enough of them of
+    /// its own era (`house_own_goods`), the bigger house's
     /// extra materials are free (a cottage holds more wood and stone than a
     /// hut), and the new kind is at most one tier past the player's era:
     /// that's how the next era is reached. Returns the kind it would become.
@@ -405,6 +406,9 @@ impl Game {
         }
         if e.residents < e.beds() || e.goods.count_ones() < house_max_goods(tier) as u32 {
             return Err(CmdError::NotReady);
+        }
+        if !goods_to_grow(e.goods, tier) {
+            return Err(CmdError::OldGoods);
         }
         let p = &self.players[e.owner as usize];
         for &(r, k) in next.stats().cost.iter().filter(|_| !cheat) {

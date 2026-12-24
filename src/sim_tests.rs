@@ -884,6 +884,19 @@ fn every_house_is_made_of_what_the_era_before_it_has() {
     }
 }
 
+/// A house full of older goods can't grow: enough must be its own era's.
+#[test]
+fn a_house_needs_goods_of_its_own_era_to_grow() {
+    for tier in 1..LAST_ERA {
+        let of = |f: &dyn Fn(u8) -> bool| Res::ALL.into_iter().filter(|r| r.is_house_good() && f(r.era())).fold(0u32, |m, r| m | 1 << r.idx());
+        let own = Res::ALL.into_iter().filter(|r| r.is_house_good() && r.era() == tier).count();
+        assert!(own >= house_own_goods(tier) as usize, "tier {tier} has goods enough of its own");
+        assert_eq!(goods_of_era(of(&|e| e < tier), tier), 0);
+        assert!(!goods_to_grow(of(&|e| e < tier), tier), "tier {tier} on older goods alone");
+        assert!(goods_to_grow(of(&|e| e <= tier), tier), "tier {tier} with everything");
+    }
+}
+
 /// How long a tick takes late in a game, natively: `cargo test --release
 /// tick_cost -- --ignored --nocapture`. (The browser runs the wasm build,
 /// a little slower; `node test/wasm.mjs` measures the start of a game.)
@@ -1626,7 +1639,7 @@ fn ai_pace() {
 fn diag_ai() {
     let env = |k: &str, d: u32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
     let (seed, me, minutes, turns) = (env("VC_SEED", 9), env("VC_P", 1) as u8, env("VC_MINUTES", 20), env("VC_TURNS", 6));
-    let mut g = Game::new(seed, env("VC_DIFF", 1), 2);
+    let mut g = Game::of_mode(seed, env("VC_DIFF", 1), 2, env("VC_MODE", 0));
     g.set_ai(1, true);
     for a in g.ais.iter_mut() {
         a.next_attack = 1.0e9;
