@@ -1217,7 +1217,11 @@ function eraGuide() {
   let advice;
   if (!st) advice = `${ready} ready to upgrade. Select this ${name} and press Z to make ${aN(up)}.`;
   else if (st >= 1000) advice = name + " → " + up + " · " + explain(st);
-  else if (missing > 0) {
+  else if (ownGoods(goods, stat(k, 10)) < W.house_own_goods(stat(k, 10))) {
+    // Goods of its own era first: without them it never grows.
+    const tier = stat(k, 10), could = RES_NAMES.map((_, r) => r).filter(r => !(goods >> r & 1) && W.res_era(r) === tier && canUseGood(r, tier));
+    advice = `${name} needs ${W.house_own_goods(tier)} goods of the ${ERA_NAMES[tier]} era and has ${ownGoods(goods, tier)}. Make ${could.map(r => RES_NAMES[r]).join(" or ")}.`;
+  } else if (missing > 0) {
     const wants = houseWants(k, goods).wants;
     const names = wants.map(r => RES_NAMES[r].toLowerCase());
     const producer = producerOf(nextWant(k, goods));
@@ -1282,7 +1286,7 @@ function stepCard(s, next, patches) {
   const part = (title, el) => { const d = document.createElement("div"), t = document.createElement("h4"); t.textContent = title; d.append(t, el); card.append(d); };
   const goods = document.createElement("span"); goods.className = "cost inline";
   goods.innerHTML = RES_NAMES.map((name, r) => Math.floor(s.goods / 2 ** r) % 2 ? `<span title="${name}">${resIcon(r)}</span>` : "").join("");
-  part(`${need} of each good, to fill ${need} ${HOUSE_NAMES[s.era - 1].toLowerCase()}s first`, goods);
+  part(`${need} of each good, to fill ${need} ${HOUSE_NAMES[s.era - 1].toLowerCase()}s first${W.house_own_goods(s.era - 1) ? ` (${W.house_own_goods(s.era - 1)} or more of the ${ERA_NAMES[s.era - 1]} era)` : ""}`, goods);
   const list = document.createElement("ul"), more = s.kinds.filter(q => q.more);
   for (const { k, have, more: m } of more) {
     const li = document.createElement("li"), name = document.createElement("span"), b = document.createElement("b");
@@ -1343,7 +1347,7 @@ function renderTech() {
     const goods = []; for (let r = 0; r < W.n_res(); r++) if (W.res_era(r) === era && W.is_house_good(r)) goods.push(r);
     const max = W.house_max_goods(era);
     col.innerHTML = `<h3>${["I", "II", "III", "IV", "V", "VI"][era]} · ${name}</h3>` +
-      `<div class="era-house"><b>${HOUSE_NAMES[era]}</b><span>up to ${max} goods, ${max * 2} people</span><span class="cost inline">${goods.map(r => `<span title="${RES_NAMES[r]}">${resIcon(r)}</span>`).join("")}</span></div>`;
+      `<div class="era-house"><b>${HOUSE_NAMES[era]}</b><span>up to ${max} goods, ${max * 2} people${W.house_own_goods(era) && era < W.era_progress(2) ? `; grows with ${W.house_own_goods(era)} of these` : ""}</span><span class="cost inline">${goods.map(r => `<span title="${RES_NAMES[r]}">${resIcon(r)}</span>`).join("")}</span></div>`;
     // Buildings first, then units, each in Rust's order.
     const kinds = allKinds().filter(k => W.kind_era(k) === era && k !== K.Capitol && k !== K.Worker && ![K.Blacksmith, K.DrillGround, K.RailDepot].includes(k));
     kinds.sort((a, b) => isBld(b) - isBld(a));
@@ -1863,9 +1867,13 @@ function houseTierLine(k, goods, residents, beds, id) {
   if (W.era() + 1 < tier + 1) return `<div class="statline muted">Can be upgraded to ${aN(NAMES[up])} in the ${ERA_NAMES[tier]} era.</div>`;
   const need = [];
   if (residents < beds || beds === 0) need.push("every bed taken");
-  if (n < max) need.push(`all ${max} goods`);
-  return `<div class="statline muted">${need.length ? `Can be upgraded to ${aN(NAMES[up])} with ${need.join(" and ")} (and ${mats}).` : `Can be upgraded to ${aN(NAMES[up])} once ${mats} are free.`}</div>`;
+  const own = W.house_own_goods(tier), got = ownGoods(goods, tier);
+  if (n < max || got < own) need.push(`all ${max} goods` + (got < own ? `, ${own} or more from the ${ERA_NAMES[tier]} era (it has ${got})` : ""));
+  return `<div class="statline muted">${need.length ? `Can be upgraded to ${aN(NAMES[up])} with ${need.join(" and ")}, and ${mats}.` : `Can be upgraded to ${aN(NAMES[up])} once ${mats} are free.`}</div>`;
 }
+// How many of a house's goods are of era `tier` (it needs
+// `W.house_own_goods` of its own era's to grow).
+function ownGoods(goods, tier) { let n = 0; for (let r = 0; r < W.n_res(); r++) if (goods >> r & 1 && W.res_era(r) === tier) n++; return n; }
 function house_room(k, goods) { return W.house_max_goods(stat(k, 10)) - popcount(goods); }
 const popcount = v => { let n = 0; for (; v; v >>>= 1) n += v & 1; return n; };
 function explain(code) {
@@ -1878,6 +1886,7 @@ function explain(code) {
   if (code >= 30 && code < 40) return `Not until the ${ERA_NAMES[code - 30]} era`;
   return { 10: "That queue is full", 11: "Select a building that can train this", 12: "Can't build there",
     13: "Nobody is free in the town square to train", 14: "Not yet: it needs every bed taken and all the goods it can use",
+    16: "Not yet: too few of its goods are of its own era",
     15: "A submarine arms its nuke only at one of your docks: sail it there first" }[code] || "Can't do that";
 }
 // Why `k` can't be had right now, as an error code, or 0.

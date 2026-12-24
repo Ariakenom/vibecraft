@@ -20,7 +20,7 @@ const look = () => pg.evaluate(() => {
 });
 const early = await look();
 check(early.cards.length === 5 && /Medieval/.test(early.cards[0]) && /Atomic/.test(early.cards[4]), `a new town: five steps (${early.cards.length}), worked out in ${early.ms} ms`);
-check(/Workers needed/.test(early.cards[0]) && /\+\d/.test(early.cards[0]) && /Powder Mill/.test(early.cards[2]) && /Saltpeter/i.test(early.cards[2]), "a step says what to build, the workers and the patches");
+check(/Workers needed/.test(early.cards[0]) && /\+\d/.test(early.cards[0]) && /Carpenter/.test(early.cards[2]) && /2 or more of the Gunpowder era/.test(early.cards[2]) && /Resource patches/.test(early.cards[2]), "a step says what to build, the workers and the patches");
 check(early.wide, "the cards fit side by side");
 await shot("1-early");
 const moved = await pg.evaluate(() => { const go = document.querySelector("#stepsBody .ghost"); if (!go) return null; cam.x = cam.y = 5; go.click(); return [cam.x, cam.y, $("techScreen").hidden]; });
@@ -33,8 +33,9 @@ const mid = await look();
 const era = await pg.evaluate(() => W.era());
 check(era >= 1 && mid.cards.length === 5 - era, `in era ${era}: ${mid.cards.length} steps, worked out in ${mid.ms} ms`);
 await shot("2-mid");
-const up = await pg.evaluate(() => [K.Cottage, K.Townhouse, K.Tenement, K.Apartment].map(upgradeMats));
-check(/1 iron/.test(up[0]) && /2 gunpowder/.test(up[1]) && /4 steel/.test(up[2]) && /2 aluminum/.test(up[3]), `an upgrade names its materials (${up.join("; ")})`);
+// A cottage full of older goods says what it still needs.
+const own = await pg.evaluate(() => [W.house_own_goods(0), W.house_own_goods(1), ownGoods(1 << 10 | 1 << 2, 1), houseTierLine(K.Cottage, 0b111100, 8, 8, 0)]);
+check(own[0] === 0 && own[1] === 2 && own[2] === 1 && /2 or more from the Medieval era \(it has 0\)/.test(own[3]), `a house names its own era's goods (${own[3].replace(/<[^>]+>/g, "")})`);
 await pg.setViewportSize({ width: 390, height: 844 });
 await sleep(200);
 check(await pg.evaluate(() => [...document.querySelectorAll("#stepsBody .step")].every(c => { const r = c.getBoundingClientRect(); return r.left >= 0 && r.right <= 390 && c.scrollWidth <= c.clientWidth; })), "it fits a phone");

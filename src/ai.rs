@@ -104,8 +104,7 @@ const STYLES: [Style; 3] = [
 const KEEP_FREE: u32 = 2;
 /// Wood and stone left free after a tower or a second barracks.
 const LUXURY_RESERVE: i32 = 4;
-/// What the army leaves free of each material of the next houses (and of
-/// wood and stone) while the town grows.
+/// Wood and stone the army leaves free for house upgrades while the town grows.
 const HOUSE_RESERVE: i32 = 4;
 /// Supply the computer keeps ahead of use in wood, stone and brick.
 const RAW_MARGIN: i32 = 6;
@@ -836,7 +835,7 @@ impl Game {
         let all = house_goods(p.era);
         let goods: Vec<Res> = self.ai_target(c.me).goods.iter().copied().filter(|r| all.contains(r)).collect();
         let lacking = self.ents.iter().any(|e| {
-            e.alive && e.owner == c.me && e.built >= 1.0 && e.kind.house_tier().is_some_and(|t| (e.goods.count_ones() as usize) < (house_max_goods(t) as usize).min(goods.len()))
+            e.alive && e.owner == c.me && e.built >= 1.0 && e.kind.house_tier().is_some_and(|t| (e.goods.count_ones() as usize) < (house_max_goods(t) as usize).min(goods.len()) || (t == p.era && goods_of_era(e.goods, t) < house_own_goods(t)))
         });
         // Short of houses for the next era: more huts come first anyway.
         let houses = self.own(c.me).filter(|e| e.kind.house_tier().is_some()).count() as u32;
@@ -936,7 +935,7 @@ impl Game {
         let p = &self.players[me as usize];
         self.own(me).filter(|e| e.built >= 1.0).find_map(|e| {
             let (tier, next) = (e.kind.house_tier()?, e.kind.upgrade()?);
-            if next.house_tier()? > p.era + 1 || e.residents < e.beds() || e.goods.count_ones() < house_max_goods(tier) as u32 {
+            if next.house_tier()? > p.era + 1 || e.residents < e.beds() || !goods_to_grow(e.goods, tier) {
                 return None;
             }
             let had = |r: Res| e.kind.stats().cost.iter().find(|&&(q, _)| q == r).map_or(0, |&(_, k)| k as i32);
@@ -1310,9 +1309,6 @@ impl Game {
         let queued: usize = self.own(me).filter(|e| e.kind != Kind::Capitol && e.kind != Kind::Dock).map(|e| e.queue.len()).sum();
         let mut army = c.army.len() + queued;
         let cap = self.army_cap(me);
-        // What the houses that bring the next era are made of.
-        let era = self.players[me as usize].era;
-        let next_house: Slots = Kind::ALL.into_iter().find(|k| k.house_tier() == Some(era + 1)).map_or(&[], |k| k.stats().cost);
         for b in producers {
             if army >= cap {
                 break;
@@ -1331,9 +1327,7 @@ impl Game {
             // looks round never finds its clay or iron.)
             let growing = self.houses_past_era(me) < HOUSES_FOR_ERA && pl.era < LAST_ERA && army > 0;
             let spare = |r: Res| {
-                // (And what the next houses are made of besides: iron,
-                // gunpowder, steel, aluminum.)
-                let house = if growing && (matches!(r, Res::Wood | Res::Stone) || next_house.iter().any(|&(q, _)| q == r)) { HOUSE_RESERVE } else { 0 };
+                let house = if growing && matches!(r, Res::Wood | Res::Stone) { HOUSE_RESERVE } else { 0 };
                 pl.free(r) - house - reserve.iter().find(|&&(x, _)| x == r).map_or(0, |&(_, k)| k as i32)
             };
             // The best unit it can train and afford: the latest era's.

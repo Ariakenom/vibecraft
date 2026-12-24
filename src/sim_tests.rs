@@ -751,7 +751,7 @@ fn counters_go_by_class_across_eras() {
 fn a_full_cottage_with_five_goods_becomes_a_townhouse_from_the_medieval_era() {
     let mut g = town(5, 1, 2);
     g.players[1].supply_pct = 300; // plenty of wood and stone
-    for k in [Kind::LumberCamp, Kind::Quarry, Kind::HuntingLodge, Kind::Brickworks, Kind::IronMine] {
+    for k in [Kind::LumberCamp, Kind::Quarry, Kind::HuntingLodge, Kind::Brickworks] {
         build(&mut g, k);
     }
     let cottage = |g: &mut Game| {
@@ -880,10 +880,20 @@ fn every_house_is_made_of_what_the_era_before_it_has() {
         for &(r, _) in k.stats().cost {
             assert!(tier == 0 || r.era() < tier, "{k:?} (brings era {tier}) needs {r:?}, of era {}", r.era());
         }
-        // And of something that era brought, so none can be skipped through
-        // (tenements once took only brick, from the era before).
-        assert!(tier == 0 || k.stats().cost.iter().any(|&(r, _)| r.era() == tier - 1), "{k:?} needs nothing of era {}", tier - 1);
         house = k.upgrade();
+    }
+}
+
+/// A house full of older goods can't grow: enough must be its own era's.
+#[test]
+fn a_house_needs_goods_of_its_own_era_to_grow() {
+    for tier in 1..LAST_ERA {
+        let of = |f: &dyn Fn(u8) -> bool| Res::ALL.into_iter().filter(|r| r.is_house_good() && f(r.era())).fold(0u32, |m, r| m | 1 << r.idx());
+        let own = Res::ALL.into_iter().filter(|r| r.is_house_good() && r.era() == tier).count();
+        assert!(own >= house_own_goods(tier) as usize, "tier {tier} has goods enough of its own");
+        assert_eq!(goods_of_era(of(&|e| e < tier), tier), 0);
+        assert!(!goods_to_grow(of(&|e| e < tier), tier), "tier {tier} on older goods alone");
+        assert!(goods_to_grow(of(&|e| e <= tier), tier), "tier {tier} with everything");
     }
 }
 

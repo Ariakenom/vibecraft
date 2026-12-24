@@ -915,6 +915,11 @@ pub extern "C" fn is_house_good(r: u32) -> u32 {
 pub extern "C" fn house_max_goods(tier: u32) -> u32 {
     defs::house_max_goods(tier.min(5) as u8) as u32
 }
+/// How many of them must be of its own era before it can grow.
+#[unsafe(no_mangle)]
+pub extern "C" fn house_own_goods(tier: u32) -> u32 {
+    defs::house_own_goods(tier.min(5) as u8) as u32
+}
 
 /// How many of the local player's units are unsupplied right now.
 #[unsafe(no_mangle)]

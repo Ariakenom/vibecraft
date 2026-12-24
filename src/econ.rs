@@ -78,6 +78,9 @@ pub fn plan(houses: u32, tier: u8, house: Kind, extra: &[Kind], extra_slots: Slo
             continue;
         }
         let chosen: Vec<Res> = goods.iter().enumerate().filter(|(i, _)| mask >> i & 1 == 1).map(|(_, &r)| r).collect();
+        if chosen.iter().filter(|r| r.era() == tier).count() < house_own_goods(tier) as usize {
+            continue;
+        }
         for alts in 0..4u32 {
             if let Some(p) = solve(houses, house, &chosen, extra, extra_slots, alts, era) {
                 let better = match &best {
@@ -308,6 +311,9 @@ fn cheapest(t: &Town, house: Kind, era: u8, given: &[Res]) -> Option<(u32, Vec<u
             continue;
         }
         let chosen: Vec<Res> = goods.iter().enumerate().filter(|(i, _)| mask >> i & 1 == 1).map(|(_, &r)| r).collect();
+        if chosen.iter().chain(&given).filter(|r| r.era() == era).count() < house_own_goods(era) as usize {
+            continue;
+        }
         let Some(count) = grow(t, house, &chosen, era) else { continue };
         let (mut unfound, mut more, mut workers) = (0, 0, 0);
         for k in Kind::ALL {
@@ -411,7 +417,7 @@ mod tests {
     fn report() -> String {
         use std::fmt::Write;
         let mut o = String::from("# What each era takes\n\nGenerated from `src/defs.rs` and the map generators: don't edit it. After\nchanging a cost, a producer, a house or a map, run\n\n    VC_WRITE=1 cargo test --release steps_report\n\nand `git diff docs/design/steps.md` shows what the change does to each step.\n(A plain `cargo test` fails while this file is out of date.)\n\n");
-        let _ = writeln!(o, "One player from an empty start, nothing torn down on the way, every deposit\nfound, no soldiers: the fewest new buildings for each step\n(`econ::road_map`; the game's Eras screen shows the same from the player's\nown town). Each step is {HOUSES_FOR_ERA} houses filled with every good they can use, then\nupgraded.\n");
+        let _ = writeln!(o, "One player from an empty start, nothing torn down on the way, every deposit\nfound, no soldiers: the fewest new buildings for each step\n(`econ::road_map`; the game's Eras screen shows the same from the player's\nown town). Each step is {HOUSES_FOR_ERA} houses filled with every good they can use, some of\nthem of the houses' own era (`house_own_goods`), then upgraded.\n");
         let steps = road_map(&Game::new(1, 1, 2), 1, &[true; 16]);
         o += "| To reach | Houses | New buildings | Buildings in all | Workers needed | People | At work |\n|---|---|--:|--:|--:|--:|--:|\n";
         let sum = |v: &[u32]| v.iter().sum::<u32>();
@@ -429,10 +435,13 @@ mod tests {
             let count = |k: Kind| s.have[k as usize] + s.more[k as usize];
             let _ = writeln!(o, "\n## {}: {HOUSES_FOR_ERA} {:?}\n", ERAS[s.era as usize], s.house);
             let cost: Vec<(Res, u32)> = s.house.stats().cost.iter().map(|&(r, n)| (r, n as u32)).collect();
-            let new: Vec<(Res, u32)> = cost.iter().copied().filter(|&(r, _)| r.era() == s.era - 1).collect();
-            let _ = writeln!(o, "- Each house holds {}; of the {} era's own: {}.", list(&cost), ERAS[s.era as usize - 1], list(&new));
+            let _ = writeln!(o, "- Each house holds {}.", list(&cost));
             let goods: Vec<String> = Res::ALL.into_iter().filter(|r| s.goods >> r.idx() & 1 == 1).map(|r| format!("{r:?}").to_lowercase()).collect();
+            let own: Vec<String> = Res::ALL.into_iter().filter(|r| s.goods >> r.idx() & 1 == 1 && r.era() == s.era - 1).map(|r| format!("{r:?}").to_lowercase()).collect();
             let _ = writeln!(o, "- {HOUSES_FOR_ERA} of each good: {}.", goods.join(", "));
+            if house_own_goods(s.era - 1) > 0 {
+                let _ = writeln!(o, "- Of those, of the {} era's own: {} (at least {}).", ERAS[s.era as usize - 1], own.join(", "), house_own_goods(s.era - 1));
+            }
             let _ = writeln!(o, "- Workers: {} needed, {} people, {} left over.\n", s.workers, s.beds, s.beds as i32 - s.workers as i32);
             o += "| Building | Had | New | Workers each | Holds | Takes | Makes |\n|---|--:|--:|--:|---|---|---|\n";
             for k in Kind::ALL.into_iter().filter(|&k| s.more[k as usize] > 0) {

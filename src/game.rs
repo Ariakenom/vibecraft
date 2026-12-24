@@ -133,6 +133,8 @@ pub enum CmdError {
     NotReady,
     /// A nuclear submarine arms only at one of its owner's docks.
     NotAtDock,
+    /// A full house with too few goods of its own era to grow.
+    OldGoods,
 }
 
 impl CmdError {
@@ -148,6 +150,7 @@ impl CmdError {
             CmdError::Locked(k) => 2000 + k as i32,
             CmdError::NotReady => 14,
             CmdError::NotAtDock => 15,
+            CmdError::OldGoods => 16,
         }
     }
 }
