@@ -473,6 +473,54 @@ function producerOf(r) {
   if (!PRODUCER) { PRODUCER = {}; for (const k of Object.values(K)) for (const [p] of slotsOf(k, 1)) if (k !== K.Capitol && PRODUCER[p] == null) PRODUCER[p] = k; }
   return PRODUCER[r];
 }
+// Every kind of building that makes a resource (the Town Square aside).
+let MAKERS = null;
+function makersOf(r) {
+  if (!MAKERS) { MAKERS = {}; for (const k of Object.values(K)) for (const [p] of slotsOf(k, 1)) if (k !== K.Capitol) (MAKERS[p] ||= []).push(k); }
+  return MAKERS[r] || [];
+}
+// Where a good comes from, for its tooltip: "Made by a Fishing Dock (you
+// have none)." Church and Circus goods come from being near one.
+function madeBy(r) {
+  const ks = makersOf(r);
+  if (!ks.length || r === 17 || r === 31) return "";
+  const have = ks.reduce((n, k) => n + W.count(k), 0);
+  return `Made by ${ks.map(k => aN(NAMES[k])).join(" or ")}: ${have ? `you have ${have}, click to find ${have === 1 ? "it" : "them"}` : "you have none yet"}.`;
+}
+// A click on a good: select your buildings that make it, and look at the
+// nearest to (x, y); with none, say what to build.
+function findMakers(r, x, y) {
+  const ks = makersOf(r), ids = [];
+  let near = null, nd = Infinity;
+  for (let i = 0; i < entCount; i++) {
+    if (E(i, F.owner) !== ME || !ks.includes(E(i, F.kind))) continue;
+    ids.push(E(i, F.id));
+    const d = Math.hypot(E(i, F.x) - x, E(i, F.y) - y);
+    if (d < nd) { nd = d; near = i; }
+  }
+  if (!ids.length) {
+    if (ks.length) toast(`No ${ks.map(k => NAMES[k]).join(" or ")} yet: ${ks.length > 1 ? "one of them makes" : "it makes"} ${RES_NAMES[r].toLowerCase()}.`);
+    return;
+  }
+  setSelection(ids);
+  centerOn(E(near, F.x), E(near, F.y));
+}
+$("sel").addEventListener("click", e => {
+  const g = e.target.closest("[data-good]");
+  if (g) findMakers(+g.dataset.good, +g.dataset.x, +g.dataset.y);
+});
+// How many of your finished houses could use one more of a good: they can
+// use it, haven't got it and have room (for the resource's tooltip).
+function housesWanting(r) {
+  let n = 0;
+  for (let i = 0; i < entCount; i++) {
+    const k = E(i, F.kind), tier = isBld(k) ? stat(k, 10) : -1;
+    if (E(i, F.owner) !== ME || tier < 0 || E(i, F.flags) & 2 || !canUseGood(r, tier)) continue;
+    const g = W.house_goods(E(i, F.id));
+    if (!(g >> r & 1) && popcount(g) < W.house_max_goods(tier)) n++;
+  }
+  return n;
+}
 // "2 Spearmen", "1 Barracks", "3 Lumber Camps".
 function plural(k, n) {
   const name = NAMES[k];
@@ -1096,7 +1144,11 @@ function renderResTip() {
   if (W.housed(r)) html += line("In houses", `−${W.housed(r)}`, "neg");
   if (W.supply(r) !== made) html += line("Handicap", `${W.supply(r) - made >= 0 ? "+" : "−"}${Math.abs(W.supply(r) - made)}`);
   html += `<div class="row total"><span>Free</span><b>${free(r) - W.housed(r)}</b></div>`;
-  if (W.is_house_good(r)) html += `<p class="note">Houses want it: each house takes one, nearest the Town Square first, and gets 2 beds for it (3 past its third good). Buildings and units come first: when it runs short, the furthest houses lose it.</p>`;
+  if (W.is_house_good(r)) {
+    const want = housesWanting(r);
+    if (want) html += line("Houses that could use one", want);
+    html += `<p class="note">Houses want it: each takes one and gets 2 beds for it (3 past its third good). The houses the next era counts are served first; the newest goods go first, and older ones are left for the houses below. Buildings and units come before houses: when it runs short, houses give it up.</p>`;
+  }
   if (free(r) < 0) html += `<p class="bad">You hold more ${RES_NAMES[r]} than you make: your newest units that need it are losing health.</p>`;
   const p = producerOf(r);
   html += `<p class="note">Slots are borrowed, not spent: whatever holds them gives them back when it's gone.${p != null ? ` A ${NAMES[p]} makes more.` : ""}</p>`;
@@ -1391,8 +1443,11 @@ function singleInfo(panel, i) {
       const usable = [];
       for (let r = 0; r < W.n_res(); r++) if ((goods >> r & 1) || canUseGood(r, tier)) usable.push(r);
       const why = r => goods >> r & 1 ? "in use here" : n >= max ? "not used: the house is full" : r === 31 ? "needs a staffed Church within 8 tiles" : r === 17 ? "needs a working Circus within 10 tiles" : free(r) - W.housed(r) > 0 ? "spare: it comes next" : "not used: none spare";
+      // (Each says where the good comes from, and a click finds the
+      // buildings that make it: playtest, a house wanted fish and nothing
+      // said where fish came from.)
       html += `<div class="statline house-goods">Goods <b>${n}</b> of ${max} <span class="cost inline">${usable.map(r =>
-        `<span class="${goods >> r & 1 ? "" : "off"}" title="${RES_NAMES[r]}: ${why(r)}">${resIcon(r)}</span>`).join("")}</span></div>`;
+        `<span class="${goods >> r & 1 ? "" : "off"}" data-good="${r}" data-x="${E(i, F.x)}" data-y="${E(i, F.y)}" title="${RES_NAMES[r]}: ${why(r)}. ${madeBy(r)}">${resIcon(r)}</span>`).join("")}</span></div>`;
       if (owner === ME) html += houseTierLine(k, goods, E(i, F.residents), E(i, F.beds), id);
     }
   } else if (k === K.Church || k === K.Circus) {
