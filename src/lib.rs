@@ -50,6 +50,8 @@ struct World {
     scratch: Vec<u32>,
     /// Bytes going out of (`save_game`) or into (`load_game`) a saved game.
     save: Vec<u8>,
+    /// The local player's steps to the last era (`road_map`).
+    steps: Vec<f32>,
 }
 
 // Global mutable state, the safe way: a thread-local `RefCell`. Wasm here is
@@ -86,7 +88,7 @@ fn game<R: Default>(f: impl FnOnce(&mut Game) -> R) -> R {
 pub extern "C" fn init_game(seed: u32, difficulty: u32, players: u32, mode: u32, globe: u32) {
     // (`globe`: tiles along a globe's face, 0 for the usual `cube::DEFAULT_N`.)
     let globe = if globe == 0 { crate::cube::DEFAULT_N } else { globe as i32 };
-    let world = World { game: Game::of_mode_sized(seed, difficulty, players.clamp(2, 4) as u8, mode, globe), other: None, ents: Vec::new(), res: Vec::new(), proj: Vec::new(), blips: Vec::new(), events: Vec::new(), scratch: vec![0; 512], save: Vec::new() };
+    let world = World { game: Game::of_mode_sized(seed, difficulty, players.clamp(2, 4) as u8, mode, globe), other: None, ents: Vec::new(), res: Vec::new(), proj: Vec::new(), blips: Vec::new(), events: Vec::new(), scratch: vec![0; 512], save: Vec::new(), steps: Vec::new() };
     WORLD.with(|w| *w.borrow_mut() = Some(world));
 }
 
@@ -971,6 +973,46 @@ pub extern "C" fn era_progress(which: u32) -> u32 {
         _ => defs::LAST_ERA as u32,
     }
 }
+/// The local player's road map (`econ::road_map`), worked out now: writes it
+/// where `road_map_ptr` points and returns how many floats. First the
+/// patches of each kind of deposit found so far (16 times: how many, then
+/// the nearest one's x, y, tiles from home, and 1 if it's across the
+/// water); then how many steps, and for each: era, house kind, goods (one
+/// bit per resource, low 16 then high 16), workers, other units, beds, how
+/// many kinds, and for each kind: kind, how many the town has by then, how
+/// many more.
+#[unsafe(no_mangle)]
+pub extern "C" fn road_map() -> u32 {
+    with(|w| {
+        let g = &w.game;
+        let patches = g.patches_found(g.local);
+        let mut found = [false; 16];
+        for (f, p) in found.iter_mut().zip(&patches) {
+            *f = p.count > 0;
+        }
+        // (A dock stands by water, and it's the shoals it's wanted for.)
+        found[defs::Dep::Water as usize] = found[defs::Dep::Fish as usize];
+        let steps = econ::road_map(g, g.local, &found);
+        let out = &mut w.steps;
+        out.clear();
+        for p in &patches {
+            out.extend([p.count as f32, p.x, p.y, p.dist, p.across as u32 as f32]);
+        }
+        out.push(steps.len() as f32);
+        for s in &steps {
+            let kinds: Vec<Kind> = Kind::ALL.into_iter().filter(|&k| s.have[k as usize] + s.more[k as usize] > 0).collect();
+            out.extend([s.era as f32, s.house as u32 as f32, (s.goods & 0xffff) as f32, (s.goods >> 16) as f32, s.workers as f32, s.others as f32, s.beds as f32, kinds.len() as f32]);
+            for k in kinds {
+                out.extend([k as u32 as f32, s.have[k as usize] as f32, s.more[k as usize] as f32]);
+            }
+        }
+        out.len() as u32
+    })
+}
+#[unsafe(no_mangle)]
+pub extern "C" fn road_map_ptr() -> *const f32 {
+    with(|w| w.steps.as_ptr() as usize) as *const f32
+}
 /// The era the local player has reached.
 #[unsafe(no_mangle)]
 pub extern "C" fn era() -> u32 {
@@ -1182,7 +1224,7 @@ pub extern "C" fn load_buffer(n: u32) -> *mut u8 {
 pub extern "C" fn load_game(n: u32) -> u32 {
     let bytes = LOAD.with(|b| std::mem::take(&mut *b.borrow_mut()));
     let Some(game) = Game::load(&bytes[..(n as usize).min(bytes.len())]) else { return 0 };
-    let world = World { game, other: None, ents: Vec::new(), res: Vec::new(), proj: Vec::new(), blips: Vec::new(), events: Vec::new(), scratch: vec![0; 512], save: Vec::new() };
+    let world = World { game, other: None, ents: Vec::new(), res: Vec::new(), proj: Vec::new(), blips: Vec::new(), events: Vec::new(), scratch: vec![0; 512], save: Vec::new(), steps: Vec::new() };
     WORLD.with(|w| *w.borrow_mut() = Some(world));
     1
 }

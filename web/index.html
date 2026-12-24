@@ -326,6 +326,27 @@ kbd.k { font: 500 12px var(--body); background: var(--panel-hi); border: 1px sol
 .tcard.open .state { color: var(--bronze); }
 .tcard.locked { opacity: .6; }
 .tcard.locked canvas { filter: grayscale(1); }
+/* what each step takes (the other tab) */
+#stepsNote { margin: 0 0 12px; }
+#stepsBody { display: grid; grid-template-columns: repeat(auto-fit, minmax(232px, 1fr)); gap: 12px; }
+.step { display: grid; gap: 12px; align-content: start; border: 1px solid var(--line); border-radius: 3px; padding: 12px; background: var(--well); min-width: 0; font-size: 14px; }
+.step.next { border-color: var(--bronze); }
+.step h3 { margin: 0; font: 400 17px var(--display); color: var(--muted); }
+.step.next h3 { color: var(--bronze); }
+.step h4 { margin: 0 0 4px; font-size: 13px; font-weight: 500; color: var(--muted); }
+.step .goal { display: flex; gap: 8px; align-items: center; }
+.step .goal > div { display: grid; gap: 4px; min-width: 0; }
+.step canvas { flex: none; }
+.step .cost.inline { margin-left: 0; gap: 8px; flex-wrap: wrap; }
+.step ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.step li { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.step li canvas { width: 24px; height: 24px; }
+.step li > span { flex: 1; min-width: 0; }
+.step li small { display: block; color: var(--muted); font-size: 12.5px; }
+.step li b, .step .row b { font-weight: 500; font-variant-numeric: tabular-nums; }
+.step .row { display: flex; justify-content: space-between; gap: 8px; }
+.step .row.bad b, .step .missing { color: var(--bad-text); }
+.step li .ghost { padding: 4px 8px; font-size: 13px; }
 @media (max-width: 900px) { #techBody { grid-template-columns: repeat(2, minmax(0, 1fr)); } .era-col.wide { grid-column: 1 / -1; } }
 @media (max-width: 480px) { #techBody { grid-template-columns: minmax(0, 1fr); } }
 
@@ -611,7 +632,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   var tips = ["<b>Foot soldiers</b> beat riders and tanks, <b>riders</b> beat archers and gunners, <b>archers</b> and gunners beat foot soldiers.",
     "Each different <b>food</b> a house gets gives it 2 more beds: mix grain, fruit, fish and meat.",
     "Press <b>.</b> (or the worker button by the minimap) to find a free worker.", "Houses grow into bigger ones with every good they can use: ten bring the next <b>era</b>.",
-    "Your <b>Town Square</b> and towers shoot back.", "Press <b>K</b> to see the tech tree.",
+    "Your <b>Town Square</b> and towers shoot back.", "Press <b>K</b> to see the tech tree, and what each era takes.",
     "Send a friend the <b>watch link</b> from the menu, and they can spectate.", "Press <b>Enter</b> in an online game to chat."];
   document.getElementById("bootTip").innerHTML = tips[Math.floor(Math.random() * tips.length)];
 })();
@@ -783,7 +804,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
           <div><dt><kbd class="k">Ctrl</kbd>/<kbd class="k">Shift</kbd> + <kbd class="k">1</kbd>–<kbd class="k">9</kbd></dt><dd>Make a group; <kbd class="k">1</kbd>–<kbd class="k">9</kbd> recalls</dd></div>
           <div><dt><kbd class="k">W</kbd><kbd class="k">A</kbd><kbd class="k">S</kbd><kbd class="k">D</kbd>, edges</dt><dd>Move the camera; wheel zooms</dd></div>
           <div><dt>Middle-drag</dt><dd>Rotate and tilt the camera</dd></div>
-          <div><dt><kbd class="k">K</kbd></dt><dd>Tech tree</dd></div>
+          <div><dt><kbd class="k">K</kbd></dt><dd>Tech tree, and what each era takes</dd></div>
           <div><dt><kbd class="k">M</kbd></dt><dd>Mute or unmute</dd></div>
           <div><dt><kbd class="k">Esc</kbd></dt><dd>Cancel, deselect, then the menu</dd></div>
           <div><dt><kbd class="k">Ctrl</kbd> + <kbd class="k">S</kbd></dt><dd>Save the game</dd></div>
@@ -814,14 +835,22 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
   <div class="overlay" id="techScreen" hidden>
     <div class="card tech">
       <div class="row" style="justify-content: space-between">
-        <h1 style="font-size: 30px">Tech tree</h1>
+        <h1 style="font-size: 30px">Eras</h1>
+        <div class="seg tabs" role="tablist" aria-label="Eras">
+          <button role="tab" data-tab="tree" aria-selected="true">Tech tree</button>
+          <button role="tab" data-tab="steps" aria-selected="false">What each step takes</button>
+        </div>
         <button class="ghost" id="techClose">Close</button>
       </div>
       <div id="eraGuide">
         <div><strong id="eraGoal"></strong><p id="eraAdvice"></p></div>
         <button class="ghost" id="findHome">Find house</button>
       </div>
-      <div id="techBody"></div>
+      <section class="tabpanel on" data-tab="tree"><div id="techBody"></div></section>
+      <section class="tabpanel" data-tab="steps" hidden>
+        <p class="note" id="stepsNote"></p>
+        <div id="stepsBody"></div>
+      </section>
     </div>
   </div>
 

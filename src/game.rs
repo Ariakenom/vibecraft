@@ -589,6 +589,18 @@ pub fn handicap(difficulty: u32) -> u16 {
     if difficulty >= 2 { 130 } else { 100 }
 }
 
+/// One kind of deposit's patches found so far (`Game::patches_found`).
+#[derive(Clone, Copy, Default)]
+pub struct Patches {
+    pub count: u32,
+    /// The nearest one: where, how far from home, and whether it's on
+    /// other land.
+    pub x: f32,
+    pub y: f32,
+    pub dist: f32,
+    pub across: bool,
+}
+
 impl Game {
     /// A new game of any kind (`map_frontier::MODE_COUNT`): the one way the
     /// page starts a game, whoever plays it.
@@ -1115,6 +1127,56 @@ impl Game {
     /// there, and while they have one they're in the game.
     pub fn home_capitol(&self, owner: u8) -> Option<usize> {
         self.ents.iter().position(|e| e.alive && e.owner == owner && e.kind == Kind::Capitol && e.built >= 1.0)
+    }
+
+    /// The patches of each kind of deposit (index: `Dep`) in what the local
+    /// view has explored: tiles within 3 of each other are one patch.
+    pub fn patches_found(&self, owner: u8) -> Vec<Patches> {
+        const JOIN: i32 = 3;
+        let mut out = vec![Patches::default(); 16];
+        let home = self.home_capitol(owner).map(|c| (self.ents[c].x, self.ents[c].y));
+        let mut seen = vec![false; self.deps.len()];
+        let known = |d: &Deposit| self.fog[self.map.idx(d.tx, d.ty)] > 0;
+        for i in 0..self.deps.len() {
+            if seen[i] || !known(&self.deps[i]) {
+                continue;
+            }
+            seen[i] = true;
+            let kind = self.deps[i].kind;
+            let mut todo = vec![i];
+            // The patch's tile nearest home, and whether that's over water.
+            let mut best = (f32::MAX, 0.0, 0.0, false);
+            while let Some(j) = todo.pop() {
+                let (x, y) = self.deps[j].center();
+                if let Some(h) = home {
+                    let d = pdist(h.0, h.1, x, y);
+                    if d < best.0 {
+                        let at_sea = matches!(kind, Dep::Fish | Dep::Whales);
+                        best = (d, x, y, !at_sea && !self.map.same_land(h, (x, y)));
+                    }
+                }
+                for dy in -JOIN..=JOIN {
+                    for dx in -JOIN..=JOIN {
+                        let (tx, ty) = (self.deps[j].tx + dx, self.deps[j].ty + dy);
+                        if !self.map.inside(tx, ty) {
+                            continue;
+                        }
+                        let n = self.map.dep_at[self.map.idx(tx, ty)];
+                        if n >= 0 && !seen[n as usize] && self.deps[n as usize].kind == kind && known(&self.deps[n as usize]) {
+                            seen[n as usize] = true;
+                            todo.push(n as usize);
+                        }
+                    }
+                }
+            }
+            let p = &mut out[kind as usize];
+            p.count += 1;
+            // One people can walk to before a nearer one across the water.
+            if p.count == 1 || (best.3, best.0) < (p.across, p.dist) {
+                (p.dist, p.x, p.y, p.across) = best;
+            }
+        }
+        out
     }
 
     /// How many of `kind` `owner` has, foundations included.

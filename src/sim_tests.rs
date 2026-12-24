@@ -751,7 +751,7 @@ fn counters_go_by_class_across_eras() {
 fn a_full_cottage_with_five_goods_becomes_a_townhouse_from_the_medieval_era() {
     let mut g = town(5, 1, 2);
     g.players[1].supply_pct = 300; // plenty of wood and stone
-    for k in [Kind::LumberCamp, Kind::Quarry, Kind::HuntingLodge, Kind::Brickworks] {
+    for k in [Kind::LumberCamp, Kind::Quarry, Kind::HuntingLodge, Kind::Brickworks, Kind::IronMine] {
         build(&mut g, k);
     }
     let cottage = |g: &mut Game| {
@@ -880,6 +880,9 @@ fn every_house_is_made_of_what_the_era_before_it_has() {
         for &(r, _) in k.stats().cost {
             assert!(tier == 0 || r.era() < tier, "{k:?} (brings era {tier}) needs {r:?}, of era {}", r.era());
         }
+        // And of something that era brought, so none can be skipped through
+        // (tenements once took only brick, from the era before).
+        assert!(tier == 0 || k.stats().cost.iter().any(|&(r, _)| r.era() == tier - 1), "{k:?} needs nothing of era {}", tier - 1);
         house = k.upgrade();
     }
 }
@@ -1626,7 +1629,7 @@ fn ai_pace() {
 fn diag_ai() {
     let env = |k: &str, d: u32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
     let (seed, me, minutes, turns) = (env("VC_SEED", 9), env("VC_P", 1) as u8, env("VC_MINUTES", 20), env("VC_TURNS", 6));
-    let mut g = Game::new(seed, env("VC_DIFF", 1), 2);
+    let mut g = Game::of_mode(seed, env("VC_DIFF", 1), 2, env("VC_MODE", 0));
     g.set_ai(1, true);
     for a in g.ais.iter_mut() {
         a.next_attack = 1.0e9;
