@@ -827,6 +827,85 @@ def oak():
         m.ball(r, c, x, y, z, sy=0.84, jitter=0.09, vary=0.14, ry=random.random() * math.tau)
     return m
 
+def spruce():
+    """A tall, narrow fir: the pine's slimmer, bluer neighbour."""
+    m = Model("Spruce")
+    m.cyl(0.075, 0.03, 0.6, "#5d3a28", 0, 0.28, 0, seg=6)
+    n = 9
+    for r, h, y, c in [(0.36, 0.5, 0.26, "#1b4a4a"), (0.31, 0.5, 0.52, "#23594f"), (0.255, 0.47, 0.79, "#2c6b57"),
+                       (0.19, 0.44, 1.06, "#3d7d5e"), (0.12, 0.42, 1.32, "#5b9767")]:
+        t = bmesh.new()
+        top, base = t.verts.new(P(0.01, h, 0)), t.verts.new(P(0, 0.05, 0))
+        rim = []
+        for i in range(n * 2):
+            a = i * math.pi / n
+            d = r * (0.66 if i % 2 else random.uniform(0.88, 1.12))
+            rim.append(t.verts.new(P(d * math.cos(a), (0.1 if i % 2 else random.uniform(-0.2, -0.05)) * h, d * math.sin(a))))
+        for i, v in enumerate(rim):
+            t.faces.new((top, v, rim[i - 1]))
+            t.faces.new((base, rim[i - 1], v))
+        m._take(t, c, Matrix.Translation(P(0, y, 0)) @ rot(0, random.random() * math.tau, 0), 0.13)
+    return m
+
+
+def birch():
+    """Two white trunks with dark bars, and a light, upright crown."""
+    m = Model("Birch")
+    for x, z, lean, h, r in [(0, 0, 0.05, 0.95, 0.052), (0.09, 0.05, -0.2, 0.75, 0.036)]:
+        at = lambda k: (x - math.sin(lean) * h * k, h * k, z)
+        m.cyl(r, r * 0.62, h, "#e6e2d3", *at(0.5), seg=6, rz=lean, vary=0.03)
+        for k in (0.13, 0.27, 0.36, 0.52):
+            m.cyl(r * (1.06 - 0.38 * k), r * (1.05 - 0.38 * k), 0.022, "#3a352f", *at(k), seg=6, rz=lean, vary=0)
+    for x, y, z, r, up, c in [(0, 0.86, 0, 0.29, 1.0, "#6f9a35"), (0.22, 0.88, 0.08, 0.2, 1.1, "#86ad3f"),
+                              (-0.18, 0.98, 0.08, 0.2, 1.2, "#7fa83b"), (0.03, 1.02, -0.17, 0.21, 1.2, "#92b745"),
+                              (0.02, 1.24, 0.03, 0.23, 1.35, "#a9c653")]:
+        m.ball(r, c, x, y, z, sy=up, jitter=0.1, vary=0.14, ry=random.random() * math.tau)
+    return m
+
+
+def fern():
+    """Undergrowth: arching fronds round a hollow middle. Seen from above only."""
+    m = Model("Fern")
+    n = 8
+    for i in range(n):
+        a = i * math.tau / n + random.uniform(-0.2, 0.2)
+        reach, high = random.uniform(0.2, 0.29), random.uniform(0.11, 0.16)
+        t = bmesh.new()
+        at = lambda d, y, w: t.verts.new(P(d * math.cos(a) - w * math.sin(a), y, d * math.sin(a) + w * math.cos(a)))
+        root, spine, tip = at(0.02, 0, 0), at(reach * 0.55, high, 0), at(reach, high * 0.45, 0)
+        left, right = at(reach * 0.5, high * 0.72, -0.05), at(reach * 0.5, high * 0.72, 0.05)
+        for f in ((root, spine, left), (root, right, spine), (spine, tip, left), (spine, right, tip)):
+            face = t.faces.new(f)
+            face.normal_update()
+            if face.normal.z < 0:
+                face.normal_flip()
+        m._take(t, ["#5f9438", "#7bab43", "#4c8240"][i % 3], Matrix.Identity(4), 0.12)
+    return m
+
+
+def stump():
+    m = Model("Stump")
+    m.cyl(0.125, 0.092, 0.16, "#5b3c25", 0, 0.07, 0, seg=8, vary=0.12)
+    m.cyl(0.092, 0.09, 0.014, "#d2a56b", 0, 0.153, 0, seg=8, vary=0)
+    m.cyl(0.05, 0.05, 0.006, "#b98550", 0.008, 0.162, 0.005, seg=8, vary=0)
+    for a in (0.4, 2.3, 4.4):
+        m.box(0.13, 0.05, 0.05, "#4e3320", 0.12 * math.cos(a), 0.02, 0.12 * math.sin(a), ry=-a, rz=-0.3)
+    m.ball(0.05, "#5f8a36", -0.06, 0.12, 0.07, sy=0.6)
+    return m
+
+
+def log():
+    """A fallen trunk with moss and a snapped branch."""
+    m = Model("Log")
+    m.cyl(0.075, 0.06, 0.62, "#5f4029", 0, 0.065, 0, seg=7, rz=math.pi / 2, vary=0.12)
+    m.cyl(0.055, 0.055, 0.014, "#c89c64", 0.313, 0.065, 0, seg=7, rz=math.pi / 2, vary=0)
+    m.cyl(0.055, 0.055, 0.014, "#c89c64", -0.313, 0.065, 0, seg=7, rz=math.pi / 2, vary=0)
+    m.cyl(0.024, 0.014, 0.16, "#5f4029", 0.08, 0.15, 0.04, seg=5, rx=0.5)
+    for x, r in ((-0.15, 0.075), (0.02, 0.06)):
+        m.ball(r, "#66923a", x, 0.105, 0.01, sy=0.55)
+    return m
+
+
 def bush():
     m = Model("Bush")
     m.ball(0.26, "#285c39", 0, 0.15, 0, sy=0.72)
@@ -5416,7 +5495,7 @@ def main():
                       tower_block, uranium_mine, reactor, car_plant, tv_plant, missile_silo, hut, orchard, church, dock,
                       lumber_mill, stoneworks, kiln, air_defense, pasture,
                       blacksmith, field_hospital, rail_depot, radar_station, drill_ground, satellite_uplink],
-        "resources": [pine, oak, bush, stone, gold, iron_ore, clay_pit, sheep_herd, saltpeter, coal_seam, oil_field, bauxite, uranium_ore, wild_horse, deer_herd],
+        "resources": [pine, spruce, oak, birch, fern, stump, log, bush, stone, gold, iron_ore, clay_pit, sheep_herd, saltpeter, coal_seam, oil_field, bauxite, uranium_ore, wild_horse, deer_herd],
         "units": [citizen, spearman, archer, horseman, swordsman, crossbowman, knight, trebuchet, musketeer, dragoon, cannon,
                   rifleman, machine_gunner, field_gun, infantry, tank, fighter, bomber, rocket_artillery, jet],
         "boats": [fishing_boat, transport, galley, cog, galleon, ironclad, destroyer, submarine, nuclear_sub, carrier, whaler, battleship],

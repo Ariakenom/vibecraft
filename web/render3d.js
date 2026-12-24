@@ -1739,9 +1739,12 @@ function loadGlbModels() {
 
 function setResourceGeos() {
   R3.resGeo = resourceModels();
-  if (glbModels) for (const [k, name] of [["pine", "Pine"], ["oak", "Oak"], ["bush", "Bush"], ["stone", "Stone"], ["gold", "Gold"], ["iron", "IronOre"], ["clay", "ClayPit"], ["sheep", "Sheep"], ["nitrate", "Saltpeter"], ["coal", "CoalSeam"], ["oil", "OilField"], ["bauxite", "Bauxite"], ["uranium", "UraniumOre"], ["horse", "Horse"], ["deer", "Deer"]]) {
-    if (glbModels[name]) { R3.resGeo[k].dispose(); R3.resGeo[k] = glbModels[name].geo; }
+  if (glbModels) for (const [k, name] of [["pine", "Pine"], ["oak", "Oak"], ["spruce", "Spruce"], ["birch", "Birch"], ["fern", "Fern"], ["stump", "Stump"], ["log", "Log"], ["bush", "Bush"], ["stone", "Stone"], ["gold", "Gold"], ["iron", "IronOre"], ["clay", "ClayPit"], ["sheep", "Sheep"], ["nitrate", "Saltpeter"], ["coal", "CoalSeam"], ["oil", "OilField"], ["bauxite", "Bauxite"], ["uranium", "UraniumOre"], ["horse", "Horse"], ["deer", "Deer"]]) {
+    if (glbModels[name]) { R3.resGeo[k]?.dispose(); R3.resGeo[k] = glbModels[name].geo; }
   }
+  // The models in code know two trees, and nothing grows under them.
+  R3.resGeo.spruce ??= R3.resGeo.pine;
+  R3.resGeo.birch ??= R3.resGeo.oak;
 }
 
 // Switching models: everything is made again with the other set (units and
@@ -2316,6 +2319,7 @@ function computeHeights() {
     const l = landShare[i], sh = shallowShare[i];
     h[i] = l === 0 ? (sh > 0 ? -0.4 + sh * 0.16 : Math.min(h[i], -0.4)) : l === 1 ? Math.max(h[i], 0.02) : WATER_Y + (l - 0.5) * 0.3;
   }
+  smoothCoast(h, landShare, ter, tileAt);
   // Mountains stand up in peaks and ridges, higher the further in from their
   // edge. Only how they look: sight, range and speed go by `Map::elevation`.
   // (`inner`: how far in a corner is, in tiles, up to 5.)
@@ -2355,6 +2359,46 @@ function slopeAt(x, y) {
 
 const WATER_Y = -0.12;
 
+// Round off the coast. Tiles are land or water, so a slanting coast is a
+// flight of steps, each up to several tiles long. A corner on the shore goes
+// up or down with how much land lies within three tiles of it, which moves
+// the waterline out at an inner corner and in at an outer one. Then every
+// tile gets its due: the middle of a land tile stays above the water and the
+// middle of a water tile below it, so what looks like land can be walked on
+// (land last, as narrow strips of it must not sink).
+function smoothCoast(h, landShare, ter, tileAt) {
+  const cw = MW + 1, reach = 3, wet = t => t === 1 || t === 5 || t === 6;
+  const mixed = i => landShare[i] > 0 && landShare[i] < 1;
+  for (let cy = 0; cy <= MH; cy++) for (let cx = 0; cx <= MW; cx++) {
+    const i = cy * cw + cx;
+    // (Dry corners next to the shore too, for the line between sand and grass.)
+    const near = landShare[i] === 1 && (mixed(i - 1) || mixed(i + 1) || mixed(i - cw) || mixed(i + cw));
+    if (!near && !mixed(i)) continue;
+    let land = 0, all = 0;
+    for (let dy = -reach; dy < reach; dy++) for (let dx = -reach; dx < reach; dx++) {
+      const far = Math.hypot(dx + 0.5, dy + 0.5);
+      if (far > reach) continue;
+      const [tx, ty] = tileAt(cx + dx, cy + dy);
+      if (tx < 0 || ty < 0 || tx >= MW || ty >= MH) continue;
+      const w = 1 - far / (reach + 0.5);
+      all += w; if (!wet(ter[ty * MW + tx])) land += w;
+    }
+    const s = land / all - 0.5;
+    h[i] = near ? Math.max(0.02, Math.min(h[i] + 0.1, (h[i] + WATER_Y + s * 1.5) / 2)) : WATER_Y + Math.max(-0.26, Math.min(0.17, s * 1.4));
+  }
+  for (let pass = 0; pass < 6; pass++) for (const want of [0, 1]) for (let ty = 0; ty < MH; ty++) for (let tx = 0; tx < MW; tx++) {
+    if (wet(ter[ty * MW + tx]) === !!want) continue;
+    // (The middle lies on the diagonal the ground's triangles share.)
+    const a = ty * cw + tx + 1, b = (ty + 1) * cw + tx, off = (h[a] + h[b]) / 2 - WATER_Y;
+    const short = want ? 0.03 - off : -0.03 - off;
+    if (want ? short <= 0 : short >= 0) continue;
+    const n = mixed(a) + mixed(b);
+    if (!n) continue;
+    if (mixed(a)) h[a] += short * 2 / n;
+    if (mixed(b)) h[b] += short * 2 / n;
+  }
+}
+
 function buildWorld() {
   const scene = R3.scene;
   for (const o of R3.objs.values()) scene.remove(o.root);
@@ -2372,7 +2416,7 @@ function buildWorld() {
   }
   if (R3.fireballs) R3.fireballs.length = 0;
   R3.popFrom = performance.now() + 1500; // (no popping in for what's there from the start)
-  for (const k of ["terrain", "shore", "water", "tufts", "flowers", "pebbles", "crags"]) if (R3[k]) { disposeTree(R3[k]); R3[k] = null; }
+  for (const k of ["terrain", "shore", "water", "tufts", "flowers", "pebbles", "crags", "reeds", "boulders"]) if (R3[k]) { disposeTree(R3[k]); R3[k] = null; }
   R3.fowTex?.dispose();
   R3.heightTex?.dispose();
   if (R3.terrainGeo) { R3.terrainGeo.dispose(); R3.terrainGeo = null; }
@@ -2481,17 +2525,38 @@ function buildWorld() {
     depth: sways ? treeDepthMat : depthMat(),
   });
   if (!R3.resLook) {
-    R3.resLook = { pine: look(true), oak: look(true), bush: look(true), stone: look(false, stoneMat), gold: look(false, goldMat) };
+    R3.resLook = { pine: look(true), oak: look(true), spruce: look(true), birch: look(true), fern: look(true), stump: look(false), log: look(false), bush: look(true), stone: look(false, stoneMat), gold: look(false, goldMat) };
     for (const k of ["horse", "deer", "iron", "clay", "sheep", "fish", "nitrate", "coal", "bauxite", "uranium", "whale"]) R3.resLook[k] = look(false);
     R3.resLook.oil = look(false, withFow(new THREE.MeshLambertMaterial({ vertexColors: true }), oilPatch));
   }
   R3.res = new Map(); // RES_KINDS index * 65536 + block -> its mesh
 }
-const RES_KINDS = ["pine", "oak", "bush", "stone", "gold", "horse", "deer", "iron", "clay", "sheep", "fish", "nitrate", "coal", "oil", "bauxite", "uranium", "whale"];
+const RES_KINDS = ["pine", "oak", "bush", "stone", "gold", "horse", "deer", "iron", "clay", "sheep", "fish", "nitrate", "coal", "oil", "bauxite", "uranium", "whale", "spruce", "birch", "fern", "stump", "log"];
+const SPRUCE = RES_KINDS.indexOf("spruce"), BIRCH = SPRUCE + 1, FERN = SPRUCE + 2, STUMP = SPRUCE + 3, LOG = SPRUCE + 4;
+// Woods have a character: dark conifers in one, oak and birch in the next,
+// mixed where they meet, with a few strangers in each.
+function treeKind(tx, ty) {
+  const wood = vnoise(tx / 13, ty / 13, 211) + (hash2(tx, ty) - 0.5) * 0.45, stand = vnoise(tx / 6, ty / 6, 223) + (hash2(ty + 9, tx + 4) - 0.5) * 0.7;
+  return wood < 0.47 ? (stand < 0.52 ? 0 : SPRUCE) : stand < 0.62 ? 1 : BIRCH;
+}
+// What grows or lies by the tree on tile tx, ty: its place in `_under` as
+// kind, x, y, size. False if nothing, or something is built there.
+const _under = [0, 0, 0, 0];
+function undergrowth(tx, ty, k) {
+  const roll = hash2(tx * 3 + k * 41, ty * 5 + 7), a = hash2(tx + k * 17, ty + 301) * 6.283, far = 0.42 + 0.5 * hash2(ty + k * 23, tx + 97);
+  const kind = roll < 0.5 ? FERN : roll < 0.57 ? STUMP : roll < 0.62 ? LOG : 0;
+  if (!kind || !R3.resGeo[RES_KINDS[kind]]) return false;
+  const x = tx + 0.5 + Math.cos(a) * far, y = ty + 0.5 + Math.sin(a) * far;
+  if (x < 0.2 || y < 0.2 || x > MW - 0.2 || y > MH - 0.2 || hAt(x, y) < 0.05) return false;
+  const t = Math.floor(y) * MW + Math.floor(x);
+  if (R3.flattened?.has(t) || R3.scorched?.has(t) || R3.oreTiles?.[t] > 0) return false;
+  _under[0] = kind; _under[1] = x; _under[2] = y; _under[3] = 0.85 + 0.5 * hash2(tx + 3, ty * 7 + k);
+  return true;
+}
 // Which of RES_KINDS draws a deposit of kind `dep` (defs::Dep) on tile tx, ty.
 function resKindOf(dep, tx, ty) {
   switch (dep) {
-    case 1: return hash2(tx, ty) < 0.4 ? 0 : 1; // pine or oak
+    case 1: return treeKind(tx, ty);
     case 0: return 2; case 3: return 5; case 4: return 6; case 6: return 7; case 7: return 8; case 8: return 9;
     case 9: return 11; case 10: return 12; case 11: return 13; case 12: return 14; case 13: return 15; case 14: return 10; case 15: return 16;
     default: return 3; // stone
@@ -2508,7 +2573,8 @@ function resMesh(k, b, n) {
   const l = R3.resLook[kind];
   m = new THREE.InstancedMesh(R3.resGeo[kind], l.mat, Math.max(4, 2 ** Math.ceil(Math.log2(n))));
   m.customDepthMaterial = l.depth;
-  m.castShadow = true; m.receiveShadow = true; m.count = 0;
+  m.userData.under = k >= FERN;
+  m.castShadow = !m.userData.under; m.receiveShadow = true; m.count = 0;
   m.userData.span = new Uint8Array(m.instanceMatrix.count);
   m.userData.res = new Int32Array(m.instanceMatrix.count * 2); // each instance's tile x, y, for picking
   R3.scene.add(m);
@@ -2875,17 +2941,28 @@ const MAX_GRASS = 0.42;
 function buildTufts() {
   const ter = u8(W.terrain_ptr(), MW * MH);
   // Sort within each block. Only retain instances reachable at full density.
-  const tufts = [], flowers = [], pebbles = [], crags = [];
+  const tufts = [], flowers = [], pebbles = [], crags = [], reeds = [], boulders = [];
   for (let by = 0; by < MH; by += BLOCK) for (let bx = 0; bx < MW; bx += BLOCK) {
-    const spots = [], rocks = [];
+    const spots = [], rocks = [], reedy = [], stony = [];
     for (let ty = by; ty < Math.min(by + BLOCK, MH); ty++) for (let tx = bx; tx < Math.min(bx + BLOCK, MW); tx++) {
       const t = ter[ty * MW + tx];
       if (t === 7 && hash2(tx + 19, ty + 41) < 0.4) rocks.push([tx + 0.1 + hash2(tx * 7, ty + 3) * 0.8, ty + 0.1 + hash2(ty * 11, tx + 5) * 0.8, hash2(tx + 13, ty * 17)]);
+      const bank = bankOf(ter, tx, ty);
+      if (bank > 0) {
+        // Reeds in beds along rivers and ponds; boulders in groups, more on
+        // the open coast.
+        const bed = vnoise(tx / 4, ty / 4, 311), n = bank < 0.5 ? (bed > 0.5 ? 5 : bed > 0.4 ? 2 : 0) : bank < 0.62 && bed > 0.66 ? 3 : 0;
+        for (let k = 0; k < n; k++) reedy.push([tx + hash2(tx * 7 + k, ty + 61), ty + hash2(ty * 11 + k, tx + 67), hash2(tx + k * 13, ty * 17 + 5)]);
+        const heap = vnoise(tx / 3, ty / 3, 331) > (bank < 0.5 ? 0.68 : 0.56) ? 2 : 0;
+        for (let k = 0; k < heap; k++) stony.push([tx + hash2(tx * 5 + k, ty + 71), ty + hash2(ty * 13 + k, tx + 73), hash2(tx + k * 19, ty * 23)]);
+      }
       if (t !== 0 && t !== 3) continue;
       for (let k = 0; k < 3; k++) spots.push([tx + 0.1 + hash2(tx * 7 + k, ty) * 0.8, ty + 0.1 + hash2(ty * 11 + k, tx * 3) * 0.8, hash2(tx + k * 13, ty * 17), hash2(tx * 5 + k * 29, ty * 3 + 11)]);
     }
     spots.sort((a, b) => a[3] - b[3]);
     const box = [bx, by, bx + BLOCK, by + BLOCK];
+    if (reedy.length) reeds.push({ box, spots: reedy, total: reedy.length });
+    if (stony.length) boulders.push({ box, spots: stony, total: stony.length });
     if (rocks.length) crags.push({ box, spots: rocks, total: rocks.length });
     const stones = spots.filter(s => s[2] > 0.95);
     if (stones.length) pebbles.push({ box, spots: stones, total: stones.length });
@@ -2914,12 +2991,53 @@ function buildTufts() {
   const pg = new THREE.OctahedronGeometry(0.06, 0).scale(1, 0.55, 0.8).translate(0, 0.015, 0);
   pg.setAttribute("color", new THREE.Float32BufferAttribute(new Array(pg.attributes.position.count * 3).fill(0.3), 3));
   R3.pebbles = inBlocks(pebbles, pg, stoneMat);
-  R3.pebbles.userData.pebbles = true;
   // Broken rock lying on the mountains.
   R3.crags = inBlocks(crags, cragGeometry(), stoneMat);
   for (const m of R3.crags.children) m.castShadow = true;
+  R3.reeds = inBlocks(reeds, reedGeometry(), mat);
+  R3.boulders = inBlocks(boulders, boulderGeometry(), stoneMat);
+  for (const m of R3.boulders.children) m.castShadow = true;
   placeTufts();
-  R3.scene.add(R3.tufts, R3.flowers, R3.pebbles, R3.crags);
+  R3.scene.add(R3.tufts, R3.flowers, R3.pebbles, R3.crags, R3.reeds, R3.boulders);
+}
+// Whether tile tx, ty lies on a bank (land and water touch there): 0 if not,
+// else how much of the ground round it is water: a river's is a third or so,
+// a straight coast's a half.
+function bankOf(ter, tx, ty) {
+  const wet = (x, y) => { const t = ter[y * MW + x]; return t === 1 || t === 5 || t === 6; };
+  if (tx < 1 || ty < 1 || tx >= MW - 1 || ty >= MH - 1) return 0;
+  const me = wet(tx, ty);
+  if (wet(tx - 1, ty) === me && wet(tx + 1, ty) === me && wet(tx, ty - 1) === me && wet(tx, ty + 1) === me) return 0;
+  let sea = 0, all = 0;
+  for (let y = Math.max(0, ty - 5); y <= Math.min(MH - 1, ty + 5); y++) for (let x = Math.max(0, tx - 5); x <= Math.min(MW - 1, tx + 5); x++) { all++; if (wet(x, y)) sea++; }
+  return sea / all;
+}
+// A clump of reeds with two bulrushes, 19 triangles.
+function reedGeometry() {
+  const m = new Model();
+  for (let k = 0; k < 9; k++) {
+    const g = new THREE.BufferGeometry(), a = k * 2.4, d = 0.03 + (k % 3) * 0.035, h = 0.34 + (k * 5 % 4) * 0.055, w = 0.03;
+    g.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-w, -0.1, 0, w, -0.1, 0, 0.05, h, 0.02]), 3));
+    g.computeVertexNormals();
+    m.add(g.rotateY(a), ["#93b04c", "#6d9646", "#b9c865"][k % 3], Math.cos(a) * d, 0, Math.sin(a) * d);
+  }
+  for (const [x, z, h] of [[0.04, 0.02, 0.44], [-0.05, -0.03, 0.37]]) {
+    const stalk = new THREE.BufferGeometry();
+    stalk.setAttribute("position", new THREE.BufferAttribute(new Float32Array([-0.01, 0, 0, 0.01, 0, 0, 0, h, 0]), 3));
+    stalk.computeVertexNormals();
+    m.add(stalk, "#8a9550", x, 0, z);
+    m.add(new THREE.CylinderGeometry(0.017, 0.02, 0.11, 4, 1, true).toNonIndexed(), "#6b4226", x, h, z);
+  }
+  return m.build();
+}
+// A big smooth boulder with a small one against it, 40 triangles.
+function boulderGeometry() {
+  const m = new Model();
+  for (const [x, z, r, up, turn, c] of [[0, 0, 0.2, 0.75, 0.4, "#85827c"], [0.2, 0.1, 0.11, 0.7, 2.0, "#9a958b"]])
+    m.add(new THREE.IcosahedronGeometry(r, 0).scale(1.15, up, 0.9).rotateY(turn).rotateX(0.2), c, x, r * 0.2, z);
+  const g = m.build();
+  g.computeVertexNormals();
+  return g;
 }
 // Three split boulders leaning together, 30 triangles.
 function cragGeometry() {
@@ -2945,16 +3063,18 @@ function inBlocks(blocks, geo, mat) {
 function placeTufts(ax = -1e9, ay = -1e9, bx = 1e9, by = 1e9) {
   const blocked = t => R3.flattened?.has(t) || R3.scorched?.has(t) || R3.oreTiles?.[t] > 0;
   const all = ax === -1e9;
-  const put = (mesh, spots, pebbles, crags) => {
+  const put = (mesh, spots, { pebbles, crags, reeds, boulders }) => {
     let lo = Infinity, hi = -1;
     spots.forEach((s, i) => {
       if (s[0] < ax || s[0] > bx || s[1] < ay || s[1] > by) return;
       lo = Math.min(lo, i); hi = i;
       // no grass on the beach (the ground shader turns low ground to sand)
-      const hidden = blocked((Math.floor(s[1]) * MW + Math.floor(s[0]))) || hAt(s[0], s[1]) < 0.24;
-      _p.set(s[0], hAt(s[0], s[1]) - 0.01, s[1]);
+      // (reeds stand in the shallows and boulders at the water's edge)
+      const y = hAt(s[0], s[1]), over = y - WATER_Y;
+      const hidden = blocked((Math.floor(s[1]) * MW + Math.floor(s[0]))) || (reeds ? over < -0.14 || over > 0.03 : boulders ? over < -0.2 || over > 0.14 : y < 0.24);
+      _p.set(s[0], y - 0.01, s[1]);
       _q.setFromAxisAngle(_up, s[2] * 40);
-      _s.setScalar(hidden ? 0 : crags ? 0.55 + s[2] * s[2] * 1.5 : (pebbles ? 0.7 : 1.0) + s[2] * 0.6);
+      _s.setScalar(hidden ? 0 : crags ? 0.55 + s[2] * s[2] * 1.5 : boulders ? 0.45 + s[2] * s[2] * 1.1 : reeds ? 0.8 + s[2] * 0.6 : (pebbles ? 0.7 : 1.0) + s[2] * 0.6);
       _m4.compose(_p, _q, _s);
       mesh.setMatrixAt(i, _m4);
     });
@@ -2970,12 +3090,12 @@ function placeTufts(ax = -1e9, ay = -1e9, bx = 1e9, by = 1e9) {
     // (A few tufts moving a little doesn't change the block's bounds.)
     if (all) mesh.computeBoundingSphere();
   };
-  for (const g of [R3.tufts, R3.flowers, R3.pebbles, R3.crags]) {
+  for (const g of [R3.tufts, R3.flowers, R3.pebbles, R3.crags, R3.reeds, R3.boulders]) {
     if (!g) continue;
     for (const m of g.children) {
       const [x0, y0, x1, y1] = m.userData.box;
       if (x1 < ax || x0 > bx || y1 < ay || y0 > by) continue;
-      put(m, m.userData.spots, g.userData.pebbles, g === R3.crags);
+      put(m, m.userData.spots, { pebbles: g === R3.pebbles, crags: g === R3.crags, reeds: g === R3.reeds, boulders: g === R3.boulders });
     }
   }
 }
@@ -3009,6 +3129,7 @@ function flattenUnder(cx, cy, s) {
     set(x, y, ring ? (h[y * cw + x] + base) / 2 : base);
   }
   for (let y = y0; y < y0 + s; y++) for (let x = x0; x < x0 + s; x++) R3.flattened.add(y * MW + x);
+  R3.resKey = ""; // (undergrowth on the site goes)
   // Shade again and send to the graphics card only the rows changed, not
   // the whole map (that was 130 to 150 ms each time).
   terrainNormals(x0 - 2, y0 - 2, x0 + s + 2, y0 + s + 2);
@@ -3287,7 +3408,7 @@ function pickAt(sx, sy) {
   const targets = _pickTargets;
   targets.length = 0;
   for (const o of R3.objs.values()) if (isBld(o.kind)) targets.push(o.body);
-  if (R3.res) for (const m of R3.res.values()) if (m.visible) targets.push(m);
+  if (R3.res) for (const m of R3.res.values()) if (m.visible && !m.userData.under) targets.push(m); // (undergrowth can't be clicked)
   // The ground: walked over the height grid (`groundHit`), not tested
   // against the terrain mesh; a building or resource in front of it wins.
   const ray = R3.raycaster.ray, tg = R3.terrain ? groundHit(ray) : -1;
@@ -4258,6 +4379,10 @@ function render3d(alpha, now, dt) {
   placeCamera();
   // What the camera sees, for skipping the walk cycles of units out of it.
   _frustum.setFromProjectionMatrix(_pm.multiplyMatrices(R3.camera.projectionMatrix, R3.camera.matrixWorldInverse));
+  // Ferns, stumps and reeds: near the camera only (specks from far off).
+  const close = cam.dist < 55;
+  if (R3.reeds) R3.reeds.visible = close;
+  if (R3.res) for (const m of R3.res.values()) if (m.userData.under) m.visible = close && m.count > 0;
   if (GLOBE.on) {
     // Grass, flowers and pebbles: near the camera only (from far off
     // they're smaller than a pixel, and there are a great many).
@@ -5561,6 +5686,12 @@ function updateResources() {
       surfaces.get(key).push(ty * MW + tx);
     } else need.set(key, (need.get(key) || 0) + 1);
   }
+  // (Under the trees: after every deposit is known, so none stands in ore.)
+  const underKey = (tx, ty) => _under[0] * 65536 + Math.floor(ty / BLOCK) * bw + Math.floor(tx / BLOCK);
+  for (let i = 0; i < resCount; i++) if (resBuf[i * 5 + 2] === 1) for (let k = 0; k < 2; k++) {
+    const tx = resBuf[i * 5], ty = resBuf[i * 5 + 1];
+    if (undergrowth(tx, ty, k)) { const key = underKey(tx, ty); need.set(key, (need.get(key) || 0) + 1); }
+  }
   need.forEach(makeRoom);
   for (const [key, tiles] of surfaces) depositSurface(key, ore[tiles[0]], tiles, ore);
   for (let i = 0; i < resCount; i++) {
@@ -5632,6 +5763,13 @@ function updateResources() {
     ca[co] = v * (1 + warmth); ca[co + 1] = v; ca[co + 2] = v * (1 - warmth);
     m.userData.res[m.count * 2] = tx; m.userData.res[m.count * 2 + 1] = ty;
     m.count++;
+    if (kind === 1) for (let k = 0; k < 2; k++) {
+      if (!undergrowth(tx, ty, k)) continue;
+      const u = R3.res.get(underKey(tx, ty)), [, ux, uy, us] = _under;
+      if (!u) continue;
+      _q.setFromAxisAngle(_up, h * 40 + k * 2);
+      u.setMatrixAt(u.count++, _m4.compose(_p.set(ux, hAt(ux, uy) - 0.01, uy), _q, _s.setScalar(us)));
+    }
   }
   clearOreGrass(ore);
   for (const m of R3.res.values()) {
@@ -6044,6 +6182,7 @@ function applyGrass() {
   share(R3.tufts, g);
   share(R3.flowers, g);
   share(R3.pebbles, Math.min(1, g * 2.5));
+  share(R3.reeds, Math.min(1, GFX.grass));
 }
 
 // The controls appear on the start screen and in the in-game menu: the two

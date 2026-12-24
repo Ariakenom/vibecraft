@@ -572,6 +572,27 @@ function bakeTerrain() {
   // only broad, gentle patches. Small 3D pieces (grass clumps, flowers,
   // pebbles; render3d.js) give the detail instead of painted strokes.
   const LUSH = [105, 154, 87], DARK = [66, 122, 85], DRY = [172, 168, 91], EARTH = [148, 117, 81], ROCK = [141, 141, 136], SAND = [226, 204, 151], SEABED = [109, 151, 129], SNOW = [236, 240, 244], ICE = [226, 234, 242];
+  // The polar ice's edge: how much of the ground round each tile is ice, so
+  // the edge runs in curves and not round the tiles (`iceAt` at a point).
+  let ice = ter.some(t => t === 8) ? Float32Array.from(ter, t => t === 8 ? 1 : 0) : null;
+  if (ice) for (let pass = 0; pass < 2; pass++) {
+    const from = ice; ice = from.slice();
+    for (let y = 0; y < MH; y++) for (let x = 0; x < MW; x++) {
+      const i = y * MW + x, v = from[i];
+      if (x > 1 && y > 1 && x < MW - 2 && y < MH - 2 && from[i - 2] === v && from[i + 2] === v && from[i - 2 * MW] === v && from[i + 2 * MW] === v && from[i - 1] === v && from[i + 1] === v && from[i - MW] === v && from[i + MW] === v) continue;
+      let sum = 0, n = 0;
+      for (let dy = -1; dy <= 1; dy++) for (let dx = -1; dx <= 1; dx++) {
+        const [tx, ty] = globe ? cubeResolveTile(x + dx, y + dy) : [x + dx, y + dy];
+        if (tx < 0 || ty < 0 || tx >= MW || ty >= MH) continue;
+        sum += from[ty * MW + tx]; n++;
+      }
+      if (n) ice[i] = sum / n;
+    }
+  }
+  const iceAt = (x, y) => {
+    const fx = Math.max(0, Math.min(MW - 1.001, x - 0.5)), fy = Math.max(0, Math.min(MH - 1.001, y - 0.5)), i = Math.floor(fy) * MW + Math.floor(fx), u = fx % 1, v = fy % 1;
+    return (ice[i] * (1 - u) + ice[i + 1] * u) * (1 - v) + (ice[i + MW] * (1 - u) + ice[i + MW + 1] * u) * v;
+  };
   // `beach`: paint the sand in. The 3D view draws its own crisp beaches in
   // the ground shader (render3d.js), so only the minimap wants it.
   const colourAt = (x, y, beach = true) => {
@@ -599,11 +620,15 @@ function bakeTerrain() {
     if (t === 7 && beach) c = mixc(mixc(c, ROCK, 0.55), SNOW, Math.max(0, Math.min(1, (ht - 2.2) * 1.5 + (n2 - 0.5)))); // mountains: rock, and snow on the tops
     // Beaches follow the (smooth) height near the water, not the square tiles.
     // Polar ice: snow-white, faintly blue in patches.
-    if (t === 8) return mixc(SNOW, mixc(ICE, SNOW, nz(1 / 6, 41)), 1);
     if (beach) c = mixc(c, SAND, Math.max(0, Math.min(1, (0.2 - ht) / 0.14)) * 0.9);
     if (t === 1 || t === 5 || t === 6) c = mixc(SAND, SEABED, Math.min(1, -ht));
     const k = 0.98 + n3 * 0.04;
-    return [c[0] * k, c[1] * k, c[2] * k];
+    c = [c[0] * k, c[1] * k, c[2] * k];
+    if (ice && t !== 1 && t !== 5 && t !== 6) {
+      const snowy = Math.max(0, Math.min(1, (iceAt(x, y) + (n3 - 0.5) * 0.2 - 0.5) * 9 + 0.5));
+      if (snowy > 0) c = mixc(c, mixc(ICE, SNOW, nz(1 / 6, 41)), snowy);
+    }
+    return c;
   };
   terrainSmall = document.createElement("canvas");
   terrainSmall.width = MW; terrainSmall.height = MH;
