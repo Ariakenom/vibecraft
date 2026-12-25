@@ -1049,7 +1049,7 @@ impl Game {
     }
 
     /// How many of `owner`'s finished houses are past their era's tier:
-    /// `HOUSES_FOR_ERA` of them take the player into the next era.
+    /// `houses_for_era` of them take the player into the next era.
     pub fn houses_past_era(&self, owner: u8) -> u32 {
         let era = self.players[owner as usize].era;
         self.own(owner).filter(|e| e.built >= 1.0 && e.kind.house_tier().is_some_and(|t| t > era)).count() as u32

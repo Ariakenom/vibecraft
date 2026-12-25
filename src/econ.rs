@@ -4,7 +4,7 @@
 //! the computer players plan with it (`target` in ai.rs).
 //!
 //! The goal is a missile silo with a nuke armed: the Atomic era, which
-//! takes `HOUSES_FOR_ERA` houses full at the Modern tier (apartments, with
+//! takes `houses_for_era` houses full at the Modern tier (apartments, with
 //! their 11 goods each) grown into tower blocks, a uranium mine (the silo
 //! needs one), the silo and its nuke.
 //!
@@ -173,21 +173,21 @@ fn solve(houses: u32, house: Kind, goods: &[Res], extra: &[Kind], extra_slots: S
 /// The goal the tests check: the Atomic era, a uranium mine, a silo and
 /// an armed nuke.
 pub fn silo_plan(fish: bool) -> Plan {
-    plan(HOUSES_FOR_ERA, 4, Kind::TowerBlock, &[Kind::UraniumMine, Kind::MissileSilo], NUKE_COST, 5, fish)
+    plan(houses_for_era(LAST_ERA), 4, Kind::TowerBlock, &[Kind::UraniumMine, Kind::MissileSilo], NUKE_COST, 5, fish)
 }
 
-/// The house goal for each era: `HOUSES_FOR_ERA` full houses of the tier
+/// The house goal for each era: `houses_for_era` full houses of the tier
 /// before it, grown into the next, with what the era before can build.
 pub fn era_plan(era: u8, fish: bool) -> Plan {
     let tiers = [Kind::Hut, Kind::Cottage, Kind::Townhouse, Kind::Tenement, Kind::Apartment, Kind::TowerBlock];
-    plan(HOUSES_FOR_ERA, era - 1, tiers[era as usize], &[], &[], era - 1, fish)
+    plan(houses_for_era(era), era - 1, tiers[era as usize], &[], &[], era - 1, fish)
 }
 
 // ---------------------------------------------------------------------------
 // The player's road map: what each step to the last era still takes, from
 // what their town has now (the "Steps" page of the tech tree).
 
-/// One step: `HOUSES_FOR_ERA` houses that bring era `era`, and everything
+/// One step: `houses_for_era` houses that bring era `era`, and everything
 /// they need.
 #[derive(Clone, Debug)]
 pub struct Step {
@@ -200,7 +200,7 @@ pub struct Step {
     pub workers: u32,
     /// Soldiers and other units that hold a bed but make nothing.
     pub others: u32,
-    /// Beds once `HOUSES_FOR_ERA` houses have all the goods they can use.
+    /// Beds once `houses_for_era` houses have all the goods they can use.
     pub beds: u32,
     /// The goods those houses take, one bit per resource.
     pub goods: u32,
@@ -259,26 +259,27 @@ pub fn road_map(g: &Game, owner: u8, found: &[bool; 16]) -> Vec<Step> {
         }
     }
     houses.sort_by_key(|k| std::cmp::Reverse(k.house_tier()));
-    // Local services that already reach the houses are a good they needn't
-    // get another way.
-    let given: Vec<Res> = [Res::Faith, Res::Circus].into_iter().filter(|r| p.housed[r.idx()] as u32 >= HOUSES_FOR_ERA).collect();
     let mut steps = Vec::new();
     for era in p.era + 1..=LAST_ERA {
         let Some(house) = Kind::ALL.into_iter().find(|k| k.house_tier() == Some(era)) else { break };
+        let goal = houses_for_era(era);
+        // Local services that already reach the houses are a good they
+        // needn't get another way.
+        let given: Vec<Res> = [Res::Faith, Res::Circus].into_iter().filter(|r| p.housed[r.idx()] as u32 >= goal).collect();
         let base = Town { have: &have, held: &held, houses: &houses, capitols, pct: p.supply_pct as u32, found };
         let Some((goods, count)) = cheapest(&base, house, era - 1, &given) else { break };
         let n_goods = goods.count_ones();
         let more: Vec<u32> = count.iter().zip(&have).map(|(a, b)| a - b).collect();
         let workers = Kind::ALL.iter().map(|&k| count[k as usize] * if k.hunts().is_some() { 1 } else { k.stats().workers as u32 }).sum();
-        steps.push(Step { era, have, more, workers, others, beds: HOUSES_FOR_ERA * beds_for(n_goods) as u32 + capitols * CAPITOL_BEDS, goods, house });
+        steps.push(Step { era, have, more, workers, others, beds: goal * beds_for(n_goods) as u32 + capitols * CAPITOL_BEDS, goods, house });
         have = count;
         // The next step starts with these houses standing.
-        for h in houses.iter_mut().take(HOUSES_FOR_ERA as usize) {
+        for h in houses.iter_mut().take(goal as usize) {
             if h.house_tier() < Some(era) {
                 *h = house;
             }
         }
-        while houses.len() < HOUSES_FOR_ERA as usize {
+        while houses.len() < goal as usize {
             houses.push(house);
         }
     }
@@ -331,16 +332,17 @@ fn cheapest(t: &Town, house: Kind, era: u8, given: &[Res]) -> Option<(u32, Vec<u
     best.map(|(_, goods, count)| (goods, count))
 }
 
-/// The town grown until `HOUSES_FOR_ERA` of `house` fit with `goods`: like
+/// The town grown until `houses_for_era` of `house` fit with `goods`: like
 /// `solve`, but adding to what stands.
 fn grow(t: &Town, house: Kind, goods: &[Res], era: u8) -> Option<Vec<u32>> {
     let mut count = t.have.to_vec();
     let mut fixed = *t.held;
     // The houses: the best ones become `house` (or are past it already);
     // the rest keep what they hold.
-    for i in 0..t.houses.len().max(HOUSES_FOR_ERA as usize) {
+    let goal = houses_for_era(era + 1);
+    for i in 0..t.houses.len().max(goal as usize) {
         let k = match t.houses.get(i) {
-            Some(&k) if i >= HOUSES_FOR_ERA as usize || k.house_tier() >= house.house_tier() => k,
+            Some(&k) if i >= goal as usize || k.house_tier() >= house.house_tier() => k,
             _ => house,
         };
         for &(r, n) in k.stats().cost {
@@ -348,7 +350,7 @@ fn grow(t: &Town, house: Kind, goods: &[Res], era: u8) -> Option<Vec<u32>> {
         }
     }
     for g in goods {
-        fixed[g.idx()] += HOUSES_FOR_ERA;
+        fixed[g.idx()] += goal;
     }
     for _ in 0..200 {
         let mut need = fixed;
@@ -417,13 +419,13 @@ mod tests {
     fn report() -> String {
         use std::fmt::Write;
         let mut o = String::from("# What each era takes\n\nGenerated from `src/defs.rs` and the map generators: don't edit it. After\nchanging a cost, a producer, a house or a map, run\n\n    VC_WRITE=1 cargo test --release steps_report\n\nand `git diff docs/design/steps.md` shows what the change does to each step.\n(A plain `cargo test` fails while this file is out of date.)\n\n");
-        let _ = writeln!(o, "One player from an empty start, nothing torn down on the way, every deposit\nfound, no soldiers: the fewest new buildings for each step\n(`econ::road_map`; the game's Eras screen shows the same from the player's\nown town). Each step is {HOUSES_FOR_ERA} houses filled with every good they can use, some of\nthem of the houses' own era (`house_own_goods`), then upgraded.\n");
+        let _ = writeln!(o, "One player from an empty start, nothing torn down on the way, every deposit\nfound, no soldiers: the fewest new buildings for each step\n(`econ::road_map`; the game's Eras screen shows the same from the player's\nown town). Each step is its number of houses filled with every good they can use, some of\nthem of the houses' own era (`house_own_goods`), then upgraded.\n");
         let steps = road_map(&Game::new(1, 1, 2), 1, &[true; 16]);
         o += "| To reach | Houses | New buildings | Buildings in all | Workers needed | People | At work |\n|---|---|--:|--:|--:|--:|--:|\n";
         let sum = |v: &[u32]| v.iter().sum::<u32>();
         const ERAS: [&str; 6] = ["Ancient", "Medieval", "Gunpowder", "Industrial", "Modern", "Atomic"];
         for s in &steps {
-            let _ = writeln!(o, "| {} | {HOUSES_FOR_ERA} {:?} | {} | {} | {} | {} | {}% |", ERAS[s.era as usize], s.house, sum(&s.more), sum(&s.more) + sum(&s.have), s.workers, s.beds, 100 * s.workers / s.beds);
+            let _ = writeln!(o, "| {} | {} {:?} | {} | {} | {} | {} | {}% |", ERAS[s.era as usize], houses_for_era(s.era), s.house, sum(&s.more), sum(&s.more) + sum(&s.have), s.workers, s.beds, 100 * s.workers / s.beds);
         }
         // How far the nearest patch of each deposit is, over some maps.
         let maps: Vec<(&str, Vec<Vec<crate::game::Patches>>)> = [("Skirmish", 0), ("Frontier", 1), ("World", 3), ("Globe", 4)].into_iter().map(|(name, mode)| (name, (1..=6).map(|seed| {
@@ -432,13 +434,14 @@ mod tests {
             g.patches_found(1)
         }).collect())).collect();
         for s in &steps {
+            let goal = houses_for_era(s.era);
             let count = |k: Kind| s.have[k as usize] + s.more[k as usize];
-            let _ = writeln!(o, "\n## {}: {HOUSES_FOR_ERA} {:?}\n", ERAS[s.era as usize], s.house);
+            let _ = writeln!(o, "\n## {}: {goal} {:?}\n", ERAS[s.era as usize], s.house);
             let cost: Vec<(Res, u32)> = s.house.stats().cost.iter().map(|&(r, n)| (r, n as u32)).collect();
             let _ = writeln!(o, "- Each house holds {}.", list(&cost));
             let goods: Vec<String> = Res::ALL.into_iter().filter(|r| s.goods >> r.idx() & 1 == 1).map(|r| format!("{r:?}").to_lowercase()).collect();
             let own: Vec<String> = Res::ALL.into_iter().filter(|r| s.goods >> r.idx() & 1 == 1 && r.era() == s.era - 1).map(|r| format!("{r:?}").to_lowercase()).collect();
-            let _ = writeln!(o, "- {HOUSES_FOR_ERA} of each good: {}.", goods.join(", "));
+            let _ = writeln!(o, "- {goal} of each good: {}.", goods.join(", "));
             if house_own_goods(s.era - 1) > 0 {
                 let _ = writeln!(o, "- Of those, of the {} era's own: {} (at least {}).", ERAS[s.era as usize - 1], own.join(", "), house_own_goods(s.era - 1));
             }
@@ -453,7 +456,7 @@ mod tests {
             let (mut made, mut held) = ([0u32; N_RES], [0u32; N_RES]);
             for k in Kind::ALL {
                 let st = k.stats();
-                let n = if k == Kind::Capitol { 1 } else if k == s.house { HOUSES_FOR_ERA } else { count(k) };
+                let n = if k == Kind::Capitol { 1 } else if k == s.house { goal } else { count(k) };
                 st.produces.iter().for_each(|&(r, a)| made[r.idx()] += a as u32 * n);
                 // (The Capitol a player starts with holds nothing.)
                 if k != Kind::Capitol {
@@ -461,7 +464,7 @@ mod tests {
                 }
             }
             for r in Res::ALL.into_iter().filter(|r| s.goods >> r.idx() & 1 == 1) {
-                held[r.idx()] += HOUSES_FOR_ERA;
+                held[r.idx()] += goal;
             }
             o += "\n| Resource | Made | Held | Spare |\n|---|--:|--:|--:|\n";
             for r in Res::ALL.into_iter().filter(|r| made[r.idx()] + held[r.idx()] > 0) {

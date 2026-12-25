@@ -974,9 +974,14 @@ pub extern "C" fn player_era(p: u32) -> u32 {
 pub extern "C" fn era_progress(which: u32) -> u32 {
     match which {
         0 => game(|g| g.houses_past_era(g.local)),
-        1 => defs::HOUSES_FOR_ERA,
+        1 => game(|g| defs::houses_for_era(g.players[g.local as usize].era + 1)),
         _ => defs::LAST_ERA as u32,
     }
+}
+/// How many houses bring era `era`.
+#[unsafe(no_mangle)]
+pub extern "C" fn houses_for_era(era: u32) -> u32 {
+    defs::houses_for_era(era.min(255) as u8)
 }
 /// The local player's road map (`econ::road_map`), worked out now: writes it
 /// where `road_map_ptr` points and returns how many floats. First the

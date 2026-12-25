@@ -23,6 +23,8 @@ check(early.cards.length === 5 && /Medieval/.test(early.cards[0]) && /Atomic/.te
 check(/Workers needed/.test(early.cards[0]) && /\+\d/.test(early.cards[0]) && /Carpenter/.test(early.cards[2]) && /2 or more of the Gunpowder era/.test(early.cards[2]) && /Resource patches/.test(early.cards[2]), "a step says what to build, the workers and the patches");
 check(early.wide, "the cards fit side by side");
 await shot("1-early");
+const goals = early.cards.map(c => +c.match(/(\d+) \w+s/)[1]);
+check(goals.join() === "4,6,8,10,12", `each era takes more houses (${goals})`);
 const moved = await pg.evaluate(() => { const go = document.querySelector("#stepsBody .ghost"); if (!go) return null; cam.x = cam.y = 5; go.click(); return [cam.x, cam.y, $("techScreen").hidden]; });
 check(moved && (moved[0] !== 5 || moved[1] !== 5) && moved[2], `Show looks at the patch (${moved})`);
 // A town the computer has played for a while: fewer steps, less to build.

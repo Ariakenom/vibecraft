@@ -57,11 +57,11 @@ const NAMES = { [K.Worker]: "Worker", [K.Priest]: "Priest", [K.Hut]: "Hut", [K.S
 const DESC = {
   [K.Worker]: "Works at producers, builds (and then works at what they built, if it needs a crew), or waits in the town square. Free workers go where they're needed by themselves; training a soldier turns one into the soldier. Workers fight badly and fall quickly: keep them out of battles.",
   [K.Hut]: "A home. It gets 2 beds for each different food it receives, up to 3 kinds (6 people). Full, with all 3, you can upgrade it to a Cottage (1 more wood and 1 stone). Bigger houses use more kinds of goods.",
-  [K.Cottage]: "A bigger home, grown from a full hut with 3 goods. It can use up to 5 goods, Medieval ones too (12 people). Ten cottages bring the Medieval era. Full, with 5 goods, you can upgrade it to a Townhouse from the Medieval era (1 more stone and 2 brick).",
-  [K.Townhouse]: "A brick townhouse, grown from a full cottage with 5 goods. It uses up to 7 goods, Gunpowder ones too (18 people). Ten bring the Gunpowder era. Full, with 7 goods, you can upgrade it to a Tenement from the Gunpowder era (2 more brick).",
-  [K.Tenement]: "A tall tenement block, grown from a full townhouse with 7 goods. It uses up to 9 goods, Industrial ones too (24 people). Ten bring the Industrial era. Full, with 9 goods, you can upgrade it to an Apartment Block from the Industrial era (2 steel).",
+  [K.Cottage]: "A bigger home, grown from a full hut with 3 goods. It can use up to 5 goods, Medieval ones too (12 people). Four cottages bring the Medieval era. Full, with 5 goods, you can upgrade it to a Townhouse from the Medieval era (1 more stone and 2 brick).",
+  [K.Townhouse]: "A brick townhouse, grown from a full cottage with 5 goods. It uses up to 7 goods, Gunpowder ones too (18 people). Six bring the Gunpowder era. Full, with 7 goods, you can upgrade it to a Tenement from the Gunpowder era (2 more brick).",
+  [K.Tenement]: "A tall tenement block, grown from a full townhouse with 7 goods. It uses up to 9 goods, Industrial ones too (24 people). Eight bring the Industrial era. Full, with 9 goods, you can upgrade it to an Apartment Block from the Industrial era (2 steel).",
   [K.Apartment]: "A modern apartment block, grown from a full tenement with 9 goods. It uses up to 11 goods, electricity and radios too (30 people). Ten bring the Modern era. Full, with 11 goods, you can upgrade it to a Tower Block from the Modern era (1 more steel and 1 aluminum).",
-  [K.TowerBlock]: "A high-rise, grown from a full apartment block with 11 goods. It uses up to 13 goods, cars and TVs too (36 people). Ten bring the Atomic era.",
+  [K.TowerBlock]: "A high-rise, grown from a full apartment block with 11 goods. It uses up to 13 goods, cars and TVs too (36 people). Twelve bring the Atomic era.",
   [K.Priest]: "A mobile, unarmed healer. Restores 2% health per second to supplied friendly units within 5 tiles outside combat. Needs clothes. Healing does not stack.",
   [K.Spearman]: "Sturdy infantry. Deals heavy damage to horsemen.",
   [K.Swordsman]: "Armoured infantry. Like spearmen, deadly to riders, but tougher and harder-hitting. Costs iron.",
@@ -1302,7 +1302,7 @@ function renderSteps() {
 function stepCard(s, next, patches) {
   const card = document.createElement("div"); card.className = "step" + (next ? " next" : "");
   const h = document.createElement("h3"); h.textContent = `${ERA_NAMES[s.era]} era`;
-  const need = W.era_progress(1), goal = document.createElement("div"); goal.className = "goal";
+  const need = W.houses_for_era(s.era), goal = document.createElement("div"); goal.className = "goal";
   goal.append(iconEl(s.house, ME, 40));
   const what = document.createElement("div");
   what.innerHTML = `<b>${need} ${HOUSE_NAMES[s.era].toLowerCase()}s${next ? `, you have ${W.era_progress(0)}` : ""}</b><span class="cost inline">${slotsHtml(slotsOf(s.house), false)} each</span>`;
@@ -1372,7 +1372,7 @@ function renderTech() {
     const goods = []; for (let r = 0; r < W.n_res(); r++) if (W.res_era(r) === era && W.is_house_good(r)) goods.push(r);
     const max = W.house_max_goods(era);
     col.innerHTML = `<h3>${["I", "II", "III", "IV", "V", "VI"][era]} · ${name}</h3>` +
-      `<div class="era-house"><b>${HOUSE_NAMES[era]}</b><span>up to ${max} goods, ${max * 2} people${W.house_own_goods(era) && era < W.era_progress(2) ? `; grows with ${W.house_own_goods(era)} of these` : ""}</span><span class="cost inline">${goods.map(r => `<span title="${RES_NAMES[r]}">${resIcon(r)}</span>`).join("")}</span></div>`;
+      `<div class="era-house"><b>${HOUSE_NAMES[era]}</b><span>${era ? `${W.houses_for_era(era)} bring this era; ` : ""}up to ${max} goods, ${max * 2} people${W.house_own_goods(era) && era < W.era_progress(2) ? `; grows with ${W.house_own_goods(era)} of these` : ""}</span><span class="cost inline">${goods.map(r => `<span title="${RES_NAMES[r]}">${resIcon(r)}</span>`).join("")}</span></div>`;
     // Buildings first, then units, each in Rust's order.
     const kinds = allKinds().filter(k => W.kind_era(k) === era && k !== K.Capitol && k !== K.Worker && ![K.Blacksmith, K.DrillGround, K.RailDepot].includes(k));
     kinds.sort((a, b) => isBld(b) - isBld(a));
@@ -1701,7 +1701,7 @@ function renderCommands(sel) {
     const dep = W.kind_deposit(k);
     if (dep >= 0) needs.push(`a spot next to ${DEP_NAMES[dep]}`);
     for (let n = 0, q; (q = W.requires(k, n)) >= 0; n++) needs.push(`<span class="${W.has_built(q) ? "" : "short"}">${NAMES[q]}</span>`);
-    if (W.kind_era(k) > W.era()) needs.push(`<span class="short">the ${ERA_NAMES[W.kind_era(k)]} era (${W.era_progress(1)} ${HOUSE_NAMES[W.kind_era(k)].toLowerCase()}s; you have ${W.era_progress(0)})</span>`);
+    if (W.kind_era(k) > W.era()) needs.push(`<span class="short">the ${ERA_NAMES[W.kind_era(k)]} era (${W.houses_for_era(W.kind_era(k))} ${HOUSE_NAMES[W.kind_era(k)].toLowerCase()}s${W.kind_era(k) === W.era() + 1 ? `; you have ${W.era_progress(0)}` : ""})</span>`);
     if (needs.length) h += `<p>Needs ${needs.join(", ")}.</p>`;
     return h;
   };

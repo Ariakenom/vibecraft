@@ -199,9 +199,13 @@ so on. Each good has an era.
   its materials, with fewer beds until the goods return. (They used to drop
   a tier, which made losing a few buildings snowball: a lower house can't
   use the higher goods.)
-- When **10 houses** reach a tier, the player enters that era: a badge,
-  a fanfare, and that era's buildings and units unlock. The era is kept
-  even if houses later drop back.
+- When enough houses reach a tier, the player enters that era: a badge, a
+  fanfare, and that era's buildings and units unlock. The era is kept even
+  if houses later drop back. It takes **4, 6, 8, 10 and 12 houses**, Medieval
+  to Atomic (`HOUSES_FOR_ERA`, December 2026). It was 10 for every era,
+  which put nearly all the building in the first two (22, 21, 8, 5 and 4 new
+  buildings a step), and 7 of 48 computer towns never left the Ancient era.
+  Steeper (4, 7, 10, 14, 18) stopped most computer towns in the Modern era.
 - There are no landmarks and no research.
 
 What each step takes, building by building, with workers and patches, is in

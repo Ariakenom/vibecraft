@@ -366,7 +366,7 @@ impl Game {
         // the wood the upgrades are waiting for.
         if kind == Kind::Hut {
             let houses = t.houses;
-            return if houses < HOUSES_FOR_ERA as usize + 2 { usize::MAX } else { 0 };
+            return if houses < houses_for_era(self.players[me as usize].era + 1) as usize + 2 { usize::MAX } else { 0 };
         }
         // Fields are unlimited for a player; the computer keeps to what the
         // target needs (and a few spare), or its farms hold all the wood.
@@ -839,7 +839,7 @@ impl Game {
         });
         // Short of houses for the next era: more huts come first anyway.
         let houses = self.own(c.me).filter(|e| e.kind.house_tier().is_some()).count() as u32;
-        let few = p.era < LAST_ERA && houses < HOUSES_FOR_ERA + 1;
+        let few = p.era < LAST_ERA && houses < houses_for_era(p.era + 1) + 1;
         let hut_first = (!lacking || few) && goods.iter().any(|&r| p.spare(r) > 0);
         ailog!("grow: goods {goods:?} lacking {lacking} houses {houses} hut_first {hut_first} spare {:?}", goods.iter().map(|&r| (r, p.spare(r))).collect::<Vec<_>>());
         if hut_first {
@@ -1325,7 +1325,7 @@ impl Game {
             // upgrades come before more soldiers: they need wood and stone.
             // (Not the first soldier: it's the scout, and a town that never
             // looks round never finds its clay or iron.)
-            let growing = self.houses_past_era(me) < HOUSES_FOR_ERA && pl.era < LAST_ERA && army > 0;
+            let growing = self.houses_past_era(me) < houses_for_era(pl.era + 1) && pl.era < LAST_ERA && army > 0;
             let spare = |r: Res| {
                 let house = if growing && matches!(r, Res::Wood | Res::Stone) { HOUSE_RESERVE } else { 0 };
                 pl.free(r) - house - reserve.iter().find(|&&(x, _)| x == r).map_or(0, |&(_, k)| k as i32)
