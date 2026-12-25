@@ -705,9 +705,13 @@ pub fn goods_to_grow(goods: u32, tier: u8) -> bool {
 /// of one kind, apart from farms (fields), houses and Capitols. Not a rule:
 /// `econ.rs` checks the numbers against it, and the computer keeps to it.
 pub const MAX_SAME: usize = 7;
-/// A player enters the next era when this many of their houses have
-/// reached its tier (and keeps the era if they later drop back).
-pub const HOUSES_FOR_ERA: u32 = 10;
+/// How many houses of its tier (or past it) take a player into each era,
+/// Medieval to Atomic. They keep the era if houses later drop back.
+const HOUSES_FOR_ERA: [u32; LAST_ERA as usize] = [4, 6, 8, 10, 12];
+/// How many houses bring era `era` (from 1; past the last, as many as it).
+pub fn houses_for_era(era: u8) -> u32 {
+    HOUSES_FOR_ERA[(era.clamp(1, LAST_ERA) - 1) as usize]
+}
 /// The earliest time (seconds) an Easy computer player enters each era
 /// (Medieval, Gunpowder, Industrial, Modern, Atomic).
 pub const EASY_ERA_AT: [f32; 5] = [600.0, 1500.0, 2400.0, 3600.0, 4800.0];

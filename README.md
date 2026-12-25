@@ -584,7 +584,7 @@ versions don't play together.
 - **Eras.** A full hut with three foods can be upgraded to a cottage
   (select it and press Upgrade, Z; a green arrow marks houses that are
   ready), if a wood and a stone are free. Houses never fall back: one that
-  loses goods keeps its kind, with fewer beds. Ten cottages bring the Medieval era: iron
+  loses goods keeps its kind, with fewer beds. Four cottages bring the Medieval era: iron
   mines, brickworks, sheep farms and the converters (a bakery turns grain
   into bread, a weaver wool into clothes, a brewery grain into beer), which
   hold their inputs while they stand; pastures and stables, horsemen,

@@ -486,7 +486,7 @@ impl Game {
         }
     }
 
-    /// A player enters the next era when `HOUSES_FOR_ERA` of their houses
+    /// A player enters the next era when `houses_for_era` of their houses
     /// have reached its tier. Eras are never lost.
     fn raise_era(&mut self, owner: u8, houses: &[usize]) {
         let era = self.players[owner as usize].era;
@@ -504,7 +504,7 @@ impl Game {
         }
         // (houses_past_era, from the houses already listed)
         let past = houses.iter().filter(|&&i| self.ents[i].built >= 1.0 && self.ents[i].kind.house_tier().is_some_and(|t| t > era)).count() as u32;
-        if past >= HOUSES_FOR_ERA {
+        if past >= houses_for_era(era + 1) {
             self.players[owner as usize].era = era + 1;
             if self.is_barb(owner) {
                 return;

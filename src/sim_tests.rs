@@ -668,22 +668,22 @@ fn a_full_hut_with_every_good_can_become_a_cottage_and_stays_one() {
 }
 
 #[test]
-fn ten_houses_of_the_next_tier_bring_the_next_era() {
+fn enough_houses_of_the_next_tier_bring_the_next_era() {
     let mut g = town(5, 1, 2);
     g.players[1].supply_pct = 1000; // plenty of slots, so nothing else gets in the way
     build(&mut g, Kind::HuntingLodge); // and a third good, so cottages keep their tier
     let cottages = |g: &Game| g.ents.iter().filter(|e| e.alive && e.owner == 1 && e.kind == Kind::Cottage).count() as u32;
     // Add cottages one by one (the two huts may grow into some too): the
-    // era comes on the tick there are ten, not before.
+    // era comes on the tick there are enough, not before.
     while g.players[1].era == 0 {
         let before = cottages(&g);
-        assert!(before < HOUSES_FOR_ERA, "{before} cottages and still Ancient");
+        assert!(before < houses_for_era(1), "{before} cottages and still Ancient");
         let (x, y) = spot(&g, Kind::Hut);
         g.spawn_building(Kind::Cottage, 1, x, y, 1.0);
         g.events.clear();
         g.tick();
     }
-    assert!(cottages(&g) >= HOUSES_FOR_ERA);
+    assert!(cottages(&g) >= houses_for_era(1));
     assert!(g.events.chunks(4).any(|e| e[0] == Ev::EraReached as u32 as f32 && e[3] == 17.0), "event: player 1, era 1");
     // Medieval kinds are unlocked now; the era is kept even if houses fall back.
     assert!(g.unlocked(1, Kind::IronMine));
@@ -1114,7 +1114,7 @@ fn attackers_go_for_what_fights_first() {
 
 /// How much brick a town needs, era by era, against how much one clay
 /// deposit can make: `cargo test --release brick_budget -- --ignored
-/// --nocapture`. The town: ten houses of the tier that brings the next era,
+/// --nocapture`. The town: enough houses of the tier that brings the next era,
 /// with every good they can use (one slot each), and the producers for those
 /// goods and for everything those producers take, one barracks-like
 /// building per era, and the houses' own materials.
