@@ -99,7 +99,7 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--bronze
 /* A button whose text changes: every text in one cell, only one visible (main.js: stableLabels) */
 .stack { display: inline-grid; }
 .stack > span { grid-area: 1 / 1; visibility: hidden; }
-.stack > span.on { visibility: visible; }
+.stack > span.on { visibility: inherit; } /* (not "visible": that shows it inside a hidden button) */
 /* Graphics settings (render3d.js: addGraphicsControls) */
 .gfx { display: grid; gap: 10px; }
 .gfx-head { gap: 10px; }
@@ -268,9 +268,11 @@ button:focus-visible, [tabindex]:focus-visible { outline: 2px solid var(--bronze
 .go:hover { filter: brightness(1.1); }
 .keys { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 4px 24px; font-size: 14px; line-height: 1.5; }
 .keys div { display: flex; gap: 8px; }
-.keys dt { color: var(--ink); min-width: 104px; flex: none; }
+.keys dt { color: var(--ink); min-width: 124px; flex: none; }
 .keys dd { margin: 0; color: var(--muted); }
-kbd.k { font: 500 12px var(--body); background: var(--panel-hi); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; }
+kbd.k { font: 500 12px var(--body); background: var(--panel-hi); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 3px; padding: 0 4px; color: var(--ink); }
+/* A key that is a mark, not a letter: big enough to see. */
+kbd.k.mark { display: inline-block; min-width: 20px; box-sizing: border-box; text-align: center; font-size: 20px; font-weight: 700; line-height: 8px; padding-bottom: 6px; }
 .stats { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
 .stats th, .stats td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); }
 .stats th { font-weight: 500; color: var(--muted); }
@@ -373,11 +375,14 @@ kbd.k { font: 500 12px var(--body); background: var(--panel-hi); border: 1px sol
 .game-seats { display: grid; gap: 8px; }
 /* tabs in the start screen and the menu: the panels share the card's place */
 .tabs { margin-top: -4px; }
-.tabs button[aria-selected="true"] { background: var(--bronze); color: var(--ground); font-weight: 500; }
 .tabpanel { display: grid; gap: 12px; align-content: start; }
 .tabpanel[hidden] { display: none; }
 #menuScreen .card { align-content: start; }
 /* With tabs, the card's top stays put (centred, a taller tab would move the tabs under the mouse). */
+/* The Eras window stays full height, whichever tab is open, and the page
+   behind keeps room for a scrollbar, so its tabs don't move. */
+#techScreen { place-items: start center; scrollbar-gutter: stable; }
+#techScreen .card { min-height: calc(100vh - 48px); box-sizing: border-box; align-content: start; }
 #startScreen, #menuScreen { place-items: start center; padding-top: max(24px, 5vh); }
 /* people to move between seats and the spectators (drag, or click then click) */
 .specs { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-height: 40px; padding: 4px 10px; border: 1px dashed var(--line); border-radius: 3px; }
@@ -562,7 +567,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 .card .seat .chip.movable { border-color: #536766; }
 .seg { background: #091c25; }
 .seg button:hover, .ghost:hover, .tbtn:hover { color: #fff1ca; background-color: #31525a; }
-.go, .seg button[aria-pressed=true], .tabs button[aria-selected=true] {
+.go, .seg button[aria-pressed=true] {
   background: linear-gradient(#f7d892,#deb063);
   color: #10232a;
   box-shadow: inset 0 1px #ffefbd;
@@ -576,9 +581,10 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 #startScreen:not(.gfx-fade) .card { position: relative; background: linear-gradient(135deg,#203c44fa,#10232cfa 75%); border-top-width: 2px; }
 #startScreen h1 { display: flex; align-items: center; gap: .3em; color: #f9dfa1; letter-spacing: .035em; text-shadow: 0 2px 3px #0005; }
 #startScreen .crest { height: 1.16em; width: 1.16em; flex: none; }
-#startScreen .tabs { background: none; border: 0; border-radius: 0; width: 100%; border-bottom: 1px solid var(--line); gap: 12px; }
-#startScreen .tabs button { background: transparent; padding: 8px 6px; border: 0; border-bottom: 2px solid transparent; box-shadow: none; color: var(--muted); }
-#startScreen .tabs button[aria-selected=true], #startScreen .tabs button:hover { color: #ffda92; border-bottom-color: var(--bronze); }
+.card .tabs { background: none; border: 0; border-radius: 0; width: 100%; border-bottom: 1px solid var(--line); gap: 12px; }
+.card .tabs button { background: transparent; padding: 8px 6px; border: 0; border-bottom: 2px solid transparent; box-shadow: none; color: var(--muted); }
+#techScreen .tabs { width: auto; border-bottom: 0; }
+.card .tabs button[aria-selected=true], .card .tabs button:hover { color: #ffda92; border-bottom-color: var(--bronze); }
 #startBtn { min-width: 142px; }
 @media (min-width: 1150px) {
   #startScreen { justify-items: start; padding-left: 6vw; }
@@ -799,7 +805,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
           <div><dt>Right-click</dt><dd>Move, attack, build, work</dd></div>
           <div><dt>Double-click</dt><dd>Select all of that type on screen</dd></div>
           <div><dt><kbd class="k">Z</kbd> then click</dt><dd>Attack-move (<kbd class="k">X</kbd> stops)</dd></div>
-          <div><dt><kbd class="k">.</kbd></dt><dd>Next idle worker outside the town square</dd></div>
+          <div><dt><kbd class="k mark">.</kbd></dt><dd>Next idle worker outside the town square</dd></div>
           <div><dt><kbd class="k">H</kbd></dt><dd>Jump to your Town Square</dd></div>
           <div><dt><kbd class="k">Ctrl</kbd>/<kbd class="k">Shift</kbd> + <kbd class="k">1</kbd>–<kbd class="k">9</kbd></dt><dd>Make a group; <kbd class="k">1</kbd>–<kbd class="k">9</kbd> recalls</dd></div>
           <div><dt><kbd class="k">W</kbd><kbd class="k">A</kbd><kbd class="k">S</kbd><kbd class="k">D</kbd>, edges</dt><dd>Move the camera; wheel zooms</dd></div>

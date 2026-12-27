@@ -1075,10 +1075,10 @@ def hoop(m, x, y, z, r, thick, color, seg=16):
 HUMAN_PIVOTS = {"hips": (0, 0.2, 0), "body": (0, 0.22, 0), "head": (0, 0.47, 0), "armL": (0, 0.43, -0.13), "armR": (0, 0.43, 0.13),
                 "legL": (0, 0.2, -0.055), "legR": (0, 0.2, 0.055)}
 
-def tabs_person(m, tunic, belt=None, legs_col="#4a3a2a", skin=SKIN, sleeves=None):
+def tabs_person(m, tunic, belt=None, legs_col="#4a3a2a", skin=SKIN, sleeves=None, brow=0.35):
     """The shared body: egg torso, round head with eyes and brows, arms, legs."""
     # Keep every new piece on its limb, including the raised boot cuffs.
-    if m.name != "Citizen":
+    if m.name not in ("Citizen", "Priest"):
         trim, mantle = {
             "Spearman": (GOLD, TEAM_DARK), "Archer": ("#d5af6c", "#47613e"),
             "Swordsman": (IRON, TEAM), "Crossbowman": ("#bd8543", "#5a3940"),
@@ -1133,7 +1133,7 @@ def tabs_person(m, tunic, belt=None, legs_col="#4a3a2a", skin=SKIN, sleeves=None
     m.smooth = False
     for z in (-0.036, 0.036):
         sphere(m, 0.016, "#1a1410", 0.096, 0.575, z, seg=6, rings=4)
-        m.box(0.012, 0.012, 0.04, "#3a2a1c", 0.095, 0.605, z * 1.1, rz=0.0, rx=(0.35 if z > 0 else -0.35), vary=0)
+        m.box(0.012, 0.012, 0.04, "#3a2a1c", 0.095, 0.605, z * 1.1, rz=0.0, rx=(brow if z > 0 else -brow), vary=0)
     m.smooth = True
 
 def dome(m, r, col, y, x=0.0, sy=0.85):
@@ -1180,6 +1180,50 @@ def citizen():
     t.cyl(0.021, 0.021, 0.055, DARKWOOD, 0.202, 0.269, 0, rz=-math.atan2(3, 4), seg=6)
     t.box(0.115, 0.024, 0.086, IRON, 0.256, 0.259, 0, rz=-math.atan2(3, 4))
     return dict(body=m, tool=t, tool_at=(0.0, 0.29, 0.13), tool_bone="armR", pivots=HUMAN_PIVOTS)
+
+def priest():
+    """A bishop in a long white robe: a tall split mitre with a gold cross, a
+    stole in the team's colour and a crook carried at his side."""
+    m = Model("Priest")
+    WHITE, SHADE = "#f3ead4", "#dccfb2"
+    tabs_person(m, WHITE, legs_col="#5a4a3a", sleeves=TEAM, brow=-0.3)
+    m.part("body", smooth=False)
+    m.cyl(0.172, 0.112, 0.27, WHITE, 0, 0.2, 0, seg=12, vary=0.03)                # the robe, to the ankles
+    m.cyl(0.178, 0.172, 0.03, TEAM, 0, 0.066, 0, seg=12, vary=0)
+    m.cyl(0.181, 0.179, 0.01, GOLD, 0, 0.088, 0, seg=12, vary=0)
+    m.cyl(0.19, 0.085, 0.13, TEAM, 0, 0.405, 0, seg=12, vary=0)                   # a short cape
+    m.cyl(0.193, 0.19, 0.014, GOLD, 0, 0.342, 0, seg=12, vary=0)
+    m.cyl(0.092, 0.08, 0.03, GOLD, 0, 0.468, 0, seg=12, vary=0)
+    for z in (-0.042, 0.042):                                                     # the stole's two ends
+        m.box(0.012, 0.21, 0.04, TEAM, 0.152, 0.225, z, rz=0.2, vary=0)
+        m.box(0.014, 0.024, 0.042, GOLD, 0.17, 0.135, z, rz=0.2, vary=0)
+    for arm, z in (("armL", -0.13), ("armR", 0.13)):
+        m.part(arm, smooth=False)
+        m.cyl(0.062, 0.04, 0.1, WHITE, 0, 0.355, z, seg=8, vary=0.03)             # wide sleeves
+        m.cyl(0.064, 0.064, 0.014, GOLD, 0, 0.31, z, seg=8, vary=0)
+    m.part("head", smooth=False)
+    sphere(m, 0.08, "#e9e4da", 0.045, 0.515, 0, sx=0.85, sy=0.9, sz=0.95)         # a white beard
+    m.cyl(0.113, 0.118, 0.045, GOLD, -0.005, 0.645, 0, seg=12, vary=0)
+    for s in (-1, 1):                                                             # the mitre: two leaves, open at the top
+        t = bmesh.new()
+        front = [(-0.112, 0), (0.112, 0), (0.125, 0.09), (0, 0.25), (-0.125, 0.09)]
+        lean = lambda y: s * (0.055 + 0.02 * math.sin(min(1, y / 0.25) * math.pi) - 0.02 * y / 0.25)
+        out = [t.verts.new(P(lean(y) - 0.005 + s * 0.035 * (1 - abs(z) / 0.125), y, z)) for z, y in front]
+        back = [t.verts.new(P(-0.005, y * 0.9, z * 0.9)) for z, y in front]
+        t.faces.new(out); t.faces.new(back[::-1])
+        for i in range(5):
+            j = (i + 1) % 5
+            t.faces.new((out[i], back[i], back[j], out[j]))
+        bmesh.ops.recalc_face_normals(t, faces=t.faces)
+        m._take(t, WHITE if s > 0 else SHADE, Matrix.Translation(P(0, 0.662, 0)), 0)
+    m.box(0.014, 0.15, 0.028, GOLD, 0.1, 0.76, 0, rz=0.1, vary=0)
+    m.box(0.014, 0.028, 0.1, GOLD, 0.103, 0.775, 0, rz=0.1, vary=0)
+    t = Model("Priest.tool")                                                      # the crook
+    t.cyl(0.016, 0.016, 0.86, "#7a4a28", 0, 0.12, 0, seg=6, vary=0)
+    t.cyl(0.028, 0.028, 0.03, GOLD, 0, 0.54, 0, seg=8, vary=0)
+    r = 0.085
+    pipe(t, [(0, 0.54, 0), (0, 0.62, 0)] + [(r - r * math.cos(a), 0.62 + r * math.sin(a), 0) for a in (0.5, 1.05, 1.6, 2.15, 2.7, 3.25, 3.9, 4.5)], 0.019, GOLD, seg=6)
+    return dict(body=m, tool=t, tool_at=(0.05, 0.29, 0.19), tool_bone="armR", pivots=HUMAN_PIVOTS)
 
 def spearman():
     m = Model("Spearman")
@@ -5496,7 +5540,7 @@ def main():
                       lumber_mill, stoneworks, kiln, air_defense, pasture,
                       blacksmith, field_hospital, rail_depot, radar_station, drill_ground, satellite_uplink],
         "resources": [pine, spruce, oak, birch, fern, stump, log, bush, stone, gold, iron_ore, clay_pit, sheep_herd, saltpeter, coal_seam, oil_field, bauxite, uranium_ore, wild_horse, deer_herd],
-        "units": [citizen, spearman, archer, horseman, swordsman, crossbowman, knight, trebuchet, musketeer, dragoon, cannon,
+        "units": [citizen, priest, spearman, archer, horseman, swordsman, crossbowman, knight, trebuchet, musketeer, dragoon, cannon,
                   rifleman, machine_gunner, field_gun, infantry, tank, fighter, bomber, rocket_artillery, jet],
         "boats": [fishing_boat, transport, galley, cog, galleon, ironclad, destroyer, submarine, nuclear_sub, carrier, whaler, battleship],
     }
