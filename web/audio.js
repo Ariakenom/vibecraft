@@ -46,12 +46,21 @@ const Sfx = (() => {
     const index = last === undefined ? Math.floor(Math.random()*clips.length)
       : (last + 1 + Math.floor(Math.random()*(clips.length-1))) % clips.length;
     lastTake[name] = index;
+    playClip(clips[index], currentBus || sfxBus, jit(rate, .042), jit(gain, .06), pan, delay);
+    return true;
+  }
+
+  // UI cues keep their pitch and level even during a volley.
+  function uiClip(name, gain) {
+    if (buffers[name]) playClip(buffers[name][0], uiBus, 1, gain);
+  }
+
+  function playClip(clip, bus, rate, gain, pan=0, delay=0) {
     const src = ac.createBufferSource(), g = ac.createGain();
-    src.buffer = clips[index];
-    src.playbackRate.value = jit(rate, .042);
-    g.gain.value = jit(gain, .06);
+    src.buffer = clip;
+    src.playbackRate.value = rate;
+    g.gain.value = gain;
     src.connect(g);
-    const bus = currentBus || sfxBus;
     if (pan && ac.createStereoPanner) {
       const stereo = ac.createStereoPanner();
       stereo.pan.value = pan;
@@ -60,7 +69,6 @@ const Sfx = (() => {
     voices++;
     src.onended = () => voices--;
     src.start(ac.currentTime + delay);
-    return true;
   }
 
   // A decaying event count adapts to volleys without a per-frame audio loop.
@@ -179,32 +187,18 @@ const Sfx = (() => {
   }
 
   const S = {
-    hoof(v, p) { const t = ac.currentTime, f = jit(298, 0.14);
-      for (const delay of [0, 0.066]) {
-        tone(sfxBus, "triangle", f, 83, v * (delay ? 0.065 : 0.104), p, t + delay, 0.002, 0.081);
-        noise(sfxBus, "bandpass", f * 4, 570, 1.4, v * 0.18, p, t + delay, 0.002, 0.044);
-      } },
+    hoof(v, p) { sample("hoof", .1031*v, p); },
     mill(v, p) { const t = ac.currentTime;
       noise(sfxBus, "lowpass", 450, 190, 1.3, v * 0.26, p, t, 0.085, 0.36);
       tone(sfxBus, "triangle", jit(183), 126, v * 0.033, p, t, 0.054, 0.18);
       tone(sfxBus, "sine", 112, 62, v * 0.063, p, t + 0.14, 0.012, 0.09); },
-    surf(v, p) { const t = ac.currentTime;
-      noise(sfxBus, "bandpass", 440, 265, 0.82, v * 0.18, p, t, 0.18, 0.58);
-      noise(sfxBus, "highpass", 1750, 3900, 0.4, v * 0.028, p, t + 0.15, 0.08, 0.51); },
-    birds(v, p) { const t = ac.currentTime, f = jit(1740, 0.17);
-      tone(sfxBus, "sine", f * 0.83, f * 1.39, v * 0.035, p, t, 0.032, 0.104);
-      tone(sfxBus, "sine", f * 1.17, f, v * 0.029, p, t + 0.133, 0.025, 0.123);
-      tone(sfxBus, "sine", f, f * 1.38, v * 0.023, p, t + 0.38, 0.027, 0.09); },
+    surf(v, p) { sample("surf", .03162741*v, p); },
+    birds(v, p) { sample("birds", .03661*v, p); },
     chop(v, p) { const t = ac.currentTime;
       if (sample("wood", .27*v, p)) v *= .68;
       tone(sfxBus, "sine", jit(190), 90, v * 0.5, p, t, 0.002, 0.07);
       noise(sfxBus, "bandpass", jit(1500), 700, 2, v * 0.6, p, t, 0.001, 0.06); },
-    mine(v, p, gold) {
-      v *= .2;
-      const t = ac.currentTime, f = jit(gold ? 2600 : 2100, 0.05);
-      tone(sfxBus, "triangle", f, f * 0.98, v * 0.22, p, t, 0.001, 0.16);
-      tone(sfxBus, "sine", f * 1.51, f * 1.5, v * 0.1, p, t, 0.001, 0.09);
-      noise(sfxBus, "highpass", 3000, 3000, 0.7, v * 0.25, p, t, 0.001, 0.025); },
+    mine(v, p, gold) { sample("mine", .09551*v, p, gold ? 1.12 : 1); },
     hunt(v, p) { S.bow(v * .42, p); },
     forage(v, p) { const t = ac.currentTime;
       noise(sfxBus, "highpass", jit(3500), 5000, 0.8, v * 0.18, p, t, 0.02, 0.09); },
@@ -242,19 +236,9 @@ const Sfx = (() => {
     dropoff(v, p, r) { const t = ac.currentTime;
       if (r === 3) { for (let k = 0; k < 3; k++) tone(sfxBus, "triangle", jit(3000, 0.15), 2900, v * 0.08, p, t + k * 0.035, 0.001, 0.07); }
       else noise(sfxBus, "lowpass", 600, 300, 1, v * 0.3, p, t, 0.004, 0.1); },
-    melee(v, p, kind) { const t = ac.currentTime, heavy = kind === 3;
-      tone(sfxBus, "sawtooth", jit(heavy ? 700 : 950, 0.15), 500, v * 0.08, p, t, 0.001, 0.07);
-      noise(sfxBus, "bandpass", jit(2600, 0.2), 1800, 1.5, v * 0.5, p, t, 0.001, heavy ? 0.12 : 0.07);
-      tone(sfxBus, "sine", heavy ? 110 : 150, 60, v * 0.4, p, t, 0.001, 0.09); },
-    bow(v, p, tower) { const t = ac.currentTime;
-      tone(sfxBus, "triangle", jit(tower ? 160 : 230), 150, v * 0.18, p, t, 0.001, 0.12);
-      noise(sfxBus, "bandpass", 3500, 900, 2.5, v * 0.25, p, t + 0.01, 0.02, 0.16); },
-    // A musket: a sharp crack and a short rumble. A cannon: a deep boom
-    // that rolls on.
-    musket(v, p) { const t = ac.currentTime;
-      noise(sfxBus, "highpass", jit(1800), 900, 0.7, v * 0.7, p, t, 0.001, 0.08);
-      noise(sfxBus, "lowpass", jit(700), 150, 0.8, v * 0.5, p, t + 0.005, 0.003, 0.3);
-      tone(sfxBus, "sine", 140, 55, v * 0.35, p, t, 0.001, 0.12); },
+    melee(v, p, kind) { sample("melee", .27634*v, p, kind === 3 ? .9 : 1); },
+    bow(v, p, tower) { sample("bow", .12048*v, p, tower ? .9 : 1); },
+    musket(v, p) { sample("musket", .74279*v, p); },
     // An air-raid siren: a slow rising and falling wail.
     siren() { const t = ac.currentTime;
       const o = ac.createOscillator(); o.type = "sawtooth";
@@ -283,13 +267,7 @@ const Sfx = (() => {
       grains(4, 1730, .06, .008, .046);
       band(580, .14, .08, .063);
     },
-    deck(v, p) {
-      const { band, note } = texture(v, p);
-      note(92, 30, .83, .68);
-      band(2400, .68, .11);
-      band(495, .9, 1.55);
-      band(165, .82, 1.9, .106, .8, .08);
-    },
+    deck(v, p) { sample("deck", 1.01553190*v, p); },
     torpedo(v, p) {
       const { band, note, grains } = texture(v, p);
       band(296, .74, .39, 0, 1.8, .01, 80);
@@ -303,22 +281,9 @@ const Sfx = (() => {
       band(950, .5, .55, .03, .7, .036, 4900);
       band(4270, .28, .46, .15);
     },
-    waterHit(v, p) {
-      if (sample("water", .45*v, p, .85)) v *= .78;
-      const { band, note, grains } = texture(v, p);
-      band(625, .71, .64, 0, .65, .025, 2270);
-      band(3850, .29, .8, .15, .7, .062, 670);
-      grains(8, 2700, .11, .21, .35);
-      note(106, 32, .65, .56);
-    },
-    net(v, p) {
-      sample("water", .21*v, p, 1.28);
-      sample("earth", .06*v, p, .79, .08);
-    },
-    board(v, p, boarding) {
-      sample("wood", .18*v, p, boarding ? .86 : 1.14);
-      sample("water", .13*v, p, 1.15, .09);
-    },
+    waterHit(v, p) { sample("waterHit", .93489039*v, p); },
+    net(v, p) { sample("net", .16609244*v, p); },
+    board(v, p, boarding) { sample("board", .26928864*v, p, boarding === false ? 1.14 : 1); },
     runway(v, p, up) {
       const t = ac.currentTime;
       noise(sfxBus, "bandpass", up ? 320 : 1150, up ? 1650 : 280, .75, .24*v, p, t, .19, .84);
@@ -328,17 +293,8 @@ const Sfx = (() => {
       const t = ac.currentTime;
       for (let i=0; i<2; i++) tone(sfxBus, "sine", 610+i*200, 610+i*200, .065*v, p, t+i*.089, .006, .14);
     },
-    sink(v, p) {
-      sample("water", .36*v, p, .69, .23);
-      const { band, grains } = texture(v, p);
-      band(395, .57, 1.65, .18, .85, .23, 120);
-      band(2440, .3, 1.24, .32, .78, .18, 390);
-      grains(15, 240, .102, .41, .78, true);
-    },
-    cannon(v, p) { const t = ac.currentTime;
-      tone(sfxBus, "sine", 75, 32, v * 0.9, p, t, 0.002, 0.6);
-      noise(sfxBus, "lowpass", 500, 60, 0.7, v * 0.9, p, t, 0.004, 1.2);
-      noise(sfxBus, "bandpass", jit(1200), 400, 1, v * 0.4, p, t, 0.001, 0.12); },
+    sink(v, p) { sample("sink", .26042201*v, p); },
+    cannon(v, p) { sample("cannon", 1.33781*v, p); },
     // A bomb's falling whistle, and its blast: deeper and longer than a shell.
     whistle(v, p) { const t = ac.currentTime;
       tone(sfxBus, "sine", jit(1500, 0.05), 420, v * 0.12, p, t, 0.05, 0.6); },
@@ -363,10 +319,7 @@ const Sfx = (() => {
     death(v, p, horse) { const t = ac.currentTime;
       tone(sfxBus, "sawtooth", jit(horse ? 300 : 420), horse ? 120 : 180, v * 0.07, p, t, 0.01, 0.25);
       noise(sfxBus, "lowpass", 400, 120, 1, v * 0.5, p, t + 0.05, 0.005, 0.2); },
-    crumble(v, p) { const t = ac.currentTime;
-      noise(sfxBus, "lowpass", 900, 90, 0.8, v * 0.9, p, t, 0.02, 1.4);
-      tone(sfxBus, "sine", 70, 35, v * 0.6, p, t, 0.01, 0.9);
-      for (let k = 0; k < 6; k++) noise(sfxBus, "bandpass", jit(1200, 0.4), 800, 3, v * 0.3, p, t + 0.1 + Math.random() * 0.8, 0.002, 0.05); },
+    crumble(v, p) { sample("crumble", .94841*v, p); },
     // UI sounds are not positional.
     select() { const t = ac.currentTime; tone(uiBus, "sine", 880, 880, 0.12, 0, t, 0.002, 0.05); },
     command(kind) { const t = ac.currentTime;
@@ -385,15 +338,9 @@ const Sfx = (() => {
         tone(uiBus, "sine", f, f, 0.155, 0, at, 0.004, 0.78);
         tone(uiBus, "sine", f * 2.013, f * 2.006, 0.055, 0, at, 0.002, 0.32);
       }); },
-    horn() { const t = ac.currentTime;
-      for (const [f, d, dl] of [[196, 0.35, 0], [196, 0.7, 0.42]]) {
-        const o = ac.createOscillator(); o.type = "sawtooth"; o.frequency.value = f;
-        const lfo = ac.createOscillator(); lfo.frequency.value = 5; const lg = ac.createGain(); lg.gain.value = 3;
-        lfo.connect(lg); lg.connect(o.frequency);
-        const flt = ac.createBiquadFilter(); flt.type = "lowpass"; flt.frequency.value = 900;
-        o.connect(flt); flt.connect(out(uiBus, 0.3, 0, t + dl, 0.06, d));
-        o.start(t + dl); lfo.start(t + dl); o.stop(t + dl + d + 0.1); lfo.stop(t + dl + d + 0.1);
-      } },
+    horn() { uiClip("horn", .34751); },
+    satellite() { uiClip("satellite", .11076); },
+    page() { uiClip("page", .11421); },
     fanfare(won) { const t = ac.currentTime;
       const notes = won ? [392, 523, 659, 784, 1047] : [440, 415, 392, 330, 262];
       notes.forEach((f, k) => tone(uiBus, "triangle", f, f, 0.2, 0, t + k * 0.18, 0.01, k === notes.length - 1 ? 1.2 : 0.3)); },
