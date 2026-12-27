@@ -14,21 +14,35 @@ else
 fi
 mkdir -p dist
 python3 - <<'PY'
-import base64, re
+import base64, json, re, wave
+from pathlib import Path
 wasm = open("target/wasm32-unknown-unknown/release/rts.wasm", "rb").read()
 html = open("web/index.html", encoding="utf-8").read()
+# Group numbered takes (bow-1.wav, bow-2.wav, ...) for the Web Audio mixer.
+sounds = {}
+for path in sorted(Path("assets/sounds").glob("*.wav")):
+    with wave.open(str(path), "rb") as wav:
+        if wav.getparams()[:3] != (1, 2, 22050) or not wav.getnframes():
+            raise ValueError(f"{path} must be mono 16-bit PCM at 22050 Hz")
+        pcm = wav.readframes(wav.getnframes())
+    name = re.sub(r"-[0-9]+$", "", path.stem)
+    sounds.setdefault(name, []).append(base64.b64encode(pcm).decode())
+
 # Inline our own scripts (not the three.js one from the CDN).
 def inline(m):
     src = m.group(1)
     if "://" in src:
         return m.group(0)
-    return "<script>\n" + open("web/" + src, encoding="utf-8").read() + "\n</script>"
+    code = Path("web", src).read_text(encoding="utf-8")
+    if src == "foley.js":
+        code += "\nObject.assign(FOLEY, " + json.dumps(sounds, indent=2) + ");"
+    return "<script>\n" + code + "\n</script>"
 html = re.sub(r'<script src="([^"]+)"></script>', inline, html)
 html = html.replace("/*WASM_BASE64*/", base64.b64encode(wasm).decode())
 # What this build is, for replays and traces: the game's rules (a hash of the
 # wasm: the same hash plays a replay out the same), and the commit it was
 # built on (the build is committed after it, so this is its parent).
-import hashlib, json, subprocess
+import hashlib, subprocess
 def git(*a):
     try: return subprocess.run(["git", *a], capture_output=True, text=True, check=True).stdout.strip()
     except Exception: return ""

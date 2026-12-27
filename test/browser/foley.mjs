@@ -1,10 +1,19 @@
 // Run against the self-contained build with node test/browser/foley.mjs <path>.
 import assert from "node:assert/strict";
-import { pathToFileURL } from "node:url";
-import { browser } from "./lib.mjs";
+import { fileURLToPath } from "node:url";
+import { browser, URL0 } from "./lib.mjs";
 const b = await browser();
 try {
   const page = await b.newPage();
+  // Serve both files in memory. No relay, CDN or file:// access is needed.
+  const three = process.env.THREE_JS || fileURLToPath(new URL("./three.min.js", import.meta.url));
+  await page.route("**/*", route => {
+    const url = route.request().url();
+    if (url === URL0) return route.fulfill({ path: process.argv[2], contentType: "text/html" });
+    if (url.startsWith("https://cdn.jsdelivr.net/")) return route.fulfill({ path: three });
+    return route.fulfill({ status: 204 });
+  });
+  await page.routeWebSocket("**", ws => ws.close());
   const errors = [];
   page.on("pageerror", e => errors.push(e.message));
   await page.addInitScript(() => {
@@ -12,7 +21,7 @@ try {
     window.buses = [];
     const start = AudioBufferSourceNode.prototype.start;
     AudioBufferSourceNode.prototype.start = function(...args) {
-      if (this.buffer.sampleRate === 22050) samples.push(this.buffer);
+      if (this.buffer.sampleRate === 22050) samples.push(this);
       return start.apply(this,args);
     };
     const gain = AudioContext.prototype.createGain;
@@ -22,8 +31,9 @@ try {
       return g;
     };
   });
-  await page.goto(pathToFileURL(process.argv[2]).href);
+  await page.goto(URL0);
   await page.waitForFunction(() => typeof titleSpin !== "undefined" && titleSpin);
+  await page.evaluate(() => { window.render3d = () => {}; });
   await page.locator('#startScreen [role="tab"][data-tab="settings"]').click({timeout:30000});
   assert.equal(await page.locator("#startFarmSound").isVisible(),true);
   const report = await page.evaluate(async () => {
@@ -38,6 +48,21 @@ try {
     const x=E(i,F.x), y=E(i,F.y);
     centerOn(x,y); cam.x=x; cam.y=y;
     const check = (v, msg) => {if (!v) throw Error(msg)};
+    // Test the actual PCM reaching Web Audio, including which clip was chosen.
+    function expectTake(name, play, fixed=false) {
+      const start = samples.length;
+      play();
+      check(samples.length === start+1, name + " should play one sample");
+      const {buffer, playbackRate} = samples[start];
+      check(buffer.numberOfChannels === 1, name + " should be mono");
+      if (fixed) check(playbackRate.value === 1, name + " changed pitch");
+      const pcm = Int16Array.from(buffer.getChannelData(0), v => v*32768);
+      const bytes = new Uint8Array(pcm.buffer);
+      check(FOLEY[name].some(clip => {
+        const raw = atob(clip);
+        return raw.length === bytes.length && bytes.every((v,i) => raw.charCodeAt(i) === v);
+      }), name + " played the wrong clip");
+    }
     // Drive the real rig at 60 fps. A held pause must neither replay a
     // strike nor lose the return stroke.
     const actor={id:0,x,y,face:0,root:new THREE.Group(),job:"",residents:K.Farm};
@@ -72,12 +97,14 @@ try {
     }
     const before=samples.length;
     for(let k=0;k<5;k++) Sfx.at("chop",x,y,0);
-    const hits=samples.slice(before);
+    const hits=samples.slice(before).map(s => s.buffer);
     check(hits.length>=2 && hits.every((v,k)=>!k||v!==hits[k-1]),"repeated take");
     for(let k=0;k<150;k++) {
       Sfx.at("step",x,y,0);
       Sfx.at("mg",x,y,0);
     }
+    // The attack warning must still sound when the volley hits the voice cap.
+    expectTake("horn", () => Sfx.ui("horn"), true);
     Sfx.ui("queued");
     check(Sfx.played.queued>0,"UI suppressed");
     check(Sfx.played.mg>0 && Sfx.played.mg<20, "volley limit");
@@ -86,6 +113,18 @@ try {
     check(town<combat && combat<1,"mix hierarchy");
     await wait(1450);
     check(buses[2].gain.value>.9,"gain recovery");
+    for (const name of ["mine","bow","melee","cannon","crumble","hoof","musket","birds",
+                        "surf","net","board","deck","waterHit","sink"])
+      expectTake(name, () => Sfx.at(name,x,y,0));
+    const sim = W;
+    W = {...sim, satellite_on: () => 1, take_events: () => 0};
+    try { expectTake("satellite", handleEvents, true); } finally { W = sim; }
+    expectTake("page", toggleTech, true);
+    check(!$("techScreen").hidden, "tech tree did not open");
+    const opened = samples.length;
+    await wait(80); // Let the UI repeat guard expire before testing close.
+    toggleTech();
+    check($("techScreen").hidden && samples.length === opened, "tech tree should close silently");
     return {town,combat,recovered:buses[2].gain.value,samples:samples.length,shots:Sfx.played.mg};
   });
   console.log(report);
