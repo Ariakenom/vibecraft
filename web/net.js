@@ -198,7 +198,8 @@ const Net = {
 // --- Trace ---------------------------------------------------------------------
 // A recording of what multiplayer is doing, for finding out why a game feels
 // slow: one sample a second plus notable events. F8 shows it during a game,
-// and "Copy trace" puts the whole recording on the clipboard as JSON.
+// and "Copy trace" puts the whole recording on the clipboard as JSON. The end
+// screen offers it as a file.
 // Where a frame's time goes on the page, part by part, for the trace:
 // `t = Prof.add("name", t)` adds the time since `t` to that part.
 const Prof = {

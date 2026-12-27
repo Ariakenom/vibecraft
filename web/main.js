@@ -2970,6 +2970,7 @@ function toggleTrace(show = $("netTrace").hidden) {
   renderTrace();
 }
 $("netBtn").onclick = () => { $("menuScreen").hidden = true; if (paused && !mp) togglePause(); toggleTrace(true); };
+$("traceDlBtn").onclick = () => downloadText(Trace.dump(), Date.now(), "trace", "json");
 $("netTraceClose").onclick = () => toggleTrace(false);
 $("netTraceCopy").onclick = () => {
   const text = Trace.dump(), btn = $("netTraceCopy");
@@ -3153,6 +3154,7 @@ function showEndStats(opts = {}) {
   $("againBtn").textContent = opts.watching ? "Stop watching" : "Main menu";
   $("replayBtn").hidden = !Rec.replay;
   $("replayDlBtn").hidden = !Rec.replay;
+  $("traceDlBtn").hidden = !!opts.watching || !Trace.samples.length; // (it stands still from here: the game has stopped)
   $("endScreen").hidden = false;
 }
 
@@ -4239,10 +4241,14 @@ async function saveGame() {
 }
 
 function downloadSave(save, kind = "") {
-  const d = new Date(save.saved), pad = v => String(v).padStart(2, "0");
-  const name = `vibecraft-${kind ? kind + "-" : ""}${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.vibecraft`;
+  downloadText(JSON.stringify(save), save.saved, kind, "vibecraft");
+}
+// Download a file named after what it is and when it's from.
+function downloadText(text, when, kind, ext) {
+  const d = new Date(when), pad = v => String(v).padStart(2, "0");
+  const name = `vibecraft-${kind ? kind + "-" : ""}${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.${ext}`;
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(save)], { type: "application/json" }));
+  a.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
   a.download = name;
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);

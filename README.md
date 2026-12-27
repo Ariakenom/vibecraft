@@ -326,7 +326,9 @@ Press F8, or Net, during a game. It shows:
   the browser reports it (Chrome, Edge), memory freed at that moment and
   long tasks are recorded too.
 
-"Copy trace" copies a second-by-second recording as JSON, for debugging.
+"Copy trace" copies a second-by-second recording (the last 20 minutes) as
+JSON, for debugging. When the game is over, "Download trace" on the end
+screen saves the same as a file.
 
 ### Messages
 

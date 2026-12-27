@@ -832,8 +832,9 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
       <table class="stats" id="endStats"></table>
       <div class="row">
         <button class="go" id="againBtn">Main menu</button>
-        <button class="ghost" id="replayBtn" hidden>Watch the replay</button>
-        <button class="ghost" id="replayDlBtn" hidden title="A .vibecraft file you can keep, send, or open with Load from a file">Download the replay</button>
+        <button class="ghost" id="replayBtn" hidden>Watch replay</button>
+        <button class="ghost" id="replayDlBtn" hidden title="A .vibecraft file you can keep, send, or open with Load from a file">Download replay</button>
+        <button class="ghost" id="traceDlBtn" hidden title="Frame times and network details of this game (its last 20 minutes), for finding out why it felt slow">Download trace</button>
       </div>
     </div>
   </div>
@@ -1651,7 +1652,8 @@ const Net = {
 // --- Trace ---------------------------------------------------------------------
 // A recording of what multiplayer is doing, for finding out why a game feels
 // slow: one sample a second plus notable events. F8 shows it during a game,
-// and "Copy trace" puts the whole recording on the clipboard as JSON.
+// and "Copy trace" puts the whole recording on the clipboard as JSON. The end
+// screen offers it as a file.
 // Where a frame's time goes on the page, part by part, for the trace:
 // `t = Prof.add("name", t)` adds the time since `t` to that part.
 const Prof = {
@@ -9036,7 +9038,7 @@ function iconEl(k, owner, px) {
 
 // This build (filled in by build.sh; null when the page runs unbuilt), and
 // the commit the server says it deployed (fetched at start, live site only).
-const BUILD_INFO = {"sim": "019cc3a3faed", "base": "6adca653b0"};
+const BUILD_INFO = {"sim": "019cc3a3faed", "base": "783ff6c21a"};
 let deployedCommit = null;
 // (Only where a server writes version.txt: the live site, over https.)
 if (location.protocol === "https:" && !/claude\.ai|claudeusercontent/.test(location.hostname)) try { fetch("version.txt?t=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.text() : "").then(t => { const c = t.trim().split(/\s+/)[0]; if (/^[0-9a-f]{7,40}$/.test(c)) deployedCommit = c; }).catch(() => {}); } catch { /* no fetch here */ }
@@ -12989,6 +12991,7 @@ function toggleTrace(show = $("netTrace").hidden) {
   renderTrace();
 }
 $("netBtn").onclick = () => { $("menuScreen").hidden = true; if (paused && !mp) togglePause(); toggleTrace(true); };
+$("traceDlBtn").onclick = () => downloadText(Trace.dump(), Date.now(), "trace", "json");
 $("netTraceClose").onclick = () => toggleTrace(false);
 $("netTraceCopy").onclick = () => {
   const text = Trace.dump(), btn = $("netTraceCopy");
@@ -13172,6 +13175,7 @@ function showEndStats(opts = {}) {
   $("againBtn").textContent = opts.watching ? "Stop watching" : "Main menu";
   $("replayBtn").hidden = !Rec.replay;
   $("replayDlBtn").hidden = !Rec.replay;
+  $("traceDlBtn").hidden = !!opts.watching || !Trace.samples.length; // (it stands still from here: the game has stopped)
   $("endScreen").hidden = false;
 }
 
@@ -14258,10 +14262,14 @@ async function saveGame() {
 }
 
 function downloadSave(save, kind = "") {
-  const d = new Date(save.saved), pad = v => String(v).padStart(2, "0");
-  const name = `vibecraft-${kind ? kind + "-" : ""}${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.vibecraft`;
+  downloadText(JSON.stringify(save), save.saved, kind, "vibecraft");
+}
+// Download a file named after what it is and when it's from.
+function downloadText(text, when, kind, ext) {
+  const d = new Date(when), pad = v => String(v).padStart(2, "0");
+  const name = `vibecraft-${kind ? kind + "-" : ""}${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.${ext}`;
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(save)], { type: "application/json" }));
+  a.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
   a.download = name;
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
