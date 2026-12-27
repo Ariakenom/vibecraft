@@ -49,7 +49,7 @@ them of the houses' own era (`house_own_goods`), then upgraded.
 | Fertile | 2 | 8–12 tiles | 25–33 tiles | 23–33 tiles | 25–37 tiles |
 | Forest | 2 | 11–12 tiles | 11–11 tiles | 11–11 tiles | 11–14 tiles |
 | Stone | 1 | 10–13 tiles | 23–33 tiles | 22–37 tiles | 25–37 tiles |
-| Game | 2 | 9–11 tiles | 25–30 tiles | 25–30 tiles | 23–33 tiles |
+| Game | 2 | 9–11 tiles | 25–30 tiles | 25–32 tiles | 23–33 tiles |
 
 ## Gunpowder: 6 Townhouse
 
@@ -89,8 +89,8 @@ them of the houses' own era (`house_own_goods`), then upgraded.
 | Fertile | 1 | 8–12 tiles | 25–33 tiles | 23–33 tiles | 25–37 tiles |
 | Forest | 2 | 11–12 tiles | 11–11 tiles | 11–11 tiles | 11–14 tiles |
 | Stone | 3 | 10–13 tiles | 23–33 tiles | 22–37 tiles | 25–37 tiles |
-| Game | 1 | 9–11 tiles | 25–30 tiles | 25–30 tiles | 23–33 tiles |
-| Clay | 3 | 11–25 tiles | 38–59 tiles | 23–38 tiles | 28–59 tiles |
+| Game | 1 | 9–11 tiles | 25–30 tiles | 25–32 tiles | 23–33 tiles |
+| Clay | 3 | 11–25 tiles | 38–59 tiles | 23–46 tiles | 28–59 tiles |
 | Hills | 1 | 17–24 tiles | 33–57 tiles | 22–50 tiles | 34–63 tiles |
 | Fish | 2 | 19–20 tiles | 25–25 tiles | 8–29 tiles | 12–31 tiles |
 
@@ -132,8 +132,8 @@ them of the houses' own era (`house_own_goods`), then upgraded.
 | Fertile | 1 | 8–12 tiles | 25–33 tiles | 23–33 tiles | 25–37 tiles |
 | Forest | 1 | 11–12 tiles | 11–11 tiles | 11–11 tiles | 11–14 tiles |
 | Stone | 2 | 10–13 tiles | 23–33 tiles | 22–37 tiles | 25–37 tiles |
-| Game | 1 | 9–11 tiles | 25–30 tiles | 25–30 tiles | 23–33 tiles |
-| Clay | 2 | 11–25 tiles | 38–59 tiles | 23–38 tiles | 28–59 tiles |
+| Game | 1 | 9–11 tiles | 25–30 tiles | 25–32 tiles | 23–33 tiles |
+| Clay | 2 | 11–25 tiles | 38–59 tiles | 23–46 tiles | 28–59 tiles |
 | Fish | 1 | 19–20 tiles | 25–25 tiles | 8–29 tiles | 12–31 tiles |
 
 ## Modern: 10 Apartment
@@ -183,10 +183,10 @@ them of the houses' own era (`house_own_goods`), then upgraded.
 |---|--:|--:|--:|--:|--:|
 | Fertile | 1 | 8–12 tiles | 25–33 tiles | 23–33 tiles | 25–37 tiles |
 | Forest | 1 | 11–12 tiles | 11–11 tiles | 11–11 tiles | 11–14 tiles |
-| Game | 1 | 9–11 tiles | 25–30 tiles | 25–30 tiles | 23–33 tiles |
-| Iron | 1 | 16–21 tiles | 33–60 tiles | 24–45 tiles | 30–52 tiles |
+| Game | 1 | 9–11 tiles | 25–30 tiles | 25–32 tiles | 23–33 tiles |
+| Iron | 1 | 16–21 tiles | 33–60 tiles | 24–63 tiles | 30–52 tiles |
 | Hills | 1 | 17–24 tiles | 33–57 tiles | 22–50 tiles | 34–63 tiles |
-| Coal | 1 | 12–36 tiles | 85–92 tiles (none by land on 1 of 6 maps) | 35–61 tiles (none by land on 2 of 6 maps) | 39–81 tiles |
+| Coal | 1 | 12–36 tiles | 85–92 tiles (none by land on 1 of 6 maps) | 27–65 tiles | 39–81 tiles |
 | Fish | 1 | 19–20 tiles | 25–25 tiles | 8–29 tiles | 12–31 tiles |
 
 ## Atomic: 12 TowerBlock
@@ -235,5 +235,5 @@ them of the houses' own era (`house_own_goods`), then upgraded.
 |---|--:|--:|--:|--:|--:|
 | Fertile | 1 | 8–12 tiles | 25–33 tiles | 23–33 tiles | 25–37 tiles |
 | Stone | 1 | 10–13 tiles | 23–33 tiles | 22–37 tiles | 25–37 tiles |
-| Game | 1 | 9–11 tiles | 25–30 tiles | 25–30 tiles | 23–33 tiles |
-| Bauxite | 1 | 16–30 tiles | 127–131 tiles (none by land on 3 of 6 maps) | 49–65 tiles (none by land on 2 of 6 maps) | 43–86 tiles |
+| Game | 1 | 9–11 tiles | 25–30 tiles | 25–32 tiles | 23–33 tiles |
+| Bauxite | 1 | 16–30 tiles | 127–131 tiles (none by land on 3 of 6 maps) | 34–65 tiles | 43–86 tiles |

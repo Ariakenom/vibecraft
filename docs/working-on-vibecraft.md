@@ -159,6 +159,18 @@ run as `cargo test --release <name> -- --ignored --nocapture`:
   `VC_MINUTES`, `VC_TURNS`), `diag_phases` (what the houses wait for),
   `diag_turns`, `diag_goods`, `diag_opening`, `diag_tick_time`,
   `watch_the_ai`.
+- `ai_duel`: is a change to the computer any stronger? One side plays the new
+  way (`trial` in ai.rs), the other the old, sides swapped, 4 minutes for 12
+  Skirmish maps. Reaching the eras sooner isn't playing better, and sensible
+  ideas often aren't. Tried in December 2026 and dropped: sending crews home
+  from raiders (won 6, lost 18), waiting until the army is full before
+  attacking (6, 18), attacking every 70 s instead of 110 (7, 14), a bigger
+  army (30% or 40% of the people), holding the army back when outnumbered,
+  swapping old soldiers for new ones, and more farms (all about even).
+- On the World and the Globe, barbarian camps guard each town's coal and oil,
+  so measure with attacks: `VC_FIGHT=1 VC_MODE=3` for `ai_stalls`, which also
+  shows the armies, the losses and the nearest coal. `diag_deaths` shows what
+  one town loses and to whom.
 - The AI writes its reasons with `ailog!`, off in the game
   (`ai_log_start` / `ai_log_take` in tests).
 - The benchmark is deterministic but chaotic: one small change moves
