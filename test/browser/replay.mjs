@@ -1,6 +1,7 @@
 // Single player: surrender, watch the rest, and the replay reproduces the
 // game exactly (forwards, and jumping back to a keyframe).
 import { browser, open, check, failed, sleep } from "./lib.mjs";
+import fs from "fs";
 const b = await browser();
 const p = await open(b);
 await p.waitForFunction(() => roomCode && room);
@@ -58,7 +59,10 @@ check(await p.evaluate(() => W.state_of(1) === 5 && running), "the computers pla
 // Leave: end screen with the replay
 await p.click("#obsExit");
 await p.waitForSelector("#endScreen:not([hidden])");
-check(await p.evaluate(() => $("endTitle").textContent === "Surrendered" && !$("replayBtn").hidden), "end screen: Surrendered, with Watch the replay");
+check(await p.evaluate(() => $("endTitle").textContent === "Surrendered" && !$("replayBtn").hidden), "end screen: Surrendered, with Watch replay");
+const [traceFile] = await Promise.all([p.waitForEvent("download"), p.click("#traceDlBtn")]);
+const trace = JSON.parse(fs.readFileSync(await traceFile.path(), "utf8"));
+check(/^vibecraft-trace-[\d-]+\.json$/.test(traceFile.suggestedFilename()) && trace.samples.length > 0 && trace.info.role === "single player", `the trace downloads from the end screen (${traceFile.suggestedFilename()}, ${trace.samples.length} seconds)`);
 await p.waitForFunction(() => readReplays().length === 1);
 check(await p.evaluate(() => readReplays()[0].log.length === 5 && readReplays()[0].z === true), "the replay is kept in the browser, compressed");
 await p.click("#replayBtn");
