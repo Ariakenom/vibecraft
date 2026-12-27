@@ -63,6 +63,10 @@ The filename gives the effect name. Numbered takes such as `bow-1.wav` and
 `bow-2.wav` alternate without immediate repeats. Set playback levels in
 `web/audio.js` and run `./build.sh` to embed the clips in the game.
 
+`net`, `deck`, `waterHit` and `sink` are made by `assets/harbor.py`, partly from
+the recordings in `assets/harbor/`. To change them, edit
+the script and run `python3 assets/harbor.py assets/harbor assets/sounds`.
+
 ## How the pieces fit
 
 **The simulation is Rust and owns all game state.** `Game::tick` advances
