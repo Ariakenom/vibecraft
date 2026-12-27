@@ -16,7 +16,7 @@ const Sfx = (() => {
   const farms = ["Field recording", "Heavy loam", "Wet earth", "Light rake"];
   let farm = 0, townBus, battleBus, currentBus;
   const gathering = new Set(["net", "till", "brush", "chop", "mine", "mill", "hunt", "forage"]);
-  const town = new Set([...gathering, "step", "hoof", "birds", "surf", "hammer", "buildStrike"]);
+  const town = new Set([...gathering, "step", "hoof", "birds", "surf", "hammer", "buildStrike", "timber"]);
   function setFarm(index, save = true) {
     if (!Number.isInteger(index) || !farms[index]) return;
     farm = index;
@@ -228,6 +228,12 @@ const Sfx = (() => {
       noise(sfxBus, "bandpass", jit(760), 2250, .54, .24*v, p, t+.018, .035, .185);
       noise(sfxBus, "bandpass", jit(2100), 650, .8, .12*v, p, t+.085, .022, .14);
     },
+    // One side of a scaffold landing flat: a clatter of poles on a soft thump.
+    timber(v, p) { const t = ac.currentTime;
+      sample("wood", .3*v, p, .72);
+      sample("wood", .18*v, p, .95, .07);
+      noise(sfxBus, "lowpass", jit(420), 110, .7, .4*v, p, t, .004, .19);
+      tone(sfxBus, "sine", jit(96), 48, .24*v, p, t, .003, .15); },
     buildStrike(v, p) { S.hammer(v * .22, p); },
     hammer(v, p) { const t = ac.currentTime;
       tone(sfxBus, "square", jit(420), 260, v * 0.12, p, t, 0.001, 0.05);

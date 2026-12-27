@@ -1007,7 +1007,7 @@ const Sfx = (() => {
   const farms = ["Field recording", "Heavy loam", "Wet earth", "Light rake"];
   let farm = 0, townBus, battleBus, currentBus;
   const gathering = new Set(["net", "till", "brush", "chop", "mine", "mill", "hunt", "forage"]);
-  const town = new Set([...gathering, "step", "hoof", "birds", "surf", "hammer", "buildStrike"]);
+  const town = new Set([...gathering, "step", "hoof", "birds", "surf", "hammer", "buildStrike", "timber"]);
   function setFarm(index, save = true) {
     if (!Number.isInteger(index) || !farms[index]) return;
     farm = index;
@@ -1219,6 +1219,12 @@ const Sfx = (() => {
       noise(sfxBus, "bandpass", jit(760), 2250, .54, .24*v, p, t+.018, .035, .185);
       noise(sfxBus, "bandpass", jit(2100), 650, .8, .12*v, p, t+.085, .022, .14);
     },
+    // One side of a scaffold landing flat: a clatter of poles on a soft thump.
+    timber(v, p) { const t = ac.currentTime;
+      sample("wood", .3*v, p, .72);
+      sample("wood", .18*v, p, .95, .07);
+      noise(sfxBus, "lowpass", jit(420), 110, .7, .4*v, p, t, .004, .19);
+      tone(sfxBus, "sine", jit(96), 48, .24*v, p, t, .003, .15); },
     buildStrike(v, p) { S.hammer(v * .22, p); },
     hammer(v, p) { const t = ac.currentTime;
       tone(sfxBus, "square", jit(420), 260, v * 0.12, p, t, 0.001, 0.05);
@@ -5947,31 +5953,28 @@ function assembleSite(o, progress, hit) {
 // Fixed-height bays share one mesh. Only the footprint depends on the
 // building size. Reveal the rails, braces and rungs just ahead of the walls.
 const BAY_HEIGHT = 1.25, BAY_COUNT = 3;
+// One side of the frame, k quarter turns round from +z.
+function siteSide(m, k) {
+  const height = BAY_HEIGHT * BAY_COUNT;
+  const put = (geo, color, x, y, z) => m.add(geo.translate(x, y, z).rotateY(k * Math.PI / 2), color);
+  for (const end of [-1,1]) put(box(.029,height,.029), DARKWOOD, end*.49, height/2, .49);
+  for (let bay=0; bay<BAY_COUNT; bay++) {
+    const base = bay*BAY_HEIGHT;
+    const angle = (k<2 ? 1 : -1) * (bay%2 ? -1 : 1) * Math.atan2(.99,.98);
+    put(box(Math.hypot(.98,.99),.031,.022).rotateZ(angle), "#d8aa6d", 0,base+.575,.504);
+    for (const y of [.48,1.07]) put(box(1.02,.049,.068), WOOD, 0,base+y,.49);
+    if (k%2 === 0) for (const z of [.444,.491]) put(box(1.05,.026,.043), "#c39158", 0,base+1.11,z);
+  }
+  if (k) return;
+  // The ladder, on the front.
+  for (const side of [-1,1]) put(box(.019,height,.023), DARKWOOD, .24+side*.074, height/2, .538);
+  for (let i=0; i<8*BAY_COUNT; i++)
+    put(box(.16,.022,.021), "#e4b372", .24,(i+.5)*BAY_HEIGHT/8,.548);
+}
 function siteFrame(size) {
   if (!R3.siteGeo) {
-    const m = new Model(), height = BAY_HEIGHT * BAY_COUNT;
-    for (const side of [-1,1]) {
-      for (const end of [-1,1])
-        m.add(box(.029,height,.029), DARKWOOD, side*.49, height/2, end*.49);
-      m.add(box(.019,height,.023), DARKWOOD, .24+side*.074, height/2, .538);
-    }
-    for (let bay=0; bay<BAY_COUNT; bay++) {
-      const base = bay*BAY_HEIGHT;
-      for (const side of [-1,1]) {
-        const angle = side * (bay%2 ? -1 : 1) * Math.atan2(.99,.98);
-        const length = Math.hypot(.98,.99);
-        m.add(box(length,.031,.022).rotateZ(angle), "#d8aa6d", 0,base+.575,side*.504);
-        m.add(box(.022,.031,length).rotateX(angle), "#d8aa6d", side*.504,base+.575,0);
-        for (const y of [.48,1.07]) {
-          m.add(box(1.02,.049,.068), WOOD, 0,base+y,side*.49);
-          m.add(box(.068,.049,1.02), WOOD, side*.49,base+y,0);
-        }
-        for (const z of [.444,.491])
-          m.add(box(1.05,.026,.043), "#c39158", 0,base+1.11,side*z);
-      }
-      for (let i=1;i<=8;i++)
-        m.add(box(.16,.022,.021), "#e4b372", .24,base+(i-.5)*BAY_HEIGHT/8,.548);
-    }
+    const m = new Model();
+    for (let k=0; k<4; k++) siteSide(m, k);
     R3.siteGeo = m.build();
   }
   const frame = new THREE.Mesh(R3.siteGeo, entMat);
@@ -5982,7 +5985,6 @@ function siteFrame(size) {
 
 function assembleFrame(frame, siteTop) {
   frame.finalHeight = Math.min(BAY_HEIGHT*BAY_COUNT, siteTop+.42);
-  frame.removal = 0;
   setScaffoldHeight(frame, frame.finalHeight);
 }
 
@@ -5992,14 +5994,290 @@ function setScaffoldHeight(frame, height) {
   frame.customDepthMaterial = layer.depth;
 }
 
-// Uncover the finished building from the roof down. Start at the last
-// visible course, even if the final simulation step skipped several courses.
-function dismantleFrame(frame, dt) {
-  const duration = .55 + frame.finalHeight*.16;
-  frame.removal = Math.min(1, frame.removal + dt/duration);
-  if (frame.removal >= 1) return true;
-  setScaffoldHeight(frame, frame.finalHeight * (1-smooth(frame.removal)));
+// --- A building finished -----------------------------------------------------
+// The four sides of the scaffold tip over outward, land flat in the dust and
+// sink away, and what they uncover does something of its own: a home's
+// windows light up one by one, a military building's flag runs up its pole, a
+// works shudders and blows its first smoke, a mill's sails get going, and
+// anything else settles onto its ground. All of it only drawing.
+const FINISH_FROM = 70;      // no show from farther off than this (cam.dist)
+const REVEAL = .5;           // seconds until the building's own part starts
+let FINISH_OF = null;
+function finishOf(kind) {
+  FINISH_OF ??= (() => {
+    const m = {};
+    for (const k of [K.Barracks, K.Range, K.Stable, K.Tower, K.SiegeWorkshop, K.TankWorks, K.Airfield, K.AirDefense,
+      K.MissileSilo, K.DrillGround, K.Blacksmith]) m[k] = "flag";
+    for (const k of [K.Brickworks, K.Bakery, K.Brewery, K.Kiln, K.Stoneworks, K.Sawmill, K.PowderMill, K.SaltpeterWorks, K.Printer,
+      K.SteelMill, K.ExplosivesWorks, K.Cannery, K.CoalMine, K.CoalYard, K.Press, K.Factory, K.OilWell, K.BauxiteMine, K.PowerPlant,
+      K.HaberBosch, K.RadioFactory, K.UraniumMine, K.Reactor, K.CarPlant, K.TvPlant]) m[k] = "works";
+    m[K.Farm] = "mill";
+    return m;
+  })();
+  return stat(kind, 10) >= 0 ? "home" : FINISH_OF[kind] || "settle";
+}
+
+function sitePanel(k) {
+  R3.panelGeos ??= [0,1,2,3].map(i => {
+    // Built standing on its own turn of the frame, stored facing +z with its foot at the origin.
+    const m = new Model(); siteSide(m, i);
+    return m.build().rotateY(-i * Math.PI / 2).translate(0, 0, -.49);
+  });
+  return R3.panelGeos[k];
+}
+
+// Would a side `height` long, falling out from (x, z) along (dx, dz), land on
+// another building? Then it drops straight down instead.
+function panelBlocked(o, x, z, dx, dz, half, height) {
+  for (const q of R3.objs.values()) {
+    if (q === o || !isBld(q.kind)) continue;
+    const r = stat(q.kind, 6) / 2, ex = q.x - x, ez = q.y - z;
+    const along = ex*dx + ez*dz, across = Math.abs(ex*dz - ez*dx);
+    if (along > -r && along < height + r && across < half + r - .1) return true;
+  }
   return false;
+}
+
+function startFinish(o) {
+  if (o.finish) endFinish(o);
+  const size = o.frame.scale.x, H = o.frame.finalHeight, turn = o.root.rotation.y;
+  const f = o.finish = { t: 0, type: finishOf(o.kind), size, spin: 0, panels: [], cleared: false, puffs: 0 };
+  // Small buildings are quicker: they're put up by the dozen.
+  f.pace = stat(o.kind, 6) >= 3 || o.kind === K.TowerBlock ? 1 : 1.35;
+  for (let k = 0; k < 4; k++) {
+    const mesh = new THREE.Mesh(sitePanel(k), o.frame.material);
+    mesh.customDepthMaterial = o.frame.customDepthMaterial;
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.rotation.order = "YXZ";
+    mesh.rotation.y = k * Math.PI / 2;
+    mesh.scale.set(size, 1, size);
+    const a = turn + k*Math.PI/2, dx = Math.sin(a), dz = Math.cos(a), out = .49*size;
+    mesh.position.set(Math.sin(k*Math.PI/2)*out, 0, Math.cos(k*Math.PI/2)*out);
+    const x = o.x + dx*out, z = o.y + dz*out;
+    // Lie along the ground: up or down the slope to where the top lands.
+    const rise = groundAt(x + dx*H, z + dz*H) + .05 - o.baseY;
+    mesh.userData.fall = { x, z, dx, dz, landed: false, delay: k * .08,
+      down: panelBlocked(o, x, z, dx, dz, size/2, H) ? 0 : Math.PI/2 - Math.max(-.5, Math.min(.7, Math.atan2(rise, H))) };
+    o.root.add(mesh);
+    f.panels.push(mesh);
+  }
+  f.height = H;
+  f.fall = .42 + .1*H;
+  if (f.type === "home") f.glow = windowGlow(o);
+  if (f.type === "flag") hoist(o, f);
+}
+
+function updateFinish(o, dt) {
+  const f = o.finish;
+  f.t += dt * f.pace;
+  let lying = false;
+  for (const mesh of f.panels) {
+    const d = mesh.userData.fall, t = f.t - d.delay;
+    if (t <= 0) { lying = true; continue; }
+    const p = Math.min(1, t / f.fall);
+    if (!d.down) {
+      // No room to fall outward.
+      mesh.position.y = -f.height * p*p;
+      if (!d.landed) { d.landed = true; fxPanelDust(d, f.size, .25); }
+      mesh.visible = p < 1;
+      if (p < 1) lying = true;
+      continue;
+    }
+    // Slow off the balance point, fast at the end, one small bounce.
+    const after = t - f.fall, bounce = after > 0 && after < .2 ? Math.sin(after/.2*Math.PI) * .045 : 0;
+    mesh.rotation.x = d.down * Math.pow(p, 2.4) - bounce;
+    if (p === 1 && !d.landed) {
+      d.landed = true;
+      fxPanelDust(d, f.size, f.height);
+      Sfx.at("timber", o.x, o.y, 70);
+    }
+    const sink = smooth((after - .5) / .55);
+    mesh.position.y = -sink * (.14 + .1*f.size);
+    mesh.visible = sink < 1;
+    if (sink < 1) lying = true;
+  }
+  const t = f.t - REVEAL;
+  if (t > 0) f.done = finishPart(o, f, t);
+  if (!lying && f.done) endFinish(o);
+}
+
+// The building's own part, t seconds in. True once it's over.
+function finishPart(o, f, t) {
+  const body = o.body;
+  if (f.type === "works") {
+    // Machines catch, shake the place, and run smooth.
+    const shake = smooth(t/.12) * (1 - smooth((t-.45)/.6));
+    body.position.x = Math.sin(t*71) * .014 * shake;
+    body.position.z = Math.sin(t*59 + 1) * .011 * shake;
+    body.scale.y = 1 + Math.sin(t*47) * .012 * shake;
+    firstSmoke(o, f, t - .15, 9, 1);
+    return t > 1.3;
+  }
+  if (f.type === "home") {
+    if (f.glow) lightWindows(f.glow, t);
+    firstSmoke(o, f, t - .5, 4, .5);
+    return t > GLOW_TIME;
+  }
+  if (f.type === "flag") {
+    // Hand over hand up the pole, furled, then the wind takes it.
+    const up = Math.min(1, t / .95), pulls = up + Math.sin(up*Math.PI*6) * .022 * (1-up);
+    const open = smooth((t-.8)/.3), snap = t > .8 ? Math.sin((t-.8)*21) * Math.exp(-(t-.8)*6) * .22 : 0;
+    if (f.flag) poseFlag(f.flag, pulls, .13 + .87*open + snap);
+    return t > 1.7;
+  }
+  if (f.type === "mill") {
+    f.spin = smooth(t/2.4) * (1 + .35*Math.sin(Math.min(1, t/2.4)*Math.PI));
+    return t > 2.4;
+  }
+  // Set down on its ground: a small squash and one rebound.
+  const s = Math.exp(-t*6.5) * Math.sin(t*17) * .07;
+  body.scale.set(1 + s*.5, 1 - s, 1 + s*.5);
+  return t > .8;
+}
+
+function endFinish(o) {
+  const f = o.finish;
+  for (const mesh of f.panels) o.root.remove(mesh);
+  if (f.glow) { o.root.remove(f.glow.mesh); f.glow.mesh.geometry.dispose(); }
+  if (f.flag) { o.root.remove(f.flag.mesh); f.flag.mesh.geometry.dispose(); o.body.geometry = f.flag.whole; }
+  o.body.position.set(0, 0, 0);
+  o.body.scale.set(1, 1, 1);
+  o.finish = null;
+}
+
+// Dust rolls out from under a side as it lands, and a few splinters jump.
+function fxPanelDust(d, size, height) {
+  if (!fxSeen(d.x, d.z)) return;
+  const n = Math.round(5 + size*height*1.1);
+  for (let i = 0; i < n; i++) {
+    const along = fxRnd(.1, 1) * height, side = Math.random() < .5 ? -1 : 1, across = side * size * fxRnd(.35, .55);
+    const x = d.x + d.dx*along + d.dz*across, z = d.z + d.dz*along - d.dx*across, h = groundAt(x, z);
+    const vx = d.dz*side*fxRnd(.5, 1.5) + d.dx*fxRnd(.2, .9), vz = -d.dx*side*fxRnd(.5, 1.5) + d.dz*fxRnd(.2, .9);
+    Fx.add(0, x, h + .05, z, vx, fxRnd(.15, .6), vz, fxRnd(500, 1000), .07, fxRnd(.16, .32), fxOnWater(x, z) ? FX_FOAM : FX_DUST, 0, 3);
+    if (i % 4 === 0) Fx.add(1, x, h + .1, z, vx*.6, fxRnd(1, 2.2), vz*.6, fxRnd(600, 1000), .06, .05, FX_WOOD, 9.8, .5);
+  }
+}
+
+// The first smoke out of the chimney, n puffs in quick succession.
+function firstSmoke(o, f, t, n, big) {
+  const ch = GFX.smoke && chimneyOf(o.kind);
+  if (!ch) return;
+  const p = o.root.position;
+  for (; f.puffs < n && t > f.puffs * .07; f.puffs++)
+    Fx.add(0, p.x + ch[0], p.y + ch[1], p.z + ch[2], fxRnd(-.1, .35), fxRnd(.8, 1.7), fxRnd(-.1, .25),
+      fxRnd(900, 1700), .08*big, fxRnd(.24, .4)*big, FX_SMOKE, -.1, 1.3);
+}
+
+// Window panes are found by their paint (dark blue-green, upright), so every
+// model has them without marking them in Blender. Each pane keeps a time of
+// its own to light, the lower floors first.
+const GLOW_TIME = 2.5;
+const paneCache = new Map();
+let glowMat = null;
+function windowPanes(kind) {
+  const m = glbModels?.[glbName(kind)];
+  if (!m) return null; // (the "Simple" models have no panes to speak of)
+  if (paneCache.has(kind)) return paneCache.get(kind);
+  let out = null;
+  const pos = m.geo.attributes.position.array, nor = m.geo.attributes.normal.array, col = m.geo.attributes.color.array;
+  const ix = m.geo.index?.array, n = ix ? ix.length : pos.length / 3, top = m.geo.boundingBox.max.y;
+  const pts = [], when = [], gain = [];
+  for (let t = 0; t < n; t += 3) {
+    const v = [0,1,2].map(k => ix ? ix[t+k] : t+k);
+    if (!v.every(i => !m.team[i] && Math.abs(nor[i*3+1]) < .2 && col[i*3+2] > col[i*3]*1.6 && col[i*3+1] > col[i*3]*1.2)) continue;
+    // One time for a whole window: the wall it's in, its floor and its place
+    // along it. (Measured by the triangle's box, the same for both halves.)
+    const lo = [0,1,2].map(k => Math.min(...v.map(i => pos[i*3+k]))), hi = [0,1,2].map(k => Math.max(...v.map(i => pos[i*3+k])));
+    const c = lo.map((x, k) => (x + hi[k]) / 2), big = Math.hypot(hi[0]-lo[0], hi[1]-lo[1], hi[2]-lo[2]) > .55;
+    const side = Math.round(Math.atan2(nor[v[0]*3], nor[v[0]*3+2]) * 2), floor = Math.round(c[1]*3.5);
+    const at = big ? 0 : Math.round((Math.abs(nor[v[0]*3]) > .7 ? c[2] : c[0]) * 4);
+    const delay = .55*c[1]/top + .5*hash2(floor*7 + side, at*13 + 5);
+    // (Pale glass, and a whole wall of it, only takes the tint.)
+    const take = big ? .3 : col[v[0]*3+2] > .1 ? .42 : 1;
+    gain.push(take, take, take);
+    for (const i of v) {
+      for (let k = 0; k < 3; k++) pts.push(pos[i*3+k] + nor[i*3+k]*.004);
+      when.push(delay);
+    }
+  }
+  if (pts.length) out = { pts: new Float32Array(pts), when, gain };
+  paneCache.set(kind, out);
+  return out;
+}
+function windowGlow(o) {
+  const panes = windowPanes(o.kind);
+  if (!panes) return null;
+  glowMat ??= withFow(new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, fog: false }));
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute("position", new THREE.BufferAttribute(panes.pts, 3));
+  geo.setAttribute("color", new THREE.BufferAttribute(new Float32Array(panes.pts.length), 3));
+  const mesh = new THREE.Mesh(geo, glowMat);
+  o.root.add(mesh);
+  return { mesh, when: panes.when, gain: panes.gain };
+}
+function lightWindows(g, t) {
+  const c = g.mesh.geometry.attributes.color, fade = 1 - smooth((t - 1.7) / (GLOW_TIME - 1.7));
+  for (let i = 0; i < g.when.length; i++) {
+    const s = t - g.when[i];
+    // A lamp catching: bright for a moment, then steady.
+    const v = s <= 0 ? 0 : Math.min(1, s/.09) * (1 + .7*Math.exp(-s*8)) * fade * g.gain[i];
+    c.array[i*3] = 1.6*v; c.array[i*3+1] = .86*v; c.array[i*3+2] = .2*v;
+  }
+  c.needsUpdate = true;
+}
+
+// The flag cloth, taken off the body while it's run up (`aWave` marks it, 0
+// at the pole to 1 at the fly end). A model can have several flags.
+const flagCache = new WeakMap();
+function flagParts(whole) {
+  if (flagCache.has(whole)) return flagCache.get(whole);
+  const wave = whole.attributes.aWave.array, pos = whole.attributes.position.array;
+  const ix = whole.index?.array, n = ix ? ix.length : pos.length / 3, cloth = [], rest = [];
+  for (let t = 0; t < n; t += 3) {
+    const v = [0,1,2].map(k => ix ? ix[t+k] : t+k);
+    (v.some(i => wave[i] > 0) ? cloth : rest).push(...v);
+  }
+  let out = null;
+  if (cloth.length) {
+    // The poles, from the corners sewn to them; then every corner goes with
+    // the nearest one.
+    const flags = [], away = (f, i) => Math.hypot(f.x - pos[i*3], f.y - pos[i*3+1], f.z - pos[i*3+2]);
+    for (const i of cloth) if (wave[i] < .02 && !flags.some(f => away(f, i) < .5))
+      flags.push({ x: pos[i*3], y: pos[i*3+1], z: pos[i*3+2], low: pos[i*3+1] });
+    const of = cloth.map(i => {
+      let k = 0;
+      for (let q = 1; q < flags.length; q++) if (away(flags[q], i) < away(flags[k], i)) k = q;
+      flags[k].low = Math.min(flags[k].low, pos[i*3+1]);
+      return k;
+    });
+    const body = whole.clone(); body.setIndex(rest);
+    const take = (name, w) => { const a = whole.attributes[name].array, b = new Float32Array(cloth.length*w); cloth.forEach((i, k) => { for (let c = 0; c < w; c++) b[k*w+c] = a[i*w+c]; }); return new THREE.BufferAttribute(b, w); };
+    const geo = new THREE.BufferGeometry();
+    for (const [name, w] of [["position", 3], ["normal", 3], ["color", 3], ["aWave", 1]]) geo.setAttribute(name, take(name, w));
+    out = { whole, body, geo, of, flags };
+  }
+  flagCache.set(whole, out);
+  return out;
+}
+function hoist(o, f) {
+  const parts = flagParts(o.body.geometry);
+  if (!parts) return;
+  const mesh = new THREE.Mesh(parts.geo.clone(), entMat);
+  mesh.castShadow = true;
+  o.body.geometry = parts.body;
+  o.root.add(mesh);
+  f.flag = { mesh, home: parts.geo.attributes.position.array, of: parts.of, flags: parts.flags, whole: parts.whole };
+  poseFlag(f.flag, 0, .13);
+}
+// `up` 0..1 along the pole, `open` how far the cloth is out from it.
+function poseFlag(g, up, open) {
+  const p = g.mesh.geometry.attributes.position;
+  for (let i = 0; i < g.of.length; i++) {
+    const fl = g.flags[g.of[i]];
+    p.array[i*3] = fl.x + (g.home[i*3] - fl.x) * open;
+    p.array[i*3+1] = g.home[i*3+1] - (1-up) * Math.min(.8, Math.max(0, fl.low - .15));
+  }
+  p.needsUpdate = true;
 }
 
 function makeObj(i) {
@@ -6805,20 +7083,23 @@ function render3d(alpha, now, dt) {
           o.root.add(o.frame);
         }
         assembleFrame(o.frame, o.siteTop);
-      } else if (o.frame && (planned || !GFX.effects || dismantleFrame(o.frame, paused ? 0 : dt))) {
+      } else if (o.frame) {
+        if (!planned && fxSeen(o.x, o.y) && cam.dist < FINISH_FROM) startFinish(o);
         o.root.remove(o.frame);
         o.frame = null;
       }
+      if (o.finish && (building || !GFX.effects)) endFinish(o);
+      if (o.finish) updateFinish(o, paused ? 0 : Math.min(dt, .1));
       if (o.rotor) {
         o.rotor.visible = !building && !planned;
         if (!building && !planned && !paused) {
           const prev = o.rotor.rotation.z;
-          o.rotor.rotation.z -= Math.min(dt, 0.1) * (0.97 + 0.19 * Math.sin(t * 0.8 + id));
+          o.rotor.rotation.z -= Math.min(dt, 0.1) * (o.finish ? o.finish.spin : 1) * (0.97 + 0.19 * Math.sin(t * 0.8 + id));
           if (Math.floor(prev / Math.PI) !== Math.floor(o.rotor.rotation.z / Math.PI) && running)
             Sfx.at("mill", o.x, o.y, 1600);
         }
       }
-      if (o.wasBuilding && !building && !planned) {
+      if (o.wasBuilding && !building && !planned && !o.finish) {
         const radius = stat(kind, 6) * 0.5;
         fxDustRing(o.x, o.y, radius, 14);
         if (fxSeen(o.x, o.y)) for (let k = 0; k < 18; k++) {
@@ -8693,19 +8974,20 @@ function setSmokeEmitters(list) {
   geo.attributes.position.needsUpdate = true;
   geo.attributes.aKind.needsUpdate = true;
 }
-// Where smoke comes out, relative to the building's centre.
-function updateSmoke() {
-  // Chimneys, the smoke hole of a hut someone lives in, the Capitol's torch.
-  const CHIMNEYS = { [K.HuntingLodge]: [0.3, glbModels ? 1.2 : 1.1, -0.2], [K.Hut]: [0, 1.35, 0], [K.Capitol]: TORCH,
+// Where smoke comes out, relative to the building's centre: chimneys, the
+// smoke hole of a hut someone lives in, the Capitol's torch.
+let CHIMNEYS = null;
+const chimneyOf = kind => (CHIMNEYS ??= { [K.HuntingLodge]: [0.3, glbModels ? 1.2 : 1.1, -0.2], [K.Hut]: [0, 1.35, 0], [K.Capitol]: TORCH,
     [K.Cottage]: [-0.38, 1.3, -0.2], [K.Bakery]: [0.65, 0.92, -0.42], [K.Brickworks]: [0.15, 1.28, -0.55],
     [K.Townhouse]: [0.35, 1.75, -0.2], [K.PowderMill]: [-0.45, 1.1, -0.45],
-    [K.Tenement]: [0.4, 2.35, -0.2], [K.SteelMill]: [-0.9, 2.65, -0.8], [K.Factory]: [1.0, 2.3, -0.9], [K.Cannery]: [0.55, 1.55, -0.35],
-    [K.PowerPlant]: [0.9, 2.75, -0.7], [K.TowerBlock]: [0.35, 3.6, -0.25] };
+    [K.Tenement]: [-0.4, 2.35, -0.2], [K.SteelMill]: [-0.9, 2.65, -0.8], [K.Factory]: [1.0, 2.3, -0.9], [K.Cannery]: [0.55, 1.55, -0.35],
+    [K.PowerPlant]: [0.9, 2.75, -0.7], [K.TowerBlock]: [0.35, 3.6, -0.25] })[kind];
+function updateSmoke() {
   if (!R3.smoke || !GFX.smoke || frame % 10 !== 0) return;
   const list = [];
   for (const o of R3.objs.values()) {
-    if (!isBld(o.kind) || o.wasBuilding || !o.body.visible || list.length >= SMOKE_MAX) continue;
-    const ch = CHIMNEYS[o.kind], p = o.root.position;
+    if (!isBld(o.kind) || o.wasBuilding || o.finish || !o.body.visible || list.length >= SMOKE_MAX) continue;
+    const ch = chimneyOf(o.kind), p = o.root.position;
     if (ch && (stat(o.kind, 10) < 0 || o.residents > 0) && (!o.campfire || o.campfire.visible)) list.push([p.x + ch[0], p.y + ch[1], p.z + ch[2], 1]);
     if (o.lastHp < 0.5 && o.kind !== K.Farm && list.length < SMOKE_MAX) list.push([p.x - 0.2, p.y + o.height * 0.6, p.z + 0.1, 2]);
   }
@@ -9025,7 +9307,7 @@ function iconEl(k, owner, px) {
 
 // This build (filled in by build.sh; null when the page runs unbuilt), and
 // the commit the server says it deployed (fetched at start, live site only).
-const BUILD_INFO = {"sim": "019cc3a3faed", "base": "d21535087f"};
+const BUILD_INFO = {"sim": "019cc3a3faed", "base": "6adca653b0"};
 let deployedCommit = null;
 // (Only where a server writes version.txt: the live site, over https.)
 if (location.protocol === "https:" && !/claude\.ai|claudeusercontent/.test(location.hostname)) try { fetch("version.txt?t=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.text() : "").then(t => { const c = t.trim().split(/\s+/)[0]; if (/^[0-9a-f]{7,40}$/.test(c)) deployedCommit = c; }).catch(() => {}); } catch { /* no fetch here */ }
