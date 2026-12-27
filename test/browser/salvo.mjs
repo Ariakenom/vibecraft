@@ -1,5 +1,5 @@
-// A battleship's salvo as it's drawn: six shells, a pair from each turret one
-// after the other, all of them landing; on a flat map and on the Globe, where
+// A battleship's salvo as it's drawn: six shells a tenth of a second
+// apart, a pair from each turret, all of them landing; on a flat map and on the Globe, where
 // a bad position stops the whole drawing. And shells whose ship was never
 // drawn (it fired from the fog) still show.
 import { browser, open, check, failed } from "./lib.mjs";
@@ -42,7 +42,7 @@ for (const [name, mode, drawn] of [["a flat map", 1, true], ["the Globe", 4, tru
   }, { mode, drawn });
   check(r.n === 6 && r.hits === 6 && r.left === 0 && r.bad === 0, `${name}: six shells leave and land (${r.n} left, ${r.hits} landed, ${r.bad} without a place)`);
   check(r.most >= 4, `${name}: they are in the air together (at most ${r.most})`);
-  if (drawn) check(r.turrets.every(t => t.length === 2) && r.turrets[0][0] < r.turrets[1][0] && r.turrets[1][0] < r.turrets[2][0], `${name}: a pair from each turret, one after the other (frames ${JSON.stringify(r.turrets)})`);
+  if (drawn) check(r.turrets.every(t => t.length === 2) && r.turrets.flat().every((k, i, a) => !i || Math.abs(k - a[i - 1] - 3) <= 1), `${name}: a pair from each turret, 0.1 s between shells (frames ${JSON.stringify(r.turrets)}, 33 ms each)`);
 }
 check(page.errors.length === 0, `no page errors ${page.errors.slice(0, 2)}`);
 await b.close();

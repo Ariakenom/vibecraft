@@ -6125,19 +6125,21 @@ function shellGlow(n, dx, dy, pitch, big, flown) {
 }
 const SHELL_GLOW = [[0.16, 0.22, 0.04, 1.5, 0.7, 0.15], [0.38, 0.45, 0.022, 0.6, 0.2, 0.04]];
 
-// A battleship's salvo. The game fires six shells at once and shares the
-// damage between them (`salvo` in defs.rs); drawn, each turret fires its own
-// pair a moment after the one before it, and every shell flies from its
-// barrel to its own spot by the target. So these shells are flown here, not
-// placed from projBuf: that only says where the target is by now.
-const SHELL_SPEED = 12, TURRET_LAG = 0.14, BARREL_LAG = 0.045; // tiles a second (`proj_speed`), seconds
+// A battleship's salvo. The game fires six shells a tenth of a second apart,
+// each at its own target (`salvo` in defs.rs); drawn, they leave from the
+// three turrets' barrels in turn, and every shell flies from its barrel to
+// its own spot by the target. So these shells are flown here, not placed
+// from projBuf: that only says where the target is by now.
+const SHELL_SPEED = 12; // tiles a second (`proj_speed`)
 const SALVO_SPREAD = [[0, 0], [1, 0.5], [-0.9, 0.7], [0.4, -1.1], [-0.7, -0.6], [1.2, -0.4]]; // (as `salvo`)
 function salvoShot(o, sx, sy) {
+  // (Which shell it is: they come 0.1 s apart, and salvos some 5 s.)
   const now = performance.now();
-  if (!(now - o.salvoAt < 400)) { o.salvoAt = now; o.salvoN = 0; }
-  const k = o.salvoN++ % 6, turret = k >> 1;
+  if (!(now - o.salvoAt < 1500 / Math.max(1, speed))) o.salvoN = 0;
+  o.salvoAt = now;
+  const k = o.salvoN++ % 6;
   R3.salvoSeen.add(sx + "," + sy);
-  if (R3.salvos.length < 96) R3.salvos.push({ o, sx, sy, k, turret, wait: turret * TURRET_LAG + (k & 1) * BARREL_LAG, flown: 0, lost: 0 });
+  if (R3.salvos.length < 96) R3.salvos.push({ o, sx, sy, k, turret: k >> 1, flown: 0, lost: 0 });
 }
 // Moves and draws them; gives back the new counts of shells and glows.
 function updateSalvos(nsh, trailCount) {
@@ -6152,7 +6154,7 @@ function updateSalvos(nsh, trailCount) {
     if (!R3.salvoSeen.has(key) && R3.salvos.length < 96) {
       const [fx, fy] = GLOBE.on ? cubeDelta(sx, sy, projBuf[b], projBuf[b + 1]) : [projBuf[b] - sx, projBuf[b + 1] - sy];
       R3.salvoSeen.add(key);
-      R3.salvos.push({ sx, sy, k: i % 6, turret: 0, wait: 0, flown: Math.hypot(fx, fy), lost: 0, x: sx, y: sy, h: WATER_Y + 0.8 });
+      R3.salvos.push({ sx, sy, k: i % 6, turret: 0, flown: Math.hypot(fx, fy), lost: 0, x: sx, y: sy, h: WATER_Y + 0.8 });
     }
   }
   if (!R3.salvos.length) { if (!aims.size) R3.salvoSeen.clear(); return [nsh, trailCount]; }
@@ -6161,7 +6163,6 @@ function updateSalvos(nsh, trailCount) {
     if (b !== undefined) { s.tx = projBuf[b + 8]; s.ty = projBuf[b + 9]; s.bld = projBuf[b + 7] === 1; }
     if (s.tx === undefined) return (s.lost += dt) < 0.3 && dt > 0 || !dt; // (its target is out of sight)
     if (s.x === undefined) {
-      if (s.wait > 0 && (s.wait -= dt) > 0) return true;
       // It leaves: from this barrel, wherever the ship and the turret are now.
       const t = s.o.turrets?.[s.turret];
       if (t && s.o.root.parent) {
@@ -6170,7 +6171,8 @@ function updateSalvos(nsh, trailCount) {
         s.x = m.x; s.h = m.y; s.y = m.z;
         const back = t.localToWorld(_best.set(0, 0.005, 0));
         if (fxSeen(s.x, s.y)) {
-          if (!(s.k & 1)) { t.userData.shotAt = performance.now(); if (s.turret) Sfx.at("deck", s.x, s.y, 80); }
+          t.userData.shotAt = performance.now();
+          if (!(s.k & 1)) Sfx.at("deck", s.x, s.y, 80);
           fxGunBlast(m, Math.atan2(m.z - back.z, m.x - back.x), K.Battleship);
         }
       } else { s.x = s.sx; s.y = s.sy; s.h = WATER_Y + 0.8; }

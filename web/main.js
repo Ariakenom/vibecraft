@@ -98,7 +98,7 @@ const DESC = {
   [K.Cog]: "A sturdier Medieval warship with crossbows. Costs iron.",
   [K.Galleon]: "A gun ship: broadsides that smash boats and bombard the coast, hurting everything around where they land. Costs iron and gunpowder.",
   [K.Ironclad]: "A steam-driven armoured ship with huge guns: each shell hits hard and wrecks a wide area. Long reach; flattens the waterfront.",
-  [K.Battleship]: "The biggest guns afloat: every 5 seconds a broadside that hits very hard and wrecks a wide area, 14 tiles off. Slow and heavily armoured; it can't hit aircraft or see submarines far off, so bring destroyers. Costs steel, oil and explosives.",
+  [K.Battleship]: "The biggest guns afloat: every 5 seconds a broadside of six shells that hits very hard and wrecks a wide area, 14 tiles off. Once a target is sure to go down, the rest of the shells pick another near it. Slow and heavily armoured; it can't hit aircraft or see submarines far off, so bring destroyers. Costs steel, oil and explosives.",
   [K.Destroyer]: "Fast and tough, with missiles that burst among their targets and can also hit aircraft. The submarine hunter: it sees them from its full sight, and does double and a half damage to them. Costs steel, oil and explosives.",
   [K.Carrier]: "A floating airfield: your aircraft refuel and rearm next to it, so they can strike far from home. No guns of its own: it fights only through its aircraft, so escort it. Costs steel, oil and aluminum.",
   [K.NuclearSub]: "A submarine that carries a nuke. Arm it (V) while it lies at one of your docks (2 uranium and 2 explosives, 2 minutes; it waits while the submarine is away), then launch it (C) from anywhere at sea. Hidden like any submarine, but everyone sees where a nuke comes from. Torpedoes for boats too.",
@@ -2551,6 +2551,7 @@ function handleEvents() {
         if (d === K.Bomber) Sfx.at("whistle", x, y, 60);
         else if (d === K.Jet) Sfx.at("missile", x, y, 60);
         else if (d === K.Destroyer) Sfx.at("shipMissile", x, y, 60);
+        else if (d === K.Battleship) { /* one boom a turret, `salvoShot` */ }
         else if (isNaval(d) && isBigGun(d)) { Sfx.at("deck", x, y, 80); gunSmoke(x, y, d); }
         else if (isGun(d)) { Sfx.at(isBigGun(d) ? "cannon" : d === K.MachineGunner || d === K.Infantry || d === K.Fighter ? "mg" : "musket", x, y, 40); if (!isAir(d)) gunSmoke(x, y, d); }
         else if (d === K.Submarine || d === K.NuclearSub) Sfx.at("torpedo", x, y, 100);
