@@ -59,6 +59,16 @@ check(r.h0 > 0 && r.h0 === r.h1, `a setting's row keeps its height when changed 
 check(r.w[0] === r.w[1] && r.v[0] === r.v[1], "the cheat and surrender buttons keep their width");
 check(r.pz[0] === r.pz[1], "Pause and Resume are the same width");
 check(new Set(r.tabsAt).size === 1, `the menu's tabs don't move between tabs (${r.tabsAt})`);
+// The same in the Eras window, also in the last era, when "What each step takes" is nearly empty.
+const eraTabs = await pg.evaluate(() => {
+  W.debug_set_era(5);
+  if ($("techScreen").hidden) toggleTech();
+  const card = $("techScreen").querySelector(".card");
+  const at = ["tree", "steps"].map(t => { showTab(card, t); if (t === "steps") renderSteps(); const q = card.querySelector(".tabs").getBoundingClientRect(); return `${q.x},${q.y}`; });
+  showTab(card, "tree"); toggleTech();
+  return at;
+});
+check(eraTabs[0] === eraTabs[1], `the Eras window's tabs don't move between tabs (${eraTabs.join(" and ")})`);
 
 // The effects, with a game on (drawing is off in tests, so step them by hand).
 r = await pg.evaluate(() => {

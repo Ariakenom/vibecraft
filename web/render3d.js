@@ -1697,7 +1697,7 @@ const MODELS_B64 = "/*MODELS_BASE64*/";
 // in main.js, which loads after this file.
 let GLB_NAMES = null;
 function glbName(kind) {
-  GLB_NAMES ??= { [K.Worker]: "Citizen", [K.Spearman]: "Spearman", [K.Archer]: "Archer", [K.Horseman]: "Horseman", [K.Capitol]: "Capitol", [K.Barracks]: "Barracks",
+  GLB_NAMES ??= { [K.Worker]: "Citizen", [K.Priest]: "Priest", [K.Spearman]: "Spearman", [K.Archer]: "Archer", [K.Horseman]: "Horseman", [K.Capitol]: "Capitol", [K.Barracks]: "Barracks",
     [K.Range]: "Range", [K.Stable]: "Stable", [K.Tower]: "Tower", [K.Farm]: "Farm",
     [K.LumberCamp]: "Sawmill", [K.Quarry]: "Mason", [K.HuntingLodge]: "Settlement",
     [K.Swordsman]: "Swordsman", [K.Crossbowman]: "Crossbowman", [K.Knight]: "Knight", [K.Trebuchet]: "Trebuchet",
@@ -3489,7 +3489,9 @@ function viewQuad() {
 // (Named for the campfire it replaced.)
 const SQUARE_HALF = 2.5, TORCH = [0.3, 2.6, 0];
 let campfireGeo = null, flameGeo = null, flameMat = null;
-function campfire() {
+// The paving, on its own: the build menu's picture shows it too, and may be
+// drawn before any town square is.
+function plazaGeo() {
   if (!campfireGeo) {
     const m = new Model();
     const H = SQUARE_HALF, k = 0.14;
@@ -3534,8 +3536,11 @@ function campfire() {
     flameGeo = new THREE.ConeGeometry(0.09, 0.3, 7);
     flameMat = new THREE.MeshBasicMaterial({ color: "#ffb347", transparent: true, opacity: 0.9 });
   }
+  return campfireGeo;
+}
+function campfire() {
   const g = new THREE.Group();
-  const square = new THREE.Mesh(campfireGeo, entMat); square.castShadow = true; square.receiveShadow = true; g.add(square);
+  const square = new THREE.Mesh(plazaGeo(), entMat); square.castShadow = true; square.receiveShadow = true; g.add(square);
   const flame = new THREE.Mesh(flameGeo, flameMat);
   flame.position.set(TORCH[0], TORCH[1], TORCH[2]); flame.userData.flame = true; g.add(flame);
   (R3.flames ??= []).push(flame);
@@ -4071,7 +4076,7 @@ function animateRig(o, kind, anim, t, dt, hit) {
       R.body.y = 0.35;
       toolWorld = 0;
     } else {
-      toolWorld = kind === K.Spearman || kind === K.Swordsman ? -0.25 : kind === K.Musketeer || kind === K.Rifleman ? 1.25 : kind === K.MachineGunner || kind === K.Infantry ? 0 : kind === K.Archer || kind === K.Crossbowman ? 0 : null;
+      toolWorld = kind === K.Spearman || kind === K.Swordsman ? -0.25 : kind === K.Musketeer || kind === K.Rifleman ? 1.25 : kind === K.MachineGunner || kind === K.Infantry ? 0 : kind === K.Archer || kind === K.Crossbowman || kind === K.Priest ? 0 : null;
       if (kind === K.Worker) {
         if (o.job === "bow" || o.job === "paper") { R.armR.z = 0.9; toolWorld = 0; }   // held up in front
         else if (o.job === "basket") toolWorld = 0;
@@ -6635,8 +6640,8 @@ function icon(k, owner, px) {
     rotor.userData.noCull = true;
     g.add(rotor);
   }
-  if (k === K.Capitol && campfireGeo) {
-    const plaza = new THREE.Mesh(campfireGeo, mat);
+  if (k === K.Capitol) {
+    const plaza = new THREE.Mesh(plazaGeo(), mat);
     plaza.userData.noCull = true;
     g.add(plaza);
   }
