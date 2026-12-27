@@ -113,7 +113,8 @@ try {
     check(town<combat && combat<1,"mix hierarchy");
     await wait(1450);
     check(buses[2].gain.value>.9,"gain recovery");
-    for (const name of ["mine","bow","melee","cannon","crumble","hoof","musket","birds"])
+    for (const name of ["mine","bow","melee","cannon","crumble","hoof","musket","birds",
+                        "surf","net","board","deck","waterHit","sink"])
       expectTake(name, () => Sfx.at(name,x,y,0));
     const sim = W;
     W = {...sim, satellite_on: () => 1, take_events: () => 0};

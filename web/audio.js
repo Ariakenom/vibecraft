@@ -192,9 +192,7 @@ const Sfx = (() => {
       noise(sfxBus, "lowpass", 450, 190, 1.3, v * 0.26, p, t, 0.085, 0.36);
       tone(sfxBus, "triangle", jit(183), 126, v * 0.033, p, t, 0.054, 0.18);
       tone(sfxBus, "sine", 112, 62, v * 0.063, p, t + 0.14, 0.012, 0.09); },
-    surf(v, p) { const t = ac.currentTime;
-      noise(sfxBus, "bandpass", 440, 265, 0.82, v * 0.18, p, t, 0.18, 0.58);
-      noise(sfxBus, "highpass", 1750, 3900, 0.4, v * 0.028, p, t + 0.15, 0.08, 0.51); },
+    surf(v, p) { sample("surf", .03162741*v, p); },
     birds(v, p) { sample("birds", .03661*v, p); },
     chop(v, p) { const t = ac.currentTime;
       if (sample("wood", .27*v, p)) v *= .68;
@@ -269,13 +267,7 @@ const Sfx = (() => {
       grains(4, 1730, .06, .008, .046);
       band(580, .14, .08, .063);
     },
-    deck(v, p) {
-      const { band, note } = texture(v, p);
-      note(92, 30, .83, .68);
-      band(2400, .68, .11);
-      band(495, .9, 1.55);
-      band(165, .82, 1.9, .106, .8, .08);
-    },
+    deck(v, p) { sample("deck", 1.01553190*v, p); },
     torpedo(v, p) {
       const { band, note, grains } = texture(v, p);
       band(296, .74, .39, 0, 1.8, .01, 80);
@@ -289,22 +281,9 @@ const Sfx = (() => {
       band(950, .5, .55, .03, .7, .036, 4900);
       band(4270, .28, .46, .15);
     },
-    waterHit(v, p) {
-      if (sample("water", .45*v, p, .85)) v *= .78;
-      const { band, note, grains } = texture(v, p);
-      band(625, .71, .64, 0, .65, .025, 2270);
-      band(3850, .29, .8, .15, .7, .062, 670);
-      grains(8, 2700, .11, .21, .35);
-      note(106, 32, .65, .56);
-    },
-    net(v, p) {
-      sample("water", .21*v, p, 1.28);
-      sample("earth", .06*v, p, .79, .08);
-    },
-    board(v, p, boarding) {
-      sample("wood", .18*v, p, boarding ? .86 : 1.14);
-      sample("water", .13*v, p, 1.15, .09);
-    },
+    waterHit(v, p) { sample("waterHit", .93489039*v, p); },
+    net(v, p) { sample("net", .16609244*v, p); },
+    board(v, p, boarding) { sample("board", .26928864*v, p, boarding === false ? 1.14 : 1); },
     runway(v, p, up) {
       const t = ac.currentTime;
       noise(sfxBus, "bandpass", up ? 320 : 1150, up ? 1650 : 280, .75, .24*v, p, t, .19, .84);
@@ -314,13 +293,7 @@ const Sfx = (() => {
       const t = ac.currentTime;
       for (let i=0; i<2; i++) tone(sfxBus, "sine", 610+i*200, 610+i*200, .065*v, p, t+i*.089, .006, .14);
     },
-    sink(v, p) {
-      sample("water", .36*v, p, .69, .23);
-      const { band, grains } = texture(v, p);
-      band(395, .57, 1.65, .18, .85, .23, 120);
-      band(2440, .3, 1.24, .32, .78, .18, 390);
-      grains(15, 240, .102, .41, .78, true);
-    },
+    sink(v, p) { sample("sink", .26042201*v, p); },
     cannon(v, p) { sample("cannon", 1.33781*v, p); },
     // A bomb's falling whistle, and its blast: deeper and longer than a shell.
     whistle(v, p) { const t = ac.currentTime;
