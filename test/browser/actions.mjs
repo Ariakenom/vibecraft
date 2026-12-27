@@ -23,7 +23,8 @@ try {
     W.set_view(1,1);
     readWorld(); centerOn(10,8);cam.dist=14;cam.pitch=.86;
     R3.popFrom=Infinity; // Measure the final pose without the spawn animation.
-    const frame=()=>render3d(1,performance.now(),.05);
+    const frame=()=>{ R3.fowData.fill(255); render3d(1,performance.now(),.05); };
+    const updateFinishOnce=o=>{ if(o.finish) updateFinish(o,.05); };
     frame();
     const [fish,big,cargo,air]=[boat,ship,ferry,jet].map(id=>R3.objs.get(id));
     const check=(ok,name)=>{if(!ok)throw Error(name)};
@@ -94,17 +95,38 @@ try {
     build(2,.75);
     check(site.siteTop>low && !site.plan.visible,"roof follows walls");
     build(0,1);
-    check(site.frame===scaffold && !site.body.customDepthMaterial && site.body.material===entMat,"finished building");
-    const start=scaffold.removal, roof=scaffold.material;
+    const show=site.finish;
+    check(!site.frame && !scaffold.parent && show && show.panels.length===4 &&
+      !site.body.customDepthMaterial && site.body.material===entMat,"finished building, its scaffold in four sides");
+    frame(); frame();
+    const tipped=show.panels[0].rotation.x, at=show.t;
     paused=true; frame(); paused=false;
-    check(scaffold.removal===start,"pause dismantling");
-    for(let i=0;i<6;i++) frame();
-    check(site.frame===scaffold && scaffold.material!==roof && scaffold.scale.y===1,"remove top courses first");
+    check(tipped>0 && show.t===at && show.panels[0].rotation.x===tipped,"pause the falling scaffold");
     build(2,.75);
-    check(scaffold.removal===0,"resume construction after correction");
+    check(site.frame && !site.finish && !show.panels.some(m=>m.parent),"resume construction after correction");
+    const parts=site.root.children.length-1, whole=site.body.geometry;
     build(0,1);
-    for(let i=0;i<25;i++) frame();
-    check(!site.frame && !scaffold.parent,"clear scaffold");
+    for(let i=0;i<90;i++) frame();
+    check(!site.finish && !site.frame && site.root.children.length===parts && site.body.geometry===whole &&
+      site.body.scale.y===1 && site.body.position.x===0,"nothing left of the show");
+    // Every building has a finish that ends, and gets its own shape back.
+    for (const kind of [K.Barracks,K.Tower,K.Factory,K.Farm,K.Townhouse,K.Church]) {
+      const id=W.debug_spawn(kind,13,14); readWorld(); frame();
+      const o=R3.objs.get(id), geo=o?.body.geometry;
+      check(o,"spawned "+kind);
+      o.frame=siteFrame(3); o.root.add(o.frame); assembleFrame(o.frame,1.5);
+      startFinish(o); o.root.remove(o.frame); o.frame=null;
+      const n=o.root.children.length-4-(o.finish.glow?1:0)-(o.finish.flag?1:0);
+      check((kind===K.Townhouse)===!!o.finish.glow && (kind===K.Barracks||kind===K.Tower)===!!o.finish.flag,"own finish "+kind);
+      for(let i=0;i<90;i++) {
+        updateFinishOnce(o);
+        // The cloth stays by its pole while it's run up.
+        const f=o.finish?.flag;
+        if(f) for(let k=0;k<f.home.length;k+=3) check(Math.abs(f.mesh.geometry.attributes.position.array[k]-f.home[k])<.75,"flag at its pole "+kind);
+      }
+      check(!o.finish && o.body.geometry===geo && o.root.children.length===n,"finish ends "+kind);
+      W.debug_set_hp(id,0); W.tick(); readWorld(); frame();
+    }
     const worker={id:0,x:0,y:0,root:new THREE.Group()};
     makeRigged(worker,glbModel(K.Worker,1));
     const sounds=[], play=Sfx.at;

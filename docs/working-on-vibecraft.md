@@ -122,7 +122,7 @@ What to run is in the README (Testing). Notes for running it:
     `W.set_view(1, 1)` first: the page only gets projectiles the local
     player can see.
 - **What only real play shows:** how it feels. Patrik can send traces (F8
-  → Copy trace, JSON; useful fields `stats`, `server.guests`, `stallMs`,
+  → Copy trace, or Download trace on the end screen; JSON, useful fields `stats`, `server.guests`, `stallMs`,
   `friendsSeenAfter`) or a replay file. `node test/replay-report.mjs
   game.vibecraft <page.html>` summarises a replay (`test/replay-save.mjs
   game.vibecraft MINUTE out.sav` saves it at a minute, and the ignored test

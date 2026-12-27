@@ -10,9 +10,6 @@ See the [game rework checklist](rework.md) for current playtests and improvement
 
 ## Waiting
 
-- **Trace from the game-end screen.** Patrik couldn't find how to download
-  a trace when the game ended (F8 → Copy trace probably still works there).
-  Offer it on the end screen, next to saving the replay.
 - **A license.** The repository has none. Patrik wants one that forbids
   using VibeCraft to train AI models or LLMs.
 
@@ -176,4 +173,6 @@ See the [game rework checklist](rework.md) for current playtests and improvement
   too. Saves take maps up to 1024 a side (512 refused the Globe).
   `every_kind_of_game_saves` goes through every mode; `world-online.mjs`
   plays an online Globe game with a friend and a spectator.
-
+- **Trace from the end screen** (Dec 2026): "Download trace" beside the
+  replay's buttons (`traceDlBtn` in main.js) saves the trace's JSON as a
+  file. F8 does nothing once the game is over.

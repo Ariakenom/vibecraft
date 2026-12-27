@@ -282,12 +282,12 @@ const RES_ICON = [
   '<svg viewBox="0 0 16 16"><path d="M3.5 4h8v10h-8z" fill="#d79b2a"/><path d="M3 3c0-1.4 1.5-2 4.5-2S12 1.6 12 3v1.5H3z" fill="#f4ecd8"/><path d="M11.5 6h1.8c.9 0 1.2.6 1.2 1.3v3.4c0 .7-.4 1.3-1.2 1.3h-1.8" stroke="#b07a1d" stroke-width="1.2" fill="none"/></svg>',
   // nitrate, gunpowder, furniture, books, circus shows
   '<svg viewBox="0 0 16 16"><path d="M1.5 13l2.5-5 3 2 2.5-5 3 4 2 4z" fill="#e8e4d6" stroke="#8f8876" stroke-width=".6" stroke-linejoin="round"/><path d="M4 8l3 2 2.5-5" stroke="#b9b2a0" fill="none"/><circle cx="11" cy="11" r="1" fill="#cfc8b6"/></svg>',
-  '<svg viewBox="0 0 16 16"><path d="M4 3h8l1 2v8.5c0 .8-.7 1.5-1.5 1.5h-7C3.7 15 3 14.3 3 13.5V5z" fill="#3b3a37"/><path d="M5 1.5h6V3H5z" fill="#6b5a44"/><path d="M5.5 8h5v4h-5z" fill="#d8c8a4"/><path d="M7 9.5h2" stroke="#3b3a37"/></svg>',
+  '<svg viewBox="0 0 16 16"><path d="M4 3h8l1 2v8.5c0 .8-.7 1.5-1.5 1.5h-7C3.7 15 3 14.3 3 13.5V5z" fill="#3b3a37" stroke="#8d8a80" stroke-width=".7"/><path d="M5 1.5h6V3H5z" fill="#8a7455"/><path d="M5.5 8h5v4h-5z" fill="#d8c8a4"/><path d="M7 9.5h2" stroke="#3b3a37"/></svg>',
   '<svg viewBox="0 0 16 16"><path d="M3 3h10v6H3z" fill="#9a6a3c"/><path d="M2 9h12v2.5H2z" fill="#7d5631"/><path d="M3 11.5h1.5V15H3zM11.5 11.5H13V15h-1.5z" fill="#5e3f22"/><path d="M4.5 4.5h7v3h-7z" fill="#b9854e"/></svg>',
   '<svg viewBox="0 0 16 16"><path d="M2 3.5c2-1 4-1 6 .5v10c-2-1.5-4-1.5-6-.5z" fill="#8a3a2a"/><path d="M14 3.5c-2-1-4-1-6 .5v10c2-1.5 4-1.5 6-.5z" fill="#a8452e"/><path d="M3 5c1.5-.6 3-.6 4.2.4M3 7c1.5-.6 3-.6 4.2.4" stroke="#e9d9b8" stroke-width=".6" fill="none"/></svg>',
   '<svg viewBox="0 0 16 16"><path d="M8 1l6.5 6H1.5z" fill="#c8453a"/><path d="M8 1l3 6H5z" fill="#efe6d1"/><path d="M2.5 7h11v7h-11z" fill="#e8d9b0"/><path d="M6.5 14v-4c0-1 .7-1.5 1.5-1.5s1.5.5 1.5 1.5v4z" fill="#3a2c20"/><path d="M8 1V0" stroke="#d2a33a"/></svg>',
   // coal, steel, explosives, canned food, heating, newspapers
-  '<svg viewBox="0 0 16 16"><path d="M2 12l2-5 4-2 3 2 3 4-2 3H4z" fill="#26262a" stroke="#6a6a75" stroke-width=".6" stroke-linejoin="round"/><path d="M4 7l4-2 3 2-3 1.5z" fill="#55555f"/><path d="M8 8.5l3-1.5 3 4" stroke="#7a7a86" stroke-width=".6" fill="none"/></svg>',
+  '<svg viewBox="0 0 16 16"><path d="M2 12l2-5 4-2 3 2 3 4-2 3H4z" fill="#34343c" stroke="#9a9aaa" stroke-width=".9" stroke-linejoin="round"/><path d="M4 7l4-2 3 2-3 1.5z" fill="#7d7d8a"/><path d="M8 8.5l3-1.5 3 4" stroke="#9a9aaa" stroke-width=".6" fill="none"/></svg>',
   '<svg viewBox="0 0 16 16"><path d="M5.5 1.5h9v2.3h-3.4v6.4h3.4v2.3h-9v-2.3h3.4V3.8H5.5z" fill="#4d6178"/><path d="M1.5 3.5h9l4-2h-9z" fill="#c5d3e0"/><path d="M1.5 3.5h9v2.3H7.1v6.4h3.4v2.3h-9v-2.3h3.4V5.8H1.5z" fill="#8aa2bb"/><path d="M10.5 3.5l4-2v2.3l-4 2zM10.5 12.2l4-2v2.3l-4 2z" fill="#3e5066"/></svg>',
   '<svg viewBox="0 0 16 16"><path d="M5 4h6v10.5H5z" fill="#c8453a"/><path d="M5 6.5h6M5 12h6" stroke="#f0e2b8" stroke-width=".8"/><path d="M8 4V2.5c0-.8 1-1.4 2-1" stroke="#7a6a50" fill="none"/><path d="M10.5 1.2l1 .5-.6.8z" fill="#f4c542"/></svg>',
   '<svg viewBox="0 0 16 16"><path d="M3.5 4.5h9v9.5h-9z" fill="#b9c2cc"/><ellipse cx="8" cy="4.5" rx="4.5" ry="1.4" fill="#dfe5eb"/><path d="M3.5 7.5h9v4h-9z" fill="#c8453a"/><path d="M6 9.5h4" stroke="#f0e2b8"/></svg>',
@@ -295,7 +295,7 @@ const RES_ICON = [
   '<svg viewBox="0 0 16 16"><path d="M2 3h10.5v11H3.5C2.7 14 2 13.3 2 12.5z" fill="#ece6d6"/><path d="M12.5 5H14v7.5c0 .8-.7 1.5-1.5 1.5z" fill="#c9c2b0"/><path d="M3.5 4.5h7.5v2.5H3.5z" fill="#3a3a3a"/><path d="M3.5 8.5h3.5M3.5 10h3.5M3.5 11.5h3.5M8 8.5h3M8 10h3M8 11.5h3" stroke="#8a8478" stroke-width=".7"/></svg>',
   // electricity, oil, aluminum, radios
   '<svg viewBox="0 0 16 16"><path d="M9.5 1L3 9h4.5L6 15l7-8.5H8.5z" fill="#f4c542" stroke="#b8862a" stroke-width=".6"/></svg>',
-  '<svg viewBox="0 0 16 16"><path d="M8 1.5C6 5 3.5 7.5 3.5 10.3a4.5 4.5 0 0 0 9 0C12.5 7.5 10 5 8 1.5z" fill="#1e1e22"/><path d="M6 10.5c0 1.3.8 2.2 2 2.4" stroke="#5c5c66" fill="none"/></svg>',
+  '<svg viewBox="0 0 16 16"><path d="M8 1.5C6 5 3.5 7.5 3.5 10.3a4.5 4.5 0 0 0 9 0C12.5 7.5 10 5 8 1.5z" fill="#24242b" stroke="#9a9aaa" stroke-width=".9" stroke-linejoin="round"/><path d="M5.8 10.2c0 1.4.9 2.3 2.2 2.5" stroke="#d5d5e0" stroke-width="1.1" stroke-linecap="round" fill="none"/></svg>',
   '<svg viewBox="0 0 16 16"><path d="M2 10.5l3-5h9l-3 5z" fill="#d7dde4"/><path d="M2 10.5h9V13H2z" fill="#a9b2bd"/><path d="M11 10.5l3-5V8l-3 5z" fill="#8a939e"/><path d="M5.5 7h7" stroke="#f4f7fa" stroke-width=".7"/></svg>',
   '<svg viewBox="0 0 16 16"><path d="M2 5.5h12v8.5H2z" fill="#8a5a33"/><path d="M3.5 7h5.5v5.5H3.5z" fill="#3a2c20"/><path d="M4 8h4.5M4 9.3h4.5M4 10.6h4.5M4 11.9h4.5" stroke="#6b5a44" stroke-width=".5"/><circle cx="11.5" cy="8.5" r="1.1" fill="#d8c8a4"/><circle cx="11.5" cy="11.5" r="1.1" fill="#d8c8a4"/><path d="M4 5.5l7-4" stroke="#5b6169"/></svg>',
   // uranium, cars, TVs
@@ -1291,11 +1291,13 @@ function readRoadMap() {
 function renderSteps() {
   const body = $("stepsBody"), note = $("stepsNote");
   body.replaceChildren();
+  note.hidden = false;
   if (observe) { note.textContent = "This page is for players: it counts from your own town."; return; }
   const { patches, steps } = readRoadMap();
   note.textContent = steps.length
     ? "One way there: the fewest new buildings from what you have now, each step starting where the last one ends. Other goods work too. Soldiers' buildings and what they hold come on top."
-    : "You have reached the last era.";
+    : ""; // (the era guide above says so)
+  note.hidden = !steps.length;
   steps.forEach((s, n) => body.append(stepCard(s, n === 0, patches)));
 }
 // One step: the houses to grow, what to build, the people, the patches.
@@ -1435,7 +1437,7 @@ function renderSelection(force) {
   } else if (sel.length === 0) {
     const d = document.createElement("div");
     d.className = "tips";
-    d.innerHTML = `<h3>Outlast your rivals</h3>Buildings <b>make</b> resources, and everything you have <b>holds</b> some while it exists. Free workers wait in the <b>town square</b> and build, work and enlist by themselves; every producer needs its workers standing there.<p>Select a worker or your Town Square to build: a <b>Lumber Camp</b> by a forest, <b>Farms</b>, then <b>Huts</b>. Each kind of food a hut gets is 2 more beds, and newcomers fill free beds.</p><p>Press <kbd class="k">.</kbd> or the worker button at the bottom left to find workers idle outside the square.</p>`;
+    d.innerHTML = `<h3>Outlast your rivals</h3>Buildings <b>make</b> resources, and everything you have <b>holds</b> some while it exists. Free workers wait in the <b>town square</b> and build, work and enlist by themselves; every producer needs its workers standing there.<p>Select a worker or your Town Square to build: a <b>Lumber Camp</b> by a forest, <b>Farms</b>, then <b>Huts</b>. Each kind of food a hut gets is 2 more beds, and newcomers fill free beds.</p><p>Press <kbd class="k mark">.</kbd> or the worker button at the bottom left to find workers idle outside the square.</p>`;
     panel.append(d);
   } else if (sel.length === 1) {
     singleInfo(panel, sel[0]);
@@ -2968,6 +2970,7 @@ function toggleTrace(show = $("netTrace").hidden) {
   renderTrace();
 }
 $("netBtn").onclick = () => { $("menuScreen").hidden = true; if (paused && !mp) togglePause(); toggleTrace(true); };
+$("traceDlBtn").onclick = () => downloadText(Trace.dump(), Date.now(), "trace", "json");
 $("netTraceClose").onclick = () => toggleTrace(false);
 $("netTraceCopy").onclick = () => {
   const text = Trace.dump(), btn = $("netTraceCopy");
@@ -3151,6 +3154,7 @@ function showEndStats(opts = {}) {
   $("againBtn").textContent = opts.watching ? "Stop watching" : "Main menu";
   $("replayBtn").hidden = !Rec.replay;
   $("replayDlBtn").hidden = !Rec.replay;
+  $("traceDlBtn").hidden = !!opts.watching || !Trace.samples.length; // (it stands still from here: the game has stopped)
   $("endScreen").hidden = false;
 }
 
@@ -4237,10 +4241,14 @@ async function saveGame() {
 }
 
 function downloadSave(save, kind = "") {
-  const d = new Date(save.saved), pad = v => String(v).padStart(2, "0");
-  const name = `vibecraft-${kind ? kind + "-" : ""}${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.vibecraft`;
+  downloadText(JSON.stringify(save), save.saved, kind, "vibecraft");
+}
+// Download a file named after what it is and when it's from.
+function downloadText(text, when, kind, ext) {
+  const d = new Date(when), pad = v => String(v).padStart(2, "0");
+  const name = `vibecraft-${kind ? kind + "-" : ""}${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}.${ext}`;
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(save)], { type: "application/json" }));
+  a.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
   a.download = name;
   document.body.append(a); a.click(); a.remove();
   setTimeout(() => URL.revokeObjectURL(a.href), 5000);
@@ -4453,6 +4461,9 @@ $("menuBtn").onclick = () => {
   delete $("surrenderBtn").dataset.sure; showLabel($("surrenderBtn"), 0);
   $("watchLinkBtn").hidden = !watchLink() || !!observe && observe.kind !== "out";
   $("quitBtn").textContent = watcher ? "Stop watching" : Replay.on ? "Exit replay" : mp ? "Leave game" : "New game";
+  // Moving players is for online games.
+  $("playersTab").hidden = !mp;
+  if (!mp && $("playersTab").getAttribute("aria-selected") === "true") showTab($("menuScreen").querySelector(".card"), "game");
   renderGameSeats(true);
   $("menuScreen").hidden = false;
 };
