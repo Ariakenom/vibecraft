@@ -1214,6 +1214,7 @@ function toggleTech() {
   if (!p.hidden) { p.hidden = true; return; }
   renderTech();
   p.hidden = false;
+  Sfx.ui("page");
 }
 // Inspect only the local player's completed homes, and only while the
 // tree is open. Prefer an upgrade the player can actually make now.
@@ -2497,7 +2498,7 @@ let satWas = 0;
 function handleEvents() {
   // A satellite pass: the whole map, for a few seconds.
   const sat = W.satellite_on();
-  if (sat && !satWas && !observe) { toast("Satellite pass: the whole map is in view for 12 seconds.", "good"); Sfx.ui("trained"); }
+  if (sat && !satWas && !observe) { toast("Satellite pass: the whole map is in view for 12 seconds.", "good"); Sfx.ui("satellite"); }
   satWas = sat;
   const n = W.take_events();
   if (!n) return;
