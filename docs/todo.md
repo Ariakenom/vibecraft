@@ -126,9 +126,9 @@ See the [game rework checklist](rework.md) for current playtests and improvement
   start's deposits round the town; the rest of the deposits and the
   barbarian sites are scattered. Past the rim is `map::EDGE`: nothing
   walks or sails there, and the page draws the sea running into haze in a
-  circle (`map_round`, `uRound`). Open: about half the computer seats stall
-  early there (all wood held before the Sawmill, the same wall as on other
-  maps but met more often); a real globe would need the simulation to wrap
+  circle (`map_round`, `uRound`). (Half the
+  computer seats stalled there until December 2026: no coal they could walk
+  to, and no open sea to build a dock on.) Open: a real globe would need the simulation to wrap
   round, which it doesn't.
 - **The Globe** (Nov 2026, "the actually round one"): mode 4, "World
   (globe)". The game on it is flat like any other: `map_world.rs` lays the

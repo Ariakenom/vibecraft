@@ -605,10 +605,8 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
         (58.0, 80.0, &[(Feat::Clay, 1.6), (Feat::Hills, 1.6), (Feat::Iron, 1.5)]),
         (80.0, 100.0, &[(Feat::Nitrate, 1.4), (Feat::Iron, 1.5), (Feat::Clay, 1.6)]),
     ];
-    for (bi, &(bx, by)) in bases.iter().enumerate() {
-        let turn = hash(bi as i32, 923, seed) * std::f32::consts::TAU;
-        let mut k = 0;
-        // The land the town stands on: what people can walk to.
+    // The land each town stands on: what its people can walk to.
+    let homes: Vec<Vec<bool>> = bases.iter().map(|&(bx, by)| {
         let mut home = vec![false; terrain.len()];
         home[ix(bx, by)] = true;
         let mut todo = vec![(bx, by)];
@@ -624,6 +622,12 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
                 }
             }
         }
+        home
+    }).collect();
+    for (bi, &(bx, by)) in bases.iter().enumerate() {
+        let turn = hash(bi as i32, 923, seed) * std::f32::consts::TAU;
+        let mut k = 0;
+        let home = &homes[bi];
         for &(lo, hi, kinds) in &bands {
             for (j, &(f, r)) in kinds.iter().enumerate() {
                 k += 1;
@@ -668,6 +672,11 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
     // (Per guard site, what it guards. One that finds no spot puts what it
     // would guard by another guard of the same town.)
     let mut guards: Vec<Vec<(Feat, f32)>> = Vec::new();
+    // (And whose: town `bi`'s, on its own land. A deposit across the water
+    // is no use to a town that can't settle there: with the guards on any
+    // land, half the World's towns had no coal they could walk to.)
+    let mut guard_of: Vec<usize> = Vec::new();
+    let mut orphans: Vec<(usize, Feat, f32)> = Vec::new();
     for (bi, &(bx, by)) in bases.iter().enumerate() {
         let turn = hash(bi as i32, 931, seed) * std::f32::consts::TAU;
         let (mine, mut homeless) = (guards.len(), Vec::new());
@@ -675,18 +684,21 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
             let before = guards.len();
             // (Past 40 tries, on a coast or among mountains, further out
             // and a smaller patch of open land will do.)
-            for t in 0..120 {
+            // Home land only: a deposit with no camp to guard it goes by
+            // another of the town's, or by itself.
+            for t in 0..160 {
                 let a = turn + j as f32 * std::f32::consts::FRAC_PI_2 + t as f32 * 0.9;
                 let d = if t < 40 { 60.0 + 30.0 * hash(bi as i32 * 16 + j as i32, 97 + t, seed) } else { 55.0 + 55.0 * hash(bi as i32 * 16 + j as i32, 97 + t, seed) };
                 let (x, y) = out_from(bx, by, a, d);
                 let p = (x as f32 + 0.5, y as f32 + 0.5);
                 // (On land, open enough for a camp, no nearer another town,
                 // apart from the other guards.)
-                if !in_world(p, 12.0) || !dry(&terrain, x, y, if t < 40 { 5 } else { 3 }) || near_base(p) < 55.0 || sites.iter().any(|s| gdist(p, (s.x as f32 + 0.5, s.y as f32 + 0.5)) < 24.0) {
+                if !in_world(p, 12.0) || !homes[bi][ix(x, y)] || !dry(&terrain, x, y, if t < 40 { 5 } else { 3 }) || near_base(p) < 55.0 || sites.iter().any(|s| gdist(p, (s.x as f32 + 0.5, s.y as f32 + 0.5)) < 24.0) {
                     continue;
                 }
                 sites.push(Site { x, y, era, guard: true });
                 guards.push(vec![(f, r)]);
+                guard_of.push(bi);
                 break;
             }
             if guards.len() == before {
@@ -697,6 +709,8 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
             if let Some(k) = (mine..guards.len()).last() {
                 guards[k].push((f, r));
                 sites[k].era = sites[k].era.max(era);
+            } else {
+                orphans.push((bi, f, r));
             }
         }
     }
@@ -745,22 +759,52 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
             kinds.extend([(Feat::Oil, 1.4), (Feat::Bauxite, 1.4), (Feat::Coal, 1.6)]);
         }
         // (A guard's own: two of what it guards, first.)
+        let guarded_n = guards.get(si).filter(|_| s.guard).map_or(0, |g| 2 * g.len());
         if let Some(g) = guards.get(si).filter(|_| s.guard) {
             kinds.splice(0..0, g.iter().flat_map(|&k| [k, k]));
         }
         let n0 = kinds.len();
+        let mut placed = 0;
         for (j, &(f, r)) in kinds.iter().enumerate() {
+            if j < guarded_n && j % 2 == 0 {
+                placed = 0;
+            }
             let a0 = (j as f32 / n0 as f32 + hash(si as i32, 65, seed)) * std::f32::consts::TAU;
             for t in 0..56 {
                 let a = a0 + t as f32 * 0.7;
                 let d = 9.0 + 2.0 * ((j + t) % 6) as f32 + if t >= 40 { 7.0 } else if t >= 24 { 4.0 } else { 0.0 };
                 let (px, py) = out_from(s.x, s.y, a, d);
-                if place(&mut terrain, &mut feat, &keep_clear, px, py, f, r, 3, None) {
+                // (What it guards, on its town's land.)
+                let on = guard_of.get(si).filter(|_| j < guarded_n).map(|&bi| &homes[bi][..]);
+                if place(&mut terrain, &mut feat, &keep_clear, px, py, f, r, 3, on) {
+                    placed += (j < guarded_n) as usize;
                     break;
                 }
                 if t == 55 {
+                    if on.is_some() {
+                        // (The second of each pair: none of it stands yet.)
+                        if j % 2 == 1 && placed == 0 {
+                            orphans.push((guard_of[si], f, r));
+                        }
+                        break;
+                    }
                     place(&mut terrain, &mut feat, &keep_clear, s.x, s.y, f, r, 18, None);
                 }
+            }
+        }
+    }
+
+    // What no camp on a town's own land could guard (a small island): out
+    // on that land by itself, as far from the town as it finds room.
+    for (n, &(bi, f, r)) in orphans.iter().enumerate() {
+        let (bx, by) = bases[bi];
+        for t in 0..200 {
+            let a = hash(n as i32 * 256 + t, 941, seed) * std::f32::consts::TAU;
+            let d = (80.0 - 0.3 * t as f32) * (0.8 + 0.4 * hash(n as i32 * 256 + t, 943, seed));
+            let (px, py) = out_from(bx, by, a, d);
+            let keep: Vec<(f32, f32, f32)> = keep_clear.iter().copied().chain(all_bases.iter().map(|&(x, y)| (x, y, 20.0))).collect();
+            if place(&mut terrain, &mut feat, &keep, px, py, f, r, 8, Some(&homes[bi])) {
+                break;
             }
         }
     }

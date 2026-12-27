@@ -1641,8 +1641,10 @@ fn diag_ai() {
     let (seed, me, minutes, turns) = (env("VC_SEED", 9), env("VC_P", 1) as u8, env("VC_MINUTES", 20), env("VC_TURNS", 6));
     let mut g = Game::of_mode(seed, env("VC_DIFF", 1), 2, env("VC_MODE", 0));
     g.set_ai(1, true);
-    for a in g.ais.iter_mut() {
-        a.next_attack = 1.0e9;
+    if env("VC_FIGHT", 0) == 0 {
+        for a in g.ais.iter_mut() {
+            a.next_attack = 1.0e9;
+        }
     }
     for m in 1..=minutes {
         run(&mut g, 60.0);
@@ -1656,6 +1658,25 @@ fn diag_ai() {
         }
     }
     println!("{}", census(&g, me));
+    let a = &g.ais[me as usize];
+    if let (Some(c), Some((fx, fy))) = (g.home_capitol(me), g.campfire(me)) {
+        let reach = g.reachable_from(fx, fy);
+        let (hx, hy) = (g.ents[c].x, g.ents[c].y);
+        let mut shore: Vec<(i32, bool)> = Vec::new();
+        for ty in 1..g.map.h - 1 { for tx in 1..g.map.w - 1 {
+            if g.sea[g.map.idx(tx, ty)] && crate::ai::touches(&g.map, &reach, tx, ty, 1) { shore.push((crate::map::pdist(hx, hy, tx as f32, ty as f32) as i32, g.explored_by(me, tx, ty))); }
+        } }
+        shore.sort();
+        println!("sea shore on foot: {} tiles, nearest {:?}, nearest explored {:?}", shore.len(), shore.first(), shore.iter().find(|s| s.1));
+        for e in g.ents.iter().filter(|e| e.alive && e.kind == Kind::Capitol && e.owner != me) {
+            println!("Capitol of P{} {:.0} tiles, on foot {}", e.owner, crate::map::pdist(hx, hy, e.x, e.y), crate::ai::touches(&g.map, &reach, e.tx, e.ty, e.kind.stats().size));
+        }
+    }
+    println!("t {:.0} next attack {:.0} wave {} waves {} gather {:?} voyage {:?} state {}", g.time, a.next_attack, a.wave_size, a.waves, a.gather, a.voyage, g.state);
+    for e in g.own(me).filter(|e| !e.is_building() && e.kind != Kind::Worker) {
+        print!("{:?}@{:.0},{:.0}:{} ", e.kind, e.x, e.y, format!("{:?}", e.order).chars().take(12).collect::<String>());
+    }
+    println!();
     for _ in 0..turns {
         crate::ai::ai_log_start();
         g.ai_think(me);
@@ -1775,15 +1796,49 @@ fn diag_scout() {
 #[ignore]
 fn ai_stalls() {
     let env = |k: &str, d: u32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
-    let (minutes, seeds) = (env("VC_MINUTES", 50), env("VC_SEEDS", 24));
+    let (minutes, seeds, mode, first) = (env("VC_MINUTES", 50), env("VC_SEEDS", 24), env("VC_MODE", 0), env("VC_SEED0", 1));
     let one = |seed: u32| {
-        let mut g = Game::new(seed, 1, 2);
+        let mut g = Game::of_mode(seed, 1, 2, mode);
         g.set_ai(1, true);
-        for a in g.ais.iter_mut() {
-            a.next_attack = 1.0e9;
+        // VC_FIGHT=1: with attacks. On the World and the Globe the later
+        // deposits are guarded by camps, so peaceful towns stop there.
+        if env("VC_FIGHT", 0) == 0 {
+            for a in g.ais.iter_mut() {
+                a.next_attack = 1.0e9;
+            }
         }
-        run(&mut g, minutes as f32 * 60.0);
-        let mut out = Vec::new();
+        let mut army = [const { Vec::new() }; 3];
+        let mut at = [[0u32; 6]; 3];
+        for m in 1..=minutes {
+            run(&mut g, 60.0);
+            for p in 1..=2usize {
+                if m % 5 == 0 {
+                    army[p].push((g.players[p].soldiers, g.players[p].people, g.players[p].lost));
+                }
+                for e in 1..=g.players[p].era as usize {
+                    if at[p][e] == 0 { at[p][e] = m; }
+                }
+            }
+        }
+        let mut out = vec![format!("seed {seed} eras at {:?} {:?}", &at[1][1..], &at[2][1..])];
+        // Every 5 minutes: soldiers, people, losses so far. Then the nearest
+        // coal its people can walk to: how far, seen or not, and whose
+        // building stands nearest it.
+        for p in 1..=2u8 {
+            out.push(format!("   P{p} soldiers/people/lost {:?}", army[p as usize]));
+            let Some(c) = g.home_capitol(p) else { out.push(format!("   P{p} is out")); continue };
+            let (hx, hy) = (g.ents[c].x, g.ents[c].y);
+            let reach = g.campfire(p).map(|(x, y)| g.reachable_from(x, y)).unwrap_or_default();
+            for dep in [Dep::Coal, Dep::Iron, Dep::Bauxite] {
+                let mut best: Vec<(f32, bool, f32, f32)> = g.deps.iter().filter(|d| d.kind == dep && crate::ai::touches(&g.map, &reach, d.tx, d.ty, 1)).map(|d| (crate::map::pdist(hx, hy, d.center().0, d.center().1), g.explored_by(p, d.tx, d.ty), d.center().0, d.center().1)).collect();
+                best.sort_by(|a, b| a.0.total_cmp(&b.0));
+                let at = best.first().map(|&(d, seen, x, y)| {
+                    let near = g.ents.iter().filter(|e| e.alive && e.is_building()).map(|e| (crate::map::pdist(x, y, e.x, e.y), e.owner, e.kind)).min_by(|a, b| a.0.total_cmp(&b.0));
+                    format!("{d:.0} tiles, seen {seen}, by {near:?}")
+                });
+                out.push(format!("      {dep:?} on foot: {} tiles, {} seen; nearest {at:?}", best.len(), best.iter().filter(|b| b.1).count()));
+            }
+        }
         for p in 1..=2u8 {
             if g.players[p as usize].era >= 5 {
                 continue;
@@ -1792,21 +1847,156 @@ fn ai_stalls() {
             crate::ai::ai_log_start();
             h.ai_think(p);
             let log = crate::ai::ai_log_take();
-            let keep: Vec<String> = log.iter().filter(|l| l.contains("upgrade waits") || l.contains("nowhere") || l.contains("tiles explored") || l.contains("short of") || l.contains("nothing to spare") || l.contains("waits for workers")).take(6).cloned().collect();
+            let keep: Vec<String> = log.iter().filter(|l| l.contains("grow: goods") || l.contains("low on") || l.contains("upgrade waits") || l.contains("nowhere") || l.contains("tiles explored") || l.contains("short of") || l.contains("nothing to spare") || l.contains("waits for workers")).take(9).cloned().collect();
             let pl = &g.players[p as usize];
             let raw: Vec<String> = [Res::Wood, Res::Stone, Res::Brick, Res::Iron, Res::Coal, Res::Steel, Res::Aluminum].iter().filter(|r| pl.supply[r.idx()] > 0).map(|r| format!("{r:?} {}/{}", pl.used[r.idx()], pl.supply[r.idx()])).collect();
             out.push(format!("seed {seed} P{p} era {} people {}/{} past {} | {}\n      {}", pl.era, pl.people, pl.beds, g.houses_past_era(p), raw.join(" "), keep.join("\n      ")));
         }
-        out
+        (out, (1..=2usize).map(|p| (g.players[p].era, at[p], g.players[p].lost, g.home_capitol(p as u8).is_none())).collect::<Vec<_>>())
     };
-    let all: Vec<u32> = (1..=seeds).collect();
+    let mut sum = Vec::new();
+    let all: Vec<u32> = (first..first + seeds).collect();
     for pair in all.chunks(2) {
-        let got: Vec<Vec<String>> = std::thread::scope(|sc| pair.iter().map(|&s| sc.spawn(move || one(s))).collect::<Vec<_>>().into_iter().map(|h| h.join().unwrap()).collect());
-        for v in got {
+        let got: Vec<_> = std::thread::scope(|sc| pair.iter().map(|&s| sc.spawn(move || one(s))).collect::<Vec<_>>().into_iter().map(|h| h.join().unwrap()).collect());
+        for (v, s) in got {
+            sum.extend(s);
             for l in v {
                 println!("{l}");
             }
         }
+    }
+    let n = |f: &dyn Fn(&(u8, [u32; 6], u32, bool)) -> bool| sum.iter().filter(|s| f(s)).count();
+    let med = |e: usize| { let mut v: Vec<u32> = sum.iter().map(|s| s.1[e]).filter(|&m| m > 0).collect(); v.sort(); v.get(v.len() / 2).copied().unwrap_or(0) };
+    println!("SUMMARY of {}: reached Medieval..Atomic {:?}, median minutes {:?}, out {}, lost {} each", sum.len(), [1, 2, 3, 4, 5].map(|e| n(&|s| s.0 >= e)), [1, 2, 3, 4, 5].map(med), n(&|s| s.3), sum.iter().map(|s| s.2).sum::<u32>() / sum.len() as u32);
+}
+
+/// On the World and the Globe every town can walk to every kind of deposit
+/// its houses need, coal, oil, bauxite and uranium too.
+#[test]
+fn a_world_town_walks_to_everything_it_needs() {
+    let mut without = Vec::new();
+    for mode in [3, 4] {
+        for seed in 1..=env_or("VC_SEEDS", 6) {
+            let g = Game::of_mode(seed, 1, 2, mode);
+            crate::map::use_wrap(&g.map);
+            for p in 1..=2u8 {
+                let (x, y) = g.campfire(p).unwrap();
+                let reach = g.reachable_from(x, y);
+                for dep in [Dep::Forest, Dep::Stone, Dep::Clay, Dep::Iron, Dep::Nitrate, Dep::Coal, Dep::Oil, Dep::Bauxite, Dep::Uranium] {
+                    if !g.deps.iter().any(|d| d.kind == dep && crate::ai::touches(&g.map, &reach, d.tx, d.ty, 1)) {
+                        without.push((mode, seed, p, dep));
+                    }
+                }
+            }
+        }
+    }
+    assert!(without.is_empty(), "(mode, seed, player, deposit) out of reach: {without:?}");
+}
+/// Every kind of map has an open sea, and most towns can walk to its shore.
+#[test]
+fn every_map_has_a_sea_to_build_docks_on() {
+    for mode in 0..=4 {
+        for seed in 1..=4 {
+            let g = Game::of_mode(seed, 1, 2, mode);
+            crate::map::use_wrap(&g.map);
+            let wet = (0..g.map.h).flat_map(|y| (0..g.map.w).map(move |x| (x, y))).filter(|&(x, y)| g.map.sailable(x, y)).count();
+            let sea = g.sea.iter().filter(|&&s| s).count();
+            assert!(sea * 2 > wet, "mode {mode} seed {seed}: {sea} of {wet} water tiles are open sea");
+        }
+    }
+}
+fn env_or(k: &str, d: u32) -> u32 {
+    std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d)
+}
+
+/// The computer against itself: one side tries out a change (`trial` in
+/// ai.rs), each map played twice with the sides swapped, VC_SEEDS maps (12)
+/// from VC_SEED0 (1), VC_MINUTES (40) at most, VC_MODE (0), VC_DIFF (1).
+/// Which side of the map a town gets often decides a game, so look at the
+/// total, and check a winner on other maps: 14 to 8 can still be luck.
+#[test]
+#[ignore]
+fn ai_duel() {
+    let (mode, maps, minutes, first, diff) = (env_or("VC_MODE", 0), env_or("VC_SEEDS", 12), env_or("VC_MINUTES", 40), env_or("VC_SEED0", 1), env_or("VC_DIFF", 1));
+    let next = std::sync::atomic::AtomicU32::new(0);
+    let total = std::sync::Mutex::new([0u32; 3]);
+    std::thread::scope(|sc| {
+        for _ in 0..2 {
+            sc.spawn(|| loop {
+                let n = next.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+                if n >= maps * 2 {
+                    break;
+                }
+                let (seed, new) = (first + n / 2, 1 + (n % 2) as usize);
+                let old = 3 - new;
+                crate::ai::TRIAL.with(|t| t.set(new as u8));
+                let mut g = Game::of_mode(seed, diff, 2, mode);
+                g.set_ai(1, true);
+                g.set_difficulty(1, diff);
+                g.players[2].supply_pct = g.players[1].supply_pct;
+                let mut end = 0;
+                while end < minutes && g.state == 0 {
+                    run(&mut g, 60.0);
+                    end += 1;
+                }
+                let out = |p: usize| g.home_capitol(p as u8).is_none();
+                let how = if out(old) && !out(new) { 0 } else if out(new) && !out(old) { 1 } else { 2 };
+                let town = |p: usize| format!("era {} people {} soldiers {} lost {}", g.players[p].era, g.players[p].people, g.players[p].soldiers, g.players[p].lost);
+                println!("seed {seed} P{new} tries it: {} at {end} min | new {} | old {}", ["won", "lost", "undecided"][how], town(new), town(old));
+                total.lock().unwrap()[how] += 1;
+            });
+        }
+    });
+    let t = total.into_inner().unwrap();
+    println!("the new way won {}, lost {}, undecided {}", t[0], t[1], t[2]);
+}
+
+/// What a town loses in a game with fighting, 5 minutes at a time: units
+/// and buildings by kind, how far from home they fell, and who had soldiers
+/// near. VC_SEED, VC_P, VC_MODE, VC_MINUTES (30).
+#[test]
+#[ignore]
+fn diag_deaths() {
+    let env = |k: &str, d: u32| std::env::var(k).ok().and_then(|v| v.parse().ok()).unwrap_or(d);
+    let me = env("VC_P", 1) as u8;
+    let mut g = Game::of_mode(env("VC_SEED", 1), env("VC_DIFF", 1), 2, env("VC_MODE", 0));
+    g.set_ai(1, true);
+    for five in 0..env("VC_MINUTES", 30) / 5 {
+        let mut lost: std::collections::BTreeMap<(String, &str), u32> = Default::default();
+        let mut by: std::collections::BTreeMap<String, u32> = Default::default();
+        let mut waves = Vec::new();
+        for _ in 0..600 {
+            let before: Vec<(u32, Kind, f32, f32, String)> = g.own(me).map(|e| (e.id, e.kind, e.x, e.y, if e.kind == Kind::Worker { match e.order {
+                Order::Build(b) => { let f = &g.ents[b as usize]; format!("{} {:?}", if f.built >= 1.0 { "crew of" } else { "builder of" }, f.kind) }
+                o => format!("{o:?}").chars().take_while(|c| c.is_alphabetic()).collect(),
+            } } else { String::new() })).collect();
+            let w = g.ais[me as usize].waves;
+            run(&mut g, 0.5);
+            let Some(c) = g.home_capitol(me) else { println!("out at {:.0}", g.time); return };
+            let (hx, hy) = (g.ents[c].x, g.ents[c].y);
+            if g.ais[me as usize].waves != w {
+                let n = g.own(me).filter(|e| e.kind.is_military()).count();
+                let to = g.ais[me as usize].gather.map(|(x, y)| crate::map::pdist(hx, hy, x, y) / 0.3);
+                waves.push(format!("{n} soldiers, {to:.0?} tiles"));
+            }
+            for (id, k, x, y, doing) in before {
+                if g.alive(id) && g.ents[id as usize].kind == k {
+                    continue;
+                }
+                // (Demolished, disbanded and used-up builders go too: only
+                // count what an enemy soldier stood near.)
+                let foe = g.ents.iter().filter(|e| e.alive && e.owner != me && e.owner != 0 && e.kind.is_military()).map(|e| (crate::map::pdist(x, y, e.x, e.y), e)).min_by(|a, b| a.0.total_cmp(&b.0));
+                let Some((_, f)) = foe.filter(|f| f.0 < 12.0) else { continue };
+                let d = crate::map::pdist(hx, hy, x, y);
+                let what = if k.is_building() { "building".to_string() } else { format!("{k:?} {doing}") };
+                *lost.entry((what, if d < 20.0 { "home" } else if d < 40.0 { "near" } else { "far" })).or_default() += 1;
+                *by.entry(format!("P{} {:?} (camp era {:?}, {:.0} tiles)", f.owner, f.kind, g.barb_site(f.owner).map(|s| s.era), g.home_capitol(f.owner).map_or(-1.0, |c| crate::map::pdist(hx, hy, g.ents[c].x, g.ents[c].y)))).or_default() += 1;
+            }
+        }
+        let mut by: Vec<_> = by.into_iter().collect();
+        by.sort_by_key(|b| std::cmp::Reverse(b.1));
+        by.truncate(4);
+        println!("{:2}m era {} people {} soldiers {} | lost {lost:?}\n     by {by:?}\n     waves {waves:?}", (five + 1) * 5, g.players[me as usize].era, g.players[me as usize].people, g.players[me as usize].soldiers);
     }
 }
 
@@ -2914,13 +3104,19 @@ fn full_houses_take_new_goods_and_leave_old_ones_to_houses_below() {
 
 /// Playtest: on a big planet nothing stood between a player and any
 /// deposit (the nearest camp was 201 tiles off). Now each town's nearest
-/// coal, oil, bauxite and uranium has a barbarian camp by it.
+/// coal, oil, bauxite and uranium has a barbarian camp by it. Not on an
+/// island too small to put one 55 tiles from the town: there they lie by
+/// themselves, on the town's own land.
 #[test]
 fn a_towns_nearest_coal_oil_bauxite_and_uranium_are_guarded() {
     let g = Game::of_mode_sized(1, 1, 2, 5, 208);
     let camps: Vec<(f32, f32)> = g.ents.iter().filter(|e| e.alive && e.kind == Kind::Capitol && g.is_barb(e.owner)).map(|e| (e.x, e.y)).collect();
     for p in g.seat_ids() {
         let (hx, hy) = g.ents.iter().find(|e| e.alive && e.kind == Kind::Capitol && e.owner == p).map(|e| (e.x, e.y)).unwrap();
+        let reach = g.reachable_from(hx, hy);
+        if !(0..reach.len()).any(|i| reach[i] && crate::map::pdist(hx, hy, (i as i32 % g.map.w) as f32, (i as i32 / g.map.w) as f32) > 60.0) {
+            continue;
+        }
         for dep in [Dep::Coal, Dep::Oil, Dep::Bauxite, Dep::Uranium] {
             let (x, y) = g.deps.iter().filter(|d| d.kind == dep).map(|d| d.center()).min_by(|a, b| crate::map::pdist(hx, hy, a.0, a.1).total_cmp(&crate::map::pdist(hx, hy, b.0, b.1))).unwrap();
             let camp = camps.iter().map(|c| crate::map::pdist(c.0, c.1, x, y)).fold(f32::MAX, f32::min);
