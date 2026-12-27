@@ -2564,7 +2564,7 @@ function handleEvents() {
         else Sfx.at("arrowHit", x, y, 50, bld);
         if (by === K.Bomber) { Sfx.at("bomb", x, y, 40); fxBomb(x, y); }
         else if (by === K.Jet) { Sfx.at("cannon", x, y, 40); fxBlast(x, y, by); }
-        else if (sub || (by !== K.AirDefense && (isBigGun(by) || by === K.Trebuchet))) fxBlast(x, y, by);
+        else if (sub || (by !== K.AirDefense && (isBigGun(by) || by === K.Trebuchet))) { if (SHELL_LOOK && isShellGun(by)) fxShellHit(x, y, by, bld); else fxBlast(x, y, by); }
         else if (isTracer(by)) fxTracerHit(x, y, bld, air);
         else fxHit(x, y, bld, !isGun(by));
         break; }
