@@ -35,6 +35,21 @@ pub fn ai_log_start() {
 pub fn ai_log_take() -> Vec<String> {
     AI_LOG.with(|l| l.borrow_mut().take().unwrap_or_default())
 }
+
+/// Is `me` trying out a change being measured? For `ai_duel` in the tests:
+/// write `if trial(me) { new way } else { old way }`, run it, and take the
+/// switch out again. Always false in the game.
+#[allow(dead_code)]
+fn trial(_me: u8) -> bool {
+    #[cfg(test)]
+    return TRIAL.with(|t| t.get() == _me);
+    #[cfg(not(test))]
+    false
+}
+#[cfg(test)]
+thread_local! {
+    pub static TRIAL: std::cell::Cell<u8> = const { std::cell::Cell::new(0) };
+}
 use crate::game::*;
 use crate::map::{delta, pdist};
 
@@ -89,13 +104,16 @@ impl Ai {
 struct Style {
     /// Share of all people to keep under arms.
     army_share: f32,
-    /// Units a military building may have queued at once.
+    /// Units a military building may have queued at once. (Two on Normal
+    /// since December 2026: with the towers of `ai_towers` it won 28 of 48
+    /// Skirmish games against one, and lost 16. Not barbarian camps: with
+    /// two they overran half the World's towns in five minutes.)
     queue: usize,
 }
 
 const STYLES: [Style; 3] = [
     Style { army_share: 0.1, queue: 1 },
-    Style { army_share: 0.2, queue: 1 },
+    Style { army_share: 0.2, queue: 2 },
     Style { army_share: 0.4, queue: 2 },
 ];
 
@@ -320,7 +338,7 @@ impl Game {
     /// The plan `me`'s town works toward: one without fish if it has got
     /// past the Ancient era with no dock, for want of a shoal or a shore to
     /// build it on. (Counting on fish, such a town stayed one good short of
-    /// its next houses for good: half the World map's stood still.)
+    /// its next houses for good.)
     fn ai_target(&self, me: u8) -> &'static econ::Plan {
         let era = self.players[me as usize].era;
         let fish = era == 0 || self.is_barb(me) || self.count_of(me, Kind::Dock) > 0;
@@ -755,7 +773,11 @@ impl Game {
         for (kind, n) in PLAN {
             // Air defenses: the first by home, then (the Atomic era's step)
             // one by every Capitol and by the silo that has none near.
-            let have_all = if kind == Kind::AirDefense && n >= 2 { self.ai_unguarded(me).is_none() } else { c.have[kind as usize] >= n };
+            let have_all = match kind {
+                Kind::AirDefense if n >= 2 => self.ai_unguarded(me).is_none(),
+                Kind::Tower => c.have[kind as usize] >= self.ai_towers(me),
+                _ => c.have[kind as usize] >= n,
+            };
             // (An upgrade only an era after it's unlocked, or in the last
             // era: a Drill Ground in the Ancient era's short plan held back
             // the first houses, and three towns of 24 never left it.)
@@ -786,6 +808,12 @@ impl Game {
             self.ais[me as usize].last_grew = false;
         }
         next
+    }
+
+    /// How many towers a town wants: one more each era, on Normal and Hard.
+    /// (Easy towns and barbarian camps keep to one.)
+    fn ai_towers(&self, me: u8) -> u32 {
+        if self.is_barb(me) || self.ais[me as usize].difficulty == 0 { 1 } else { 1 + self.players[me as usize].era as u32 }
     }
 
     /// Builders a foundation still needs, counting the ones on their way.
@@ -1300,10 +1328,12 @@ impl Game {
         let me = c.me;
         let reserve: &[(Res, u16)] = next.map_or(&[], |k| k.stats().cost);
         let crew = next.map_or(0, |k| k.stats().workers as u32 + KEEP_FREE);
+        // (On Hard camps have always queued two.)
+        let queue = if self.is_barb(me) && self.ais[me as usize].difficulty < 2 { 1 } else { style.queue };
         let producers: Vec<u32> = self
             .ents
             .iter()
-            .filter(|e| e.alive && e.owner == me && e.built >= 1.0 && e.kind != Kind::Capitol && e.kind != Kind::Dock && e.kind != Kind::Church && !e.kind.trains().is_empty() && e.queue.len() < style.queue)
+            .filter(|e| e.alive && e.owner == me && e.built >= 1.0 && e.kind != Kind::Capitol && e.kind != Kind::Dock && e.kind != Kind::Church && !e.kind.trains().is_empty() && e.queue.len() < queue)
             .map(|e| e.id)
             .collect();
         let queued: usize = self.own(me).filter(|e| e.kind != Kind::Capitol && e.kind != Kind::Dock).map(|e| e.queue.len()).sum();
@@ -1882,7 +1912,7 @@ fn formation_around(n: usize, x: f32, y: f32) -> Vec<(f32, f32)> {
 }
 
 /// Does a footprint have a tile next to it (corners included) in `reach`?
-fn touches(map: &crate::map::Map, reach: &[bool], tx: i32, ty: i32, size: i32) -> bool {
+pub(crate) fn touches(map: &crate::map::Map, reach: &[bool], tx: i32, ty: i32, size: i32) -> bool {
     (ty - 1..=ty + size).any(|y| (tx - 1..=tx + size).any(|x| (x < tx || y < ty || x >= tx + size || y >= ty + size) && map.inside(x, y) && reach[map.idx(x, y)]))
 }
 

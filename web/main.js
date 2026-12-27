@@ -2559,12 +2559,13 @@ function handleEvents() {
       case EV.ArrowHit: {
         const bld = (d & 1) === 1, by = (d & 255) >> 1, air = !!(d & 256);
         const sub = by === K.Submarine || by === K.NuclearSub;
+        if (by === K.Battleship) break; // (drawn and heard when its shell comes down, `updateSalvos`)
         if (sub || (isBigGun(by) && by !== K.AirDefense) || by === K.Trebuchet) Sfx.at(!air && fxOnWater(x, y) ? "waterHit" : "shellHit", x, y, 95);
         else if (!isGun(by) && by !== K.Bomber) Sfx.at("shaftHit", x, y, 55);
         else Sfx.at("arrowHit", x, y, 50, bld);
         if (by === K.Bomber) { Sfx.at("bomb", x, y, 40); fxBomb(x, y); }
         else if (by === K.Jet) { Sfx.at("cannon", x, y, 40); fxBlast(x, y, by); }
-        else if (sub || (by !== K.AirDefense && (isBigGun(by) || by === K.Trebuchet))) { if (SHELL_LOOK && isShellGun(by)) fxShellHit(x, y, by, bld); else fxBlast(x, y, by); }
+        else if (sub || (by !== K.AirDefense && (isBigGun(by) || by === K.Trebuchet))) { if (isShellGun(by)) fxShellHit(x, y, by, bld); else fxBlast(x, y, by); }
         else if (isTracer(by)) fxTracerHit(x, y, bld, air);
         else fxHit(x, y, bld, !isGun(by));
         break; }

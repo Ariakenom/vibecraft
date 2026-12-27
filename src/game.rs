@@ -2190,25 +2190,40 @@ impl Game {
     // -----------------------------------------------------------------------
     // Units
 
-    /// Every water tile a boat can reach from the map's corner (the open sea).
+    /// The open sea: the biggest stretch of water a boat can sail all over.
+    /// (It was what a boat reaches from the map's corner. The World's corner
+    /// is off its rim and a planet's can be land: then there was no sea at
+    /// all, and no computer player there built a dock.)
     fn open_sea(&self) -> Vec<bool> {
         let m = &self.map;
-        let mut seen = vec![false; (m.w * m.h) as usize];
-        if !m.sailable(0, 0) {
-            return seen;
-        }
-        seen[0] = true;
-        let mut stack = vec![(0, 0)];
-        while let Some((x, y)) = stack.pop() {
-            for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
-                let (nx, ny) = (x + dx, y + dy);
-                if m.sailable(nx, ny) && !seen[m.idx(nx, ny)] {
-                    seen[m.idx(nx, ny)] = true;
-                    stack.push((nx, ny));
+        let n = (m.w * m.h) as usize;
+        let mut part = vec![0u32; n];
+        let (mut parts, mut best) = (0, (0, 0));
+        for start in 0..n {
+            let (x, y) = (start as i32 % m.w, start as i32 / m.w);
+            if part[start] != 0 || !m.sailable(x, y) || m.idx(x, y) != start {
+                continue;
+            }
+            parts += 1;
+            part[start] = parts;
+            let mut size = 0;
+            let mut stack = vec![start];
+            while let Some(i) = stack.pop() {
+                size += 1;
+                let (x, y) = (i as i32 % m.w, i as i32 / m.w);
+                for (dx, dy) in [(1, 0), (-1, 0), (0, 1), (0, -1)] {
+                    let (nx, ny) = (x + dx, y + dy);
+                    if m.sailable(nx, ny) && part[m.idx(nx, ny)] == 0 {
+                        part[m.idx(nx, ny)] = parts;
+                        stack.push(m.idx(nx, ny));
+                    }
                 }
             }
+            if size > best.0 {
+                best = (size, parts);
+            }
         }
-        seen
+        part.iter().map(|&p| p != 0 && p == best.1).collect()
     }
 
     /// The spot each fishing boat fishes (or whaler hunts), by entity
