@@ -10,7 +10,7 @@
 //! turned images, so every player gets the same.
 
 use crate::defs::Dep;
-use crate::map::{place_whales, raise_sheep_hills, settle_mountains, thin_forests, dist, fbm, hash, liking, reach, ring_point, shape_fits, shape_tiles, Deposit, Feat, Map, Sym, GRASS, HILL, MOUNTAIN, MOUNTAIN_ABOVE_HILL, OPEN_SEA, SAND, SHADE_BEACH, SHADE_WATER, SHALLOW, WATER};
+use crate::map::{place_whales, raise_sheep_hills, settle_mountains, thin_forests, dist, fbm, hash, liking, reach, ring_point, shape_free, shape_tiles, Deposit, Feat, Map, Sym, GRASS, HILL, MOUNTAIN, MOUNTAIN_ABOVE_HILL, OPEN_SEA, SAND, SHADE_BEACH, SHADE_WATER, SHALLOW, WATER};
 
 /// Land per side, before the open sea round it, for a Large map: ten times
 /// a Skirmish map's area (120 and 144).
@@ -249,7 +249,7 @@ pub fn generate_frontier(seed: u32, players: usize, size: Size) -> (Map, Vec<Dep
         let far = reach(f, r);
         let fits = |terrain: &[u8], feat: &[Feat], x: i32, y: i32| {
             let tiles = shape_tiles(terrain, w, h, f, x, y, r, seed);
-            tiles.iter().all(|&(a, b)| clear_of(keep, x + a, y + b, 0.5)) && shape_fits(terrain, feat, w, h, syms, &tiles, x, y, f, GAP, &[WATER, SAND]) == (true, true)
+            tiles.iter().all(|&(a, b)| clear_of(keep, x + a, y + b, 0.5)) && shape_free(terrain, feat, w, h, syms, &tiles, x, y, f, GAP, &[WATER, SAND])
         };
         let mut at = None;
         'liked: for ring in 0..=ring_max.min(7) {

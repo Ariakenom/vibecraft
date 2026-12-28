@@ -5,7 +5,6 @@ const WASM_B64 = "/*WASM_BASE64*/";
 // Constants shared with the Rust side
 const ENT_STRIDE = 18;
 const PROJ_STRIDE = 10; // x, y, px, py, loosed from x, y, shooter kind, at a building, target x, y
-const TILE = 32; // pixels per tile in the baked terrain texture
 const SIM_MS = 50;
 // Units are kinds 0–63, buildings 64 and up (defs.rs).
 const K = { Worker: 0, Priest: 33, Spearman: 1, Archer: 2, Horseman: 3, Swordsman: 5, Crossbowman: 6, Knight: 7, Trebuchet: 8, Musketeer: 9, Dragoon: 10, Cannon: 11, Rifleman: 12, MachineGunner: 13, FieldGun: 14, Infantry: 15, Tank: 16, Fighter: 17, Bomber: 18, RocketArtillery: 19, Jet: 20,
@@ -360,7 +359,7 @@ const mini = $("mini"), mctx = mini.getContext("2d");
 const stage = $("stage");
 
 let MW = 80, MH = 80;
-let terrainCanvas, terrainSmall, fogCanvas, fogCtx, fogImg;
+let groundPixels, terrainSmall, tileColours, fogCanvas, fogCtx, fogImg;
 let difficulty = 1, seed = 1;
 // The camera looks at map point (x, y) from `dist` away, tilted down by `pitch`,
 // turned by `yaw` (middle-drag rotates).
@@ -546,8 +545,7 @@ function costHtml(k) {
 }
 
 // ===========================================================================
-// Terrain: paint tile colours into a tiny canvas, then let the browser scale
-// it up with smoothing — that blends the tile edges for free.
+// Terrain.
 // Smooth value noise for large-scale colour variation (meadow patches).
 function vnoise(x, y, seed) {
   const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
@@ -557,10 +555,25 @@ function vnoise(x, y, seed) {
   const bot = hsh(xi, yi + 1) + (hsh(xi + 1, yi + 1) - hsh(xi, yi + 1)) * u;
   return top + (bot - top) * v;
 }
+// `vnoise` for one seed, for asking about many points in order: it keeps the
+// four corners' values while the points stay in the same cell.
+function noiseRun(seed) {
+  let cx = NaN, cy = NaN, a = 0, b = 0, c = 0, d = 0;
+  return (x, y) => {
+    const xi = Math.floor(x), yi = Math.floor(y), fx = x - xi, fy = y - yi;
+    if (xi !== cx || yi !== cy) {
+      cx = xi; cy = yi;
+      const l = xi * 31 + seed, r = (xi + 1) * 31 + seed, t = yi * 17 - seed, u = (yi + 1) * 17 - seed;
+      a = hash2(l, t); b = hash2(r, t); c = hash2(l, u); d = hash2(r, u);
+    }
+    const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy), top = a + (b - a) * u;
+    return top + (c + (d - c) * u - top) * v;
+  };
+}
 const mixc = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 
-// Paint the ground texture. A small per-tile image feeds the minimap; the big
-// one (32 px per tile) is the 3D terrain's texture.
+// Paint the ground. A small per-tile image feeds the minimap; a finer one is
+// the 3D terrain's texture.
 function bakeTerrain() {
   MW = W.map_w(); MH = W.map_h();
   computeHeights();
@@ -593,6 +606,7 @@ function bakeTerrain() {
     const fx = Math.max(0, Math.min(MW - 1.001, x - 0.5)), fy = Math.max(0, Math.min(MH - 1.001, y - 0.5)), i = Math.floor(fy) * MW + Math.floor(fx), u = fx % 1, v = fy % 1;
     return (ice[i] * (1 - u) + ice[i + 1] * u) * (1 - v) + (ice[i + MW] * (1 - u) + ice[i + MW + 1] * u) * v;
   };
+  const run1 = noiseRun(3), run2 = noiseRun(11), run3 = noiseRun(29), run4 = noiseRun(41);
   // `beach`: paint the sand in. The 3D view draws its own crisp beaches in
   // the ground shader (render3d.js), so only the minimap wants it.
   const colourAt = (x, y, beach = true) => {
@@ -603,20 +617,21 @@ function bakeTerrain() {
     const t = ter[Math.min(MH - 1, y | 0) * MW + Math.min(MW - 1, x | 0)];
     // (By a seam the patches blend with what the face beyond has, half and
     // half at the seam itself: no line there. render3d.js `globeSeamImages`.)
-    const near = globe ? globeSeamImages(x, y) : null;
-    const nz = (f, sd) => {
-      if (!near) return vnoise(x * f, y * f, sd);
-      let v = vnoise(x * f, y * f, sd);
-      for (const m of near) v += (vnoise(m.qx * f, m.qy * f, sd) - v) * m.w;
+    const near = globe && nearSeam(x, y) ? globeSeamImages(x, y) : null;
+    const nz = (run, f, sd) => {
+      let v = run(x * f, y * f);
+      if (near) for (const m of near) v += (vnoise(m.qx * f, m.qy * f, sd) - v) * m.w;
       return v;
     };
-    const n1 = nz(1 / 9, 3), n2 = nz(1 / 3.5, 11), n3 = nz(1.3, 29);
-    let c = mixc(LUSH, DARK, Math.max(0, Math.min(1, (n1 - 0.45) * 2.0)));
-    c = mixc(c, DRY, Math.max(0, Math.min(1, (n2 - 0.55) * 2.3)) * 0.78);
+    const n1 = nz(run1, 1 / 9, 3), n2 = nz(run2, 1 / 3.5, 11), n3 = nz(run3, 1.3, 29);
+    const mix = (to, k) => { if (k > 0) c = mixc(c, to, Math.min(1, k)); };
+    let c = LUSH;
+    mix(DARK, (n1 - 0.45) * 2.0);
+    mix(DRY, Math.min(1, (n2 - 0.55) * 2.3) * 0.78);
     const sl = slopeAt(x, y), ht = hAt(x, y);
-    c = mixc(c, EARTH, Math.max(0, Math.min(1, (sl - 0.18) * 4)));
-    c = mixc(c, ROCK, Math.max(0, Math.min(1, (sl - 0.38) * 4)));
-    c = mixc(c, [c[0] * 1.08, c[1] * 1.05, c[2] * 0.95], Math.max(0, Math.min(1, ht - 0.8))); // sunnier up high
+    mix(EARTH, (sl - 0.18) * 4);
+    mix(ROCK, (sl - 0.38) * 4);
+    if (ht > 0.8) mix([c[0] * 1.08, c[1] * 1.05, c[2] * 0.95], ht - 0.8); // sunnier up high
     // (The 3D view draws the mountains themselves in the ground shader too.)
     if (t === 7 && beach) c = mixc(mixc(c, ROCK, 0.55), SNOW, Math.max(0, Math.min(1, (ht - 2.2) * 1.5 + (n2 - 0.5)))); // mountains: rock, and snow on the tops
     // Beaches follow the (smooth) height near the water, not the square tiles.
@@ -627,7 +642,7 @@ function bakeTerrain() {
     c = [c[0] * k, c[1] * k, c[2] * k];
     if (ice && t !== 1 && t !== 5 && t !== 6) {
       const snowy = Math.max(0, Math.min(1, (iceAt(x, y) + (n3 - 0.5) * 0.2 - 0.5) * 9 + 0.5));
-      if (snowy > 0) c = mixc(c, mixc(ICE, SNOW, nz(1 / 6, 41)), snowy);
+      if (snowy > 0) c = mixc(c, mixc(ICE, SNOW, nz(run4, 1 / 6, 41)), snowy);
     }
     return c;
   };
@@ -642,43 +657,34 @@ function bakeTerrain() {
     img.data.set([c[0], c[1], c[2], 255], i * 4);
   }
   sc.putImageData(img, 0, 0);
+  tileColours = img.data; // (for buildShore: reading the canvas back waits for the graphics card)
   WorldMap.setup(img.data);
 
-  // The 3D texture is one canvas of TILE px per tile, which the GPU takes as
-  // one texture: on Frontier's big maps that would be 13,000 px and more
-  // (700 MB+), past what GPUs take (often 8192) and more memory than many
-  // machines have. So big maps get fewer px per tile, keeping it in 8192.
-  const most = Math.min(8192, (R3.renderer && R3.renderer.capabilities.maxTextureSize) || 8192);
-  const T = Math.max(4, Math.min(TILE, Math.floor(most / Math.max(MW, MH))));
-  // A mid-resolution colour pass (8 px per tile; fewer on a big map, where
-  // it was most of the time to start), scaled up.
-  // (On a very big globe, 2 px: at 4 the colours took 15 s to work out.)
-  const MID = Math.max(Math.max(MW, MH) > 1400 ? 2 : 4, Math.min(8, Math.floor(2600 / Math.max(MW, MH))));
-  const mid = document.createElement("canvas"); mid.width = MW * MID; mid.height = MH * MID;
-  const mc = mid.getContext("2d"), mi = mc.createImageData(mid.width, mid.height);
-  const md = mi.data;
-  for (let py = 0, at = 0; py < mid.height; py++) for (let px = 0; px < mid.width; px++, at += 4) {
-    const c = colourAt((px + 0.5) / MID, (py + 0.5) / MID, false);
+  // The 3D ground's texture: 8 px per tile (fewer on a big map, where
+  // working the colours out is most of the time to start; on a very big
+  // globe, 2 px: at 4 it took 15 s). The colours change so gently that the
+  // graphics card's own smoothing does the rest, and the finer detail comes
+  // from the ground shader (render3d.js `groundPatch`).
+  const T = Math.max(Math.max(MW, MH) > 1400 ? 2 : 4, Math.min(8, Math.floor(2600 / Math.max(MW, MH))));
+  const w = MW * T, h = MH * T, md = new Uint8ClampedArray(w * h * 4);
+  for (let py = 0, at = 0; py < h; py++) for (let px = 0; px < w; px++, at += 4) {
+    const c = colourAt((px + 0.5) / T, (py + 0.5) / T, false);
     md[at] = c[0]; md[at + 1] = c[1]; md[at + 2] = c[2]; md[at + 3] = 255;
   }
-  mc.putImageData(mi, 0, 0);
-  terrainCanvas = document.createElement("canvas");
-  terrainCanvas.width = MW * T; terrainCanvas.height = MH * T;
-  const tc = terrainCanvas.getContext("2d");
-  tc.imageSmoothingEnabled = true; tc.imageSmoothingQuality = "high";
-  tc.drawImage(mid, 0, 0, MW * T, MH * T);
-
-  // Detail on top: only pebbles on rocky slopes. Grass gets its detail from
-  // 3D clumps instead (render3d.js), and sand from the ground shader.
+  // Pebbles on rocky slopes, each a speck in one pixel as strong as the
+  // share of it a pebble covers. Grass gets its detail from 3D clumps
+  // (render3d.js), and sand from the ground shader.
   for (let ty = 0; ty < MH; ty++) for (let tx = 0; tx < MW; tx++) {
     if (slopeAt(tx + 0.5, ty + 0.5) <= 0.35) continue;
     for (let k = 0; k < 4; k++) {
       const hx = hash2(tx * 7 + k, ty * 13 - k), hy = hash2(ty * 11 + k, tx * 5 + k);
-      const x = (tx + hx) * T, y = (ty + hy) * T, s = T / TILE;
-      tc.fillStyle = k % 2 ? "rgba(70,62,50,.35)" : "rgba(200,192,176,.3)";
-      tc.beginPath(); tc.ellipse(x, y, (1.5 + hx * 2.5) * s, (1 + hy * 1.5) * s, hx * 3, 0, 7); tc.fill();
+      const at = (Math.min(h - 1, Math.floor((ty + hy) * T)) * w + Math.min(w - 1, Math.floor((tx + hx) * T))) * 4;
+      const cover = Math.min(1, Math.PI * (1.5 + hx * 2.5) * (1 + hy * 1.5) * (T / 32) ** 2);
+      const [r, g, b, much] = k % 2 ? [70, 62, 50, 0.35] : [200, 192, 176, 0.3];
+      [r, g, b].forEach((v, j) => { md[at + j] += (v - md[at + j]) * much * cover; });
     }
   }
+  groundPixels = { data: new Uint8Array(md.buffer), w, h };
 
   fogCanvas = document.createElement("canvas"); fogCanvas.width = MW; fogCanvas.height = MH;
   fogCtx = fogCanvas.getContext("2d"); fogImg = fogCtx.createImageData(MW, MH);
@@ -2657,6 +2663,7 @@ let simTick = 0;     // ticks run so far (multiplayer counts turns with it)
 let stalledSince = 0;
 
 function loop(now) {
+  if (holding) { last = now; requestAnimationFrame(loop); return; }
   const dt = Math.min(0.1, (now - last) / 1000);
   Watchers.pump(performance.now()); // spectators, also after the game has ended
   if (Trace.cur && last && running) Trace.cur.maxFrameGap = Math.max(Trace.cur.maxFrameGap, Math.round(now - last));
@@ -3755,17 +3762,32 @@ function setupFromLobby() {
 }
 
 // The host pressed Begin.
+// Compile the shaders a new world's first frame needs, in the background where
+// the browser can (otherwise that frame does it, and the page freezes): a
+// promise, of at most 4 s.
+async function readyShaders() {
+  try {
+    R3.warming = warmShaders().finally(() => { R3.warming = null; });
+    await Promise.race([R3.warming, new Promise(r => setTimeout(r, 4000))]);
+  } catch { /* the first frame will */ }
+}
 // Making a world takes a moment (a second or two on the Globe): show that
-// it's happening, let the page paint it, then do the work.
-let making = false;
+// it's happening, let the page paint it, then do the work. The game holds
+// still until its first frame can be drawn.
+let making = false, holding = false;
 async function whileMaking(work) {
   if (making) return;
   making = true;
   $("making").classList.add("on");
   try {
     await Boot.breathe(); await Boot.breathe();
+    holding = true;
     work();
+    await readyShaders();
+    holding = false;
+    await Boot.breathe(); // (the first frame, still covered)
   } finally {
+    holding = false;
     $("making").classList.remove("on");
     making = false;
   }
@@ -4594,13 +4616,8 @@ const Boot = {
   renderLobby();
   Boot.step("Lighting the scene…", 0.8);
   await Boot.breathe();
-  // Compile the shaders before the first frame, in the background where the
-  // browser can (otherwise the first frame does it, and the page freezes).
   readWorld();
-  try {
-    R3.warming = warmShaders().finally(() => { R3.warming = null; });
-    await Promise.race([R3.warming, new Promise(r => setTimeout(r, 4000))]);
-  } catch { /* the first frame will */ }
+  await readyShaders();
   requestAnimationFrame(loop);
   Boot.done();
   setInterval(() => { renderNetStatus(); lobbyTick(); }, 1000);
