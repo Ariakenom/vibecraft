@@ -35,6 +35,8 @@ async function give(host, slot) {
   const code = await host.evaluate(() => roomCode);
   await host.evaluate(async () => { await beginGame(); });
   check(await host.evaluate(() => running && !mp && W.is_ai(2) === 1), "host plays single player against the computer");
+  const tab = () => host.evaluate(() => { $("menuBtn").click(); const seen = !$("playersTab").hidden; $("menuScreen").hidden = true; paused = false; return seen; });
+  check(!await tab(), "no Players tab while there's nobody to move");
   const spec = await open(b, "#watch-" + code);
   await spec.waitForFunction(() => watcher && watcher.loaded && observe.kind === "watch" && watcher.n > 0, null, { timeout: 30000 });
   check(await spec.evaluate(() => /Spectator 1/.test($("obsLabel").textContent)), "the spectator knows their number");

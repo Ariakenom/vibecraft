@@ -866,8 +866,9 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
       <h1 id="menuTitle">Paused</h1>
       <div class="seg tabs" role="tablist" aria-label="Menu">
         <button role="tab" data-tab="game" aria-selected="true">Game</button>
-        <button role="tab" data-tab="players" aria-selected="false" id="playersTab">Players</button>
         <button role="tab" data-tab="settings" aria-selected="false">Settings</button>
+        <!-- Last: it can turn up while the menu is open (a spectator comes). -->
+        <button role="tab" data-tab="players" aria-selected="false" id="playersTab">Players</button>
       </div>
       <section class="tabpanel on" data-tab="game">
         <button class="go" id="resumeBtn">Resume</button>
