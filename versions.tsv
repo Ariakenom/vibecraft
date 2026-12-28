@@ -178,3 +178,5 @@
 1798476803	2026-12-28	5b499f9592638eb971447f0d3936a0218cc19d82	Merge pull request #130 from Ariakenom/load-time
 1798479077	2026-12-28	4688ae76d83f88b90bc7c44053a1c3c6ba822647	No discs under units; all health bars with a setting or Alt
 1798479083	2026-12-28	b576fe4677b6f14fc65f11bec836aefab8563741	Merge pull request #131 from Ariakenom/health-bars
+1798481079	2026-12-28	03f820a86e117f8516c52471d565530674a2f43f	Merge main (health bars) into world-start; rebuild the page
+1798481639	2026-12-28	c795e9049098b0041f80742bf6adb5d818109d8e	Merge pull request #132 from Ariakenom/world-start
