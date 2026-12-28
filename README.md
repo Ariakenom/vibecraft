@@ -51,6 +51,7 @@ screen. Friends on your network use your computer's address, e.g.
 | server.js            | The WebSocket relay that carries multiplayer messages           |
 | assets/models.py     | Builds the 3D models in Blender and writes web/models.glb (see assets/README.md) |
 | web/models.glb       | The models, embedded in the page by build.sh                    |
+| assets/pack_models.py | Packs web/models.glb small for the page (build.sh runs it)     |
 | deploy/              | nginx and relay config for the live site, applied by hand (see Deployment) |
 | test/                | Tests that run with plain Node (see Testing)                    |
 | dist/vibecraft.html  | The built game, checked in so it can be deployed as is          |
@@ -520,7 +521,7 @@ nginx, the autodeploy script) is kept in the `Ariakenom/devops` repo under
 | `/etc/systemd/system/vibecraft-relay.service`    | `deploy/vibecraft-relay.service` (Node 12 from apt, port 8787) | by hand |
 | `/etc/nginx/snippets/vibecraft.conf`             | `deploy/nginx-vibecraft.conf`, included from the HTTPS server block in `/etc/nginx/conf.d/chatapp.conf` | by hand |
 
-nginx serves the page at `/vibecraft/` (gzipped: 2 MB becomes about 0.5 MB; `Cache-Control: no-cache`, so browsers reuse their copy after a quick check) and proxies the WebSocket at
+nginx serves the page at `/vibecraft/` (gzipped: 4.3 MB becomes about 2.5 MB; `Cache-Control: no-cache`, so browsers reuse their copy after a quick check) and proxies the WebSocket at
 `/vibecraft/relay` to the relay on 127.0.0.1:8787 (the firewall keeps 8787
 closed). Only the freemyip name has a certificate; the Tailscale name
 redirects to HTTPS and fails the certificate check.

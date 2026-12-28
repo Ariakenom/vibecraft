@@ -603,8 +603,9 @@ function bakeTerrain() {
     const t = ter[Math.min(MH - 1, y | 0) * MW + Math.min(MW - 1, x | 0)];
     // (By a seam the patches blend with what the face beyond has, half and
     // half at the seam itself: no line there. render3d.js `globeSeamImages`.)
-    const near = globe ? globeSeamImages(x, y) : [];
+    const near = globe ? globeSeamImages(x, y) : null;
     const nz = (f, sd) => {
+      if (!near) return vnoise(x * f, y * f, sd);
       let v = vnoise(x * f, y * f, sd);
       for (const m of near) v += (vnoise(m.qx * f, m.qy * f, sd) - v) * m.w;
       return v;
@@ -655,9 +656,10 @@ function bakeTerrain() {
   const MID = Math.max(Math.max(MW, MH) > 1400 ? 2 : 4, Math.min(8, Math.floor(2600 / Math.max(MW, MH))));
   const mid = document.createElement("canvas"); mid.width = MW * MID; mid.height = MH * MID;
   const mc = mid.getContext("2d"), mi = mc.createImageData(mid.width, mid.height);
-  for (let py = 0; py < mid.height; py++) for (let px = 0; px < mid.width; px++) {
+  const md = mi.data;
+  for (let py = 0, at = 0; py < mid.height; py++) for (let px = 0; px < mid.width; px++, at += 4) {
     const c = colourAt((px + 0.5) / MID, (py + 0.5) / MID, false);
-    mi.data.set([c[0], c[1], c[2], 255], (py * mid.width + px) * 4);
+    md[at] = c[0]; md[at + 1] = c[1]; md[at + 2] = c[2]; md[at + 3] = 255;
   }
   mc.putImageData(mi, 0, 0);
   terrainCanvas = document.createElement("canvas");
@@ -4571,6 +4573,7 @@ const Boot = {
   initChatUi();
   Boot.step("Carving the models…", 0.3);
   await Boot.breathe();
+  await loadGlbModels();
   initRenderer();
   resizeView();
   Boot.step("Shaping the land…", 0.55);
@@ -4586,7 +4589,7 @@ const Boot = {
   // browser can (otherwise the first frame does it, and the page freezes).
   readWorld();
   try {
-    R3.warming = R3.renderer.compileAsync(R3.scene, R3.camera).finally(() => { R3.warming = null; });
+    R3.warming = warmShaders().finally(() => { R3.warming = null; });
     await Promise.race([R3.warming, new Promise(r => setTimeout(r, 4000))]);
   } catch { /* the first frame will */ }
   requestAnimationFrame(loop);

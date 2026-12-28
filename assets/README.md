@@ -1,7 +1,8 @@
 # 3D models
 
 `models.py` builds every unit, building and resource model in Blender and
-writes `web/models.glb`. `build.sh` embeds that file in the page. If the
+writes `web/models.glb`. `build.sh` embeds that file in the page, packed by
+`pack_models.py` (what it keeps and how finely is explained there). If the
 file is missing, the game falls back to the simpler models built in code
 in `web/render3d.js`.
 

@@ -1724,16 +1724,21 @@ const AO_STRENGTH = 0.9;
 // resourceModels) that are otherwise only the fallback.
 let glbAll = null, glbModels = null; // name -> { geo, team, ao, tool, pivot }
 
-function loadGlbModels() {
-  if (MODELS_B64.startsWith("/*")) return; // not built in
-  try {
-    const raw = atob(MODELS_B64), bytes = new Uint8Array(raw.length);
-    for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
-    glbAll = parseGlb(bytes.buffer);
-  } catch (e) {
-    console.warn("Couldn't load models.glb; using the built-in models.", e);
-    glbAll = null;
-  }
+// Unpacks the models (assets/pack_models.py packs them). Begun as soon as
+// the page is read, so it goes on beside the rest of the start; each model is
+// only made into a geometry when it's first asked for.
+const modelsUnpacked = unpackModels().catch(e => {
+  console.warn("Couldn't unpack the models; using the built-in ones.", e);
+  return null;
+});
+async function unpackModels() {
+  if (MODELS_B64.startsWith("/*")) return null; // not built in
+  const packed = Uint8Array.from(atob(MODELS_B64), c => c.charCodeAt(0));
+  const buf = await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream("gzip"))).arrayBuffer();
+  return modelShelf(buf);
+}
+async function loadGlbModels() {
+  glbAll = await modelsUnpacked;
   glbModels = GFX.models === "simple" ? null : glbAll;
 }
 
@@ -1783,64 +1788,62 @@ function dishFeed(r, depth, h) {
 
 // A small reader for the glTF Binary files Blender writes: meshes with
 // positions, normals, colours and custom attributes, in a node tree.
-function parseGlb(buf) {
-  const dv = new DataView(buf);
-  if (dv.getUint32(0, true) !== 0x46546c67) throw new Error("not a GLB file");
-  const jlen = dv.getUint32(12, true);
-  const json = JSON.parse(new TextDecoder().decode(new Uint8Array(buf, 20, jlen)));
-  const bin = 20 + jlen + 8;
-  const SIZE = { SCALAR: 1, VEC2: 2, VEC3: 3, VEC4: 4 };
-  const READ = { 5120: ["getInt8", 1, 127], 5121: ["getUint8", 1, 255], 5122: ["getInt16", 2, 32767], 5123: ["getUint16", 2, 65535], 5125: ["getUint32", 4, 0], 5126: ["getFloat32", 4, 0] };
-  // An accessor's values as floats (normalized integers scaled to 0..1 or -1..1).
-  const read = i => {
-    const a = json.accessors[i], bv = json.bufferViews[a.bufferView], n = SIZE[a.type];
-    const [fn, bytes, max] = READ[a.componentType];
-    const stride = bv.byteStride || n * bytes, base = bin + (bv.byteOffset || 0) + (a.byteOffset || 0);
-    const out = new Float32Array(a.count * n);
-    for (let k = 0; k < a.count; k++) for (let c = 0; c < n; c++) {
-      let v = dv[fn](base + k * stride + c * bytes, true);
-      if (a.normalized) v = Math.max(v / max, -1);
-      out[k * n + c] = v;
-    }
-    return { data: out, n, count: a.count };
-  };
+// name -> { geo, team, ao, bone, tool, pivot, pivots }, each made when first
+// asked for and then kept.
+function modelShelf(buf) {
+  const bytes = new Uint8Array(buf), jlen = new DataView(buf).getUint32(0, true), start = 4 + jlen;
+  const json = JSON.parse(new TextDecoder().decode(bytes.subarray(4, start)));
   const meshGeo = mi => {
-    const prim = json.meshes[mi].primitives[0], at = prim.attributes;
-    const pos = read(at.POSITION), count = pos.count;
-    const geo = new THREE.BufferGeometry();
-    geo.setAttribute("position", new THREE.BufferAttribute(pos.data, 3));
-    geo.setAttribute("normal", new THREE.BufferAttribute(read(at.NORMAL).data, 3));
-    const col = at.COLOR_0 != null ? read(at.COLOR_0) : null;
-    const rgb = new Float32Array(count * 3), ao = new Float32Array(count), team = new Uint8Array(count);
-    for (let k = 0; k < count; k++) {
-      const r = col ? col.data[k * col.n] : 1, g = col ? col.data[k * col.n + 1] : 1, b = col ? col.data[k * col.n + 2] : 1;
-      ao[k] = col && col.n === 4 ? 1 - (1 - col.data[k * 4 + 3]) * AO_STRENGTH : 1;
+    const m = json.meshes[mi], n = m.n;
+    let at = start + m.at;
+    // The next run of `count` numbers, undoing the differences.
+    const run8 = (out, put) => { let v = 0; for (let k = 0; k < n; k++) { v = v + bytes[at + k] & 255; put(out, k, v); } at += n; };
+    const run16 = (count, put) => { let v = 0; for (let k = 0; k < count; k++) { v = v + bytes[at + k] + (bytes[at + count + k] << 8) & 65535; put(k, v); } at += count * 2; };
+    const pos = new Float32Array(n * 3), nor = new Float32Array(n * 3), col = new Float32Array(n * 4);
+    for (let c = 0; c < 3; c++) run16(n, (k, v) => { pos[k * 3 + c] = m.min[c] + v * m.step; });
+    for (let c = 0; c < 3; c++) run8(nor, (out, k, v) => { out[k * 3 + c] = Math.max((v << 24 >> 24) / 127, -1); });
+    for (let c = 0; c < 4; c++) run8(col, (out, k, v) => { out[k * 4 + c] = v / 255; });
+    const wave = new Float32Array(n);
+    if (m.wave) run8(wave, (out, k, v) => { out[k] = v / 255; });
+    // Units: which bone each vertex follows (see RIG_BONES).
+    const bone = m.bone ? new Uint8Array(n) : null;
+    if (bone) run8(bone, (out, k, v) => { out[k] = v; });
+    const index = new Uint16Array(m.i);
+    run16(m.i, (k, v) => { index[k] = v; });
+    const rgb = new Float32Array(n * 3), ao = new Float32Array(n), team = new Uint8Array(n);
+    for (let k = 0; k < n; k++) {
+      const r = col[k * 4], g = col[k * 4 + 1], b = col[k * 4 + 2];
+      ao[k] = 1 - (1 - col[k * 4 + 3]) * AO_STRENGTH;
       // TEAM is linear (1, 0, 1); TEAM_DARK is #800080, linear (0.216, 0, 0.216).
       team[k] = g < 0.02 && Math.abs(r - b) < 0.02 ? (r > 0.6 ? 1 : r > 0.1 ? 2 : 0) : 0;
       rgb[k * 3] = r * ao[k]; rgb[k * 3 + 1] = g * ao[k]; rgb[k * 3 + 2] = b * ao[k];
     }
+    const geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    geo.setAttribute("normal", new THREE.BufferAttribute(nor, 3));
     geo.setAttribute("color", new THREE.BufferAttribute(rgb, 3));
-    geo.setAttribute("aWave", new THREE.BufferAttribute(at._WAVE != null ? read(at._WAVE).data : new Float32Array(count), 1));
-    if (prim.indices != null) geo.setIndex(Array.from(read(prim.indices).data));
+    geo.setAttribute("aWave", new THREE.BufferAttribute(wave, 1));
+    geo.setIndex(new THREE.BufferAttribute(index, 1));
     geo.computeBoundingBox(); geo.computeBoundingSphere();
-    // Units: which bone each vertex follows (see RIG_BONES).
-    const bone = at._BONE != null ? read(at._BONE).data : null;
     return { geo, team, ao, bone };
   };
-  const out = {};
-  const children = new Set();
+  const shelf = {}, children = new Set();
   for (const nd of json.nodes) for (const c of nd.children || []) children.add(c);
   json.nodes.forEach((nd, i) => {
     if (children.has(i) || nd.mesh == null) return;
-    const m = meshGeo(nd.mesh);
-    for (const c of nd.children || []) {
-      const cn = json.nodes[c];
-      if (cn.mesh != null && /\.tool$/.test(cn.name)) { m.tool = meshGeo(cn.mesh); m.pivot = cn.translation || [0, 0, 0]; }
-      else if (cn.mesh == null) (m.pivots ||= {})[cn.name.slice(cn.name.lastIndexOf(".") + 1)] = cn.translation || [0, 0, 0];
-    }
-    out[nd.name] = m;
+    let made = null;
+    Object.defineProperty(shelf, nd.name, { enumerable: true, get() {
+      if (made) return made;
+      made = meshGeo(nd.mesh);
+      for (const c of nd.children || []) {
+        const cn = json.nodes[c];
+        if (cn.mesh != null && /\.tool$/.test(cn.name)) { made.tool = meshGeo(cn.mesh); made.pivot = cn.translation || [0, 0, 0]; }
+        else if (cn.mesh == null) (made.pivots ||= {})[cn.name.slice(cn.name.lastIndexOf(".") + 1)] = cn.translation || [0, 0, 0];
+      }
+      return made;
+    } });
   });
-  return out;
+  return shelf;
 }
 
 // A copy of a Blender model's geometry painted in a player's colours.
@@ -2239,7 +2242,6 @@ function initRenderer() {
   R3.rally.visible = false;
   scene.add(R3.rally);
 
-  loadGlbModels();
   setResourceGeos();
   buildSmoke();
   addGraphicsControls();
@@ -7047,7 +7049,59 @@ function renderTiltBlur(r, sz) {
 const _black = new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
 _black.needsUpdate = true;
 
+// Compiles the shaders the first frame needs, in the background where the
+// browser can: a promise. The scene is drawn into `Post.rt`, which takes other
+// versions of them than the page's canvas does (three.js leaves tone mapping
+// and colour space to the last pass), so that has to be the target here.
+function warmShaders() {
+  const r = R3.renderer, ready = [];
+  const warm = (scene, camera, target) => { r.setRenderTarget(target); ready.push(r.compileAsync(scene, camera)); };
+  // Units and buildings get their meshes when they're first drawn: do that
+  // part of a frame first.
+  R3.dry = true;
+  try { render3d(1, performance.now(), 0); } finally { R3.dry = false; }
+  if (!GFX.post) { warm(R3.scene, R3.camera, null); warmShadows(warm); r.setRenderTarget(null); return Promise.all(ready); }
+  if (!Post.rt) buildPost();
+  if (!Post.bloom) buildBloom();
+  warm(R3.scene, R3.camera, Post.rt);
+  warmShadows(warm);
+  const { levels, bright, shrink, grow } = Post.bloom, tilt = tiltNow() > 0;
+  for (const [mat, used] of [[bright, GFX.bloom > 0], [shrink, GFX.bloom > 0 || tilt], [grow, GFX.bloom > 0]]) {
+    if (used) { Post.quad.material = mat; warm(Post.scene, Post.cam, levels[0]); }
+  }
+  setPostDefines(tilt);
+  Post.quad.material = Post.mat;
+  warm(Post.scene, Post.cam, null);
+  r.setRenderTarget(null);
+  return Promise.all(ready);
+}
+// The shadows' shaders: three.js picks a depth material for what casts one,
+// as here (its `getDepthMaterial`), and draws without fog.
+function warmShadows(warm) {
+  if (!R3.renderer.shadowMap.enabled || !R3.sun.castShadow) return;
+  const was = [], fog = R3.scene.fog, other = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide }, depth = {};
+  R3.scene.traverse(o => {
+    if (!o.material || Array.isArray(o.material)) return;
+    was.push([o, o.material]);
+    const side = o.material.shadowSide ?? other[o.material.side];
+    if (o.castShadow && o.customDepthMaterial) o.customDepthMaterial.side = side;
+    o.material = !o.castShadow ? null : o.customDepthMaterial || (depth[side] ??= new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, side }));
+  });
+  R3.scene.fog = null;
+  try { warm(R3.scene, R3.camera, R3.sun.shadow.map || Post.rt || new THREE.WebGLRenderTarget(1, 1)); }
+  finally { R3.scene.fog = fog; for (const [o, m] of was) o.material = m; }
+}
+// Tilt-shift fades out as the camera zooms out past the usual height
+// (cam.dist 24; it goes from 9 to 48): from high up, a blurred edge only
+// hides the overview. 100% blurs the edges fully at the usual height.
+const tiltNow = () => GFX.tilt * Math.max(0, Math.min(1, (48 - cam.dist) / 24)) * 0.5;
+// Which parts the finishing pass is compiled with.
+function setPostDefines(tilt) {
+  const ao = GFX.ao ? 1 : 0, tl = tilt ? 1 : 0, d = Post.mat.defines;
+  if (d.USE_AO !== ao || d.USE_TILT !== tl) { d.USE_AO = ao; d.USE_TILT = tl; Post.mat.needsUpdate = true; }
+}
 function renderScene() {
+  if (R3.dry) return; // (see `warmShaders`)
   const r = R3.renderer;
   // (What the scene took, for the trace: read here, as icons drawn later
   // with the same renderer reset the counts.)
@@ -7062,10 +7116,7 @@ function renderScene() {
   const u = Post.mat.uniforms;
   u.tBloom.value = GFX.bloom > 0 ? renderBloom(r, sz) : _black;
   u.uBloom.value = GFX.bloom * 0.6;
-  // Tilt-shift fades out as the camera zooms out past the usual height
-  // (cam.dist 24; it goes from 9 to 48): from high up, a blurred edge only
-  // hides the overview. 100% blurs the edges fully at the usual height.
-  const tilt = GFX.tilt * Math.max(0, Math.min(1, (48 - cam.dist) / 24)) * 0.5;
+  const tilt = tiltNow();
   if (tilt > 0) renderTiltBlur(r, sz);
   u.uTilt.value = tilt; u.uFocus.value = cam.dist;
   // The ground's plane, as the camera sees it (see placeCamera).
@@ -7073,8 +7124,7 @@ function renderScene() {
   u.uPlaneN.value.set(0, 1, 0).transformDirection(V);
   u.uPlaneD.value = _v3.set(cam.x, Math.max(0, calmAt(cam.x, cam.y)), cam.y).applyMatrix4(V).dot(u.uPlaneN.value);
   r.setRenderTarget(null);
-  const ao = GFX.ao ? 1 : 0, tl = tilt > 0 ? 1 : 0;
-  if (Post.mat.defines.USE_AO !== ao || Post.mat.defines.USE_TILT !== tl) { Post.mat.defines.USE_AO = ao; Post.mat.defines.USE_TILT = tl; Post.mat.needsUpdate = true; }
+  setPostDefines(tilt > 0);
   u.tColor.value = Post.rt.texture; u.tDepth.value = Post.rt.depthTexture;
   u.uProj.value.copy(R3.camera.projectionMatrix); u.uProjInv.value.copy(R3.camera.projectionMatrixInverse);
   u.uRes.value.set(sz.x, sz.y);
