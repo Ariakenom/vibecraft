@@ -1039,7 +1039,8 @@ function renderBuildList() {
       const n = W.queue_len(id);
       if (!n) continue;
       // Recruits inside train one after another, the first in the queue first.
-      const recruits = E(i, F.residents);
+      // (In cheat mode soldiers need none.)
+      const recruits = W.cheats_on() ? n : E(i, F.residents);
       let t = 0;
       for (let q = 0; q < n; q++) {
         const u = W.queue_kind(id, q);
@@ -1592,7 +1593,7 @@ function singleInfo(panel, i) {
     const st = W.silo_state(id);
     html += st === 1 ? `<div class="statline">Arming a nuke · ${Math.floor(E(i, F.prog) * 100)}%</div><div class="bar prog"><i style="width:${E(i, F.prog) * 100}%"></i></div>`
       : st === 2 ? `<div class="statline">Armed: Launch (C), then click where it should fall.</div>` : `<div class="statline">Empty: Arm a nuke (V).</div>`;
-  } else if (TRAINS[k] && W.queue_len(id) > 0 && E(i, F.residents) === 0) {
+  } else if (TRAINS[k] && W.queue_len(id) > 0 && E(i, F.residents) === 0 && !W.cheats_on()) {
     html += `<div class="statline">Waiting for a recruit from the town square.</div>`;
   }
   if (k === K.Capitol && owner === ME && !(E(i, F.flags) & 2)) {
@@ -4027,7 +4028,9 @@ function processMoves() {
     giveSeat(m.slot, t);
   }
 }
+const playersToMove = () => !!mp || (canGiveSeats() && gameSpecs().length > 0);
 function renderGameSeats(force) {
+  if (playersToMove()) $("playersTab").hidden = false; // (a spectator came; it goes when the menu is next opened)
   const box = $("gameSeats");
   const show = canGiveSeats();
   box.hidden = !show;
@@ -4464,9 +4467,9 @@ $("menuBtn").onclick = () => {
   delete $("surrenderBtn").dataset.sure; showLabel($("surrenderBtn"), 0);
   $("watchLinkBtn").hidden = !watchLink() || !!observe && observe.kind !== "out";
   $("quitBtn").textContent = watcher ? "Stop watching" : Replay.on ? "Exit replay" : mp ? "Leave game" : "New game";
-  // Moving players is for online games.
-  $("playersTab").hidden = !mp;
-  if (!mp && $("playersTab").getAttribute("aria-selected") === "true") showTab($("menuScreen").querySelector(".card"), "game");
+  // Moving players is for online games, or when someone watching could take a seat.
+  $("playersTab").hidden = !playersToMove();
+  if ($("playersTab").hidden && $("playersTab").getAttribute("aria-selected") === "true") showTab($("menuScreen").querySelector(".card"), "game");
   renderGameSeats(true);
   $("menuScreen").hidden = false;
 };
