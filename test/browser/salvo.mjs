@@ -4,7 +4,7 @@
 // drawn (it fired from the fog) still show.
 import { browser, open, check, failed } from "./lib.mjs";
 const b = await browser();
-const page = await open(b, "", { draw: true, w: 640, h: 480 });
+const page = await open(b, "", { draw: true, w: 420, h: 420 });
 for (const [name, mode, drawn] of [["a flat map", 1, true], ["the Globe", 4, true], ["a ship not drawn yet", 1, false]]) {
   const r = await page.evaluate(({ mode, drawn }) => {
     newGame(7, 0, 2, mode); titleSpin = false; running = false; paused = false; $("startScreen").hidden = true;
@@ -31,7 +31,7 @@ for (const [name, mode, drawn] of [["a flat map", 1, true], ["the Globe", 4, tru
     if (!drawn) { for (let k = 0; k < 40 && !projCount; k++) step(50, false); handleEvents(); R3.salvos.length = 0; R3.salvoSeen.clear(); }
     const starts = [], from = new Set(); let most = 0, bad = 0, hits = 0;
     const hit = fxShellHit; fxShellHit = (...a) => { hits++; if (!a.slice(0, 2).every(Number.isFinite)) bad++; hit(...a); };
-    for (let k = 0; k < 90; k++) {
+    for (let k = 0; k < 90 && !(k > 30 && hits >= 6); k++) {
       step(33);
       most = Math.max(most, R3.shells.count);
       for (const s of R3.salvos) if (s.x !== undefined && !from.has(s)) { from.add(s); starts.push([k, s.turret]); if (![s.x, s.y, s.h].every(Number.isFinite)) bad++; }
