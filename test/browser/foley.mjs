@@ -1,7 +1,13 @@
 // Run against the self-contained build with node test/browser/foley.mjs <path>.
 import assert from "node:assert/strict";
+import fs from "node:fs";
 import { fileURLToPath } from "node:url";
 import { browser, URL0 } from "./lib.mjs";
+// The recordings, to compare with what the page plays after unpacking.
+const dir = new URL("../../assets/sounds/", import.meta.url), wavs = {};
+for (const file of fs.readdirSync(dir)) {
+  if (file.endsWith(".wav")) (wavs[file.replace(/(-[0-9]+)?\.wav$/, "")] ??= []).push(fs.readFileSync(new URL(file, dir)).toString("base64"));
+}
 const b = await browser();
 try {
   const page = await b.newPage();
@@ -36,7 +42,7 @@ try {
   await page.evaluate(() => { window.render3d = () => {}; });
   await page.locator('#startScreen [role="tab"][data-tab="settings"]').click({timeout:30000});
   assert.equal(await page.locator("#startFarmSound").isVisible(),true);
-  const report = await page.evaluate(async () => {
+  const report = await page.evaluate(async wavs => {
     const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
     newGame(7,1,2,0);
     titleSpin=false; running=false; paused=true;
@@ -56,12 +62,16 @@ try {
       const {buffer, playbackRate} = samples[start];
       check(buffer.numberOfChannels === 1, name + " should be mono");
       if (fixed) check(playbackRate.value === 1, name + " changed pitch");
-      const pcm = Int16Array.from(buffer.getChannelData(0), v => v*32768);
-      const bytes = new Uint8Array(pcm.buffer);
-      check(FOLEY[name].some(clip => {
-        const raw = atob(clip);
-        return raw.length === bytes.length && bytes.every((v,i) => raw.charCodeAt(i) === v);
-      }), name + " played the wrong clip");
+      const got = buffer.getChannelData(0);
+      check(wavs[name].some(wav => {
+        const bytes = Uint8Array.from(atob(wav), c => c.charCodeAt(0));
+        if (bytes.length !== 44 + 2*got.length) return false; // another take
+        const pcm = new Int16Array(bytes.buffer, 44);
+        // Packing to 4 bits leaves noise at least 12 dB below the sound.
+        let sound = 0, noise = 0;
+        got.forEach((v,i) => {sound += (pcm[i]/32768)**2; noise += (v - pcm[i]/32768)**2});
+        return noise < sound/16;
+      }), name + " played the wrong clip, or a garbled one");
     }
     // Drive the real rig at 60 fps. A held pause must neither replay a
     // strike nor lose the return stroke.
@@ -126,7 +136,7 @@ try {
     toggleTech();
     check($("techScreen").hidden && samples.length === opened, "tech tree should close silently");
     return {town,combat,recovered:buses[2].gain.value,samples:samples.length,shots:Sfx.played.mg};
-  });
+  }, wavs);
   console.log(report);
   await page.reload();
   await page.waitForFunction(() => typeof titleSpin !== "undefined" && titleSpin);

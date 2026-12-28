@@ -61,7 +61,8 @@ The effects in `assets/sounds/` were generated with OpenAI Sound, then edited
 and level-matched for VibeCraft. Use mono 16-bit PCM WAV files at 22,050 Hz.
 The filename gives the effect name. Numbered takes such as `bow-1.wav` and
 `bow-2.wav` alternate without immediate repeats. Set playback levels in
-`web/audio.js` and run `./build.sh` to embed the clips in the game.
+`web/audio.js` and run `./build.sh` to embed the clips in the game. The build
+packs them to 4 bits per sample (IMA ADPCM), a quarter of the size.
 
 `net`, `deck`, `waterHit` and `sink` are made by `assets/harbor.py`, partly from
 the recordings in `assets/harbor/`. To change them, edit
