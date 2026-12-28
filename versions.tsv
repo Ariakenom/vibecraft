@@ -174,3 +174,5 @@
 1798455569	2026-12-28	1849b4fd2dc34676e1e5f3fe8b37045610afffd7	Merge pull request #128 from Ariakenom/harbor-takes
 1798457446	2026-12-28	c478e430a6c2d5bec79a7609f81090fbca9b25a0	A spectator can take a computer's seat in single player again
 1798471349	2026-12-28	e3615133d4288c96a70be1ef7e3b5ec1f3a237f4	Merge pull request #129 from Ariakenom/fix-tests
+1798476504	2026-12-28	9992f10887c018756a2ccfe9228eb998ef0a6ae7	Load faster: smaller page, shaders compiled up front
+1798476803	2026-12-28	5b499f9592638eb971447f0d3936a0218cc19d82	Merge pull request #130 from Ariakenom/load-time
