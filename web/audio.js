@@ -11,7 +11,7 @@ const Sfx = (() => {
   } catch (e) {}
   const level = () => muted ? 0 : volume;
 
-  // One short PCM bank shared by the standalone build and Sound Stage.
+  // One bank of short clips at 22,050 Hz, packed by build.sh.
   const buffers = {}, lastTake = {};
   const farms = ["Field recording", "Heavy loam", "Wet earth", "Light rake"];
   let farm = 0, townBus, battleBus, currentBus;
@@ -24,18 +24,37 @@ const Sfx = (() => {
   }
   try { setFarm(Number(localStorage.getItem("vibecraftFarm")), false); } catch {}
 
+  // Unpack 4-bit IMA ADPCM: a 4-byte sample count, then a nibble per sample.
+  // build.sh packs the clips with this same table.
+  const STEPS = [7, 8, 9, 10, 11, 12, 13, 14, 16, 17, 19, 21, 23, 25, 28, 31, 34, 37, 41,
+    45, 50, 55, 60, 66, 73, 80, 88, 97, 107, 118, 130, 143, 157, 173, 190,
+    209, 230, 253, 279, 307, 337, 371, 408, 449, 494, 544, 598, 658, 724,
+    796, 876, 963, 1060, 1166, 1282, 1411, 1552, 1707, 1878, 2066, 2272,
+    2499, 2749, 3024, 3327, 3660, 4026, 4428, 4871, 5358, 5894, 6484, 7132,
+    7845, 8630, 9493, 10442, 11487, 12635, 13899, 15289, 16818, 18500, 20350,
+    22385, 24623, 27086, 29794, 32767];
+  function decodeClip(clip) {
+    const bytes = Uint8Array.from(atob(clip), c => c.charCodeAt(0));
+    const buf = ac.createBuffer(1, new DataView(bytes.buffer).getUint32(0, true), 22050);
+    const dst = buf.getChannelData(0);
+    let value = 0, index = 0;
+    for (let i=0; i<dst.length; i++) {
+      const code = bytes[4 + (i>>1)] >> 4*(i&1) & 15, step = STEPS[index];
+      let change = step >> 3;
+      if (code & 4) change += step;
+      if (code & 2) change += step >> 1;
+      if (code & 1) change += step >> 2;
+      value = Math.max(-32768, Math.min(32767, code & 8 ? value - change : value + change));
+      index = Math.max(0, Math.min(88, index + ((code & 7) < 4 ? -1 : 2*(code & 7) - 6)));
+      dst[i] = value / 32768;
+    }
+    return buf;
+  }
+
   function loadFoley() {
     if (typeof FOLEY === "undefined") return;
     for (const [name, clips] of Object.entries(FOLEY)) {
-      buffers[name] = clips.map(clip => {
-        const bytes = atob(clip), buf = ac.createBuffer(1, bytes.length/2, 22050);
-        const dst = buf.getChannelData(0);
-        for (let i=0; i<dst.length; i++) {
-          const word = bytes.charCodeAt(2*i) | (bytes.charCodeAt(2*i+1) << 8);
-          dst[i] = (word > 32767 ? word - 65536 : word) / 32768;
-        }
-        return buf;
-      });
+      buffers[name] = clips.map(decodeClip);
     }
   }
 

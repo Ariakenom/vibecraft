@@ -14,10 +14,34 @@ else
 fi
 mkdir -p dist
 python3 - <<'PY'
-import base64, json, re, wave
+import base64, json, re, struct, wave
 from pathlib import Path
 wasm = open("target/wasm32-unknown-unknown/release/rts.wasm", "rb").read()
 html = open("web/index.html", encoding="utf-8").read()
+# Sounds are embedded as 4-bit IMA ADPCM, a quarter of the size of PCM: a
+# 4-byte sample count, then one nibble per sample, low nibble first.
+# decodeClip in web/audio.js is the other half and has the same step sizes.
+STEPS = [int(n) for n in re.search(r"const STEPS = \[([^]]*)\]",
+         Path("web/audio.js").read_text(encoding="utf-8")).group(1).split(",")]
+def adpcm(pcm):
+    out = bytearray((len(pcm) // 2).to_bytes(4, "little"))
+    nibbles, value, index = [], 0, 0
+    for (sample,) in struct.iter_unpack("<h", pcm):
+        step, best = STEPS[index], None
+        sign = 8 if sample < value else 0
+        guess = min(7, abs(sample - value) * 4 // step)
+        for code in (guess, min(7, guess + 1)):
+            change = (step >> 3) + (step if code & 4 else 0) + (step >> 1 if code & 2 else 0) + (step >> 2 if code & 1 else 0)
+            got = max(-32768, min(32767, value - change if sign else value + change))
+            if best is None or abs(got - sample) < abs(best[1] - sample):
+                best = code, got
+        code, value = best
+        index = max(0, min(88, index + (-1, -1, -1, -1, 2, 4, 6, 8)[code]))
+        nibbles.append(sign | code)
+    nibbles.append(0)
+    out += bytes(a | b << 4 for a, b in zip(nibbles[::2], nibbles[1::2]))
+    return base64.b64encode(out).decode()
+
 # Group numbered takes (bow-1.wav, bow-2.wav, ...) for the Web Audio mixer.
 sounds = {}
 for path in sorted(Path("assets/sounds").glob("*.wav")):
@@ -26,7 +50,7 @@ for path in sorted(Path("assets/sounds").glob("*.wav")):
             raise ValueError(f"{path} must be mono 16-bit PCM at 22050 Hz")
         pcm = wav.readframes(wav.getnframes())
     name = re.sub(r"-[0-9]+$", "", path.stem)
-    sounds.setdefault(name, []).append(base64.b64encode(pcm).decode())
+    sounds.setdefault(name, []).append(adpcm(pcm))
 
 # Inline our own scripts (not the three.js one from the CDN).
 def inline(m):
@@ -35,7 +59,10 @@ def inline(m):
         return m.group(0)
     code = Path("web", src).read_text(encoding="utf-8")
     if src == "foley.js":
-        code += "\nObject.assign(FOLEY, " + json.dumps(sounds, indent=2) + ");"
+        credits, bank = code.split("const FOLEY = ")
+        bank = json.loads(bank.rstrip().rstrip(";"))
+        bank = {name: [adpcm(base64.b64decode(clip)) for clip in clips] for name, clips in bank.items()}
+        code = credits + "const FOLEY = " + json.dumps(bank | sounds, indent=2) + ";"
     return "<script>\n" + code + "\n</script>"
 html = re.sub(r'<script src="([^"]+)"></script>', inline, html)
 html = html.replace("/*WASM_BASE64*/", base64.b64encode(wasm).decode())
