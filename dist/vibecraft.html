@@ -810,6 +810,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
           <div><dt><kbd class="k">Ctrl</kbd>/<kbd class="k">Shift</kbd> + <kbd class="k">1</kbd>–<kbd class="k">9</kbd></dt><dd>Make a group; <kbd class="k">1</kbd>–<kbd class="k">9</kbd> recalls</dd></div>
           <div><dt><kbd class="k">W</kbd><kbd class="k">A</kbd><kbd class="k">S</kbd><kbd class="k">D</kbd>, edges</dt><dd>Move the camera; wheel zooms</dd></div>
           <div><dt>Middle-drag</dt><dd>Rotate and tilt the camera</dd></div>
+          <div><dt>Hold <kbd class="k">Alt</kbd></dt><dd>Show every health bar</dd></div>
           <div><dt><kbd class="k">K</kbd></dt><dd>Tech tree, and what each era takes</dd></div>
           <div><dt><kbd class="k">M</kbd></dt><dd>Mute or unmute</dd></div>
           <div><dt><kbd class="k">Esc</kbd></dt><dd>Cancel, deselect, then the menu</dd></div>
@@ -4581,7 +4582,6 @@ function initRenderer() {
   R3.puffs = [];
   Fx.build(scene);
   buildBlobs(scene);
-  buildMarks(scene);
   // A bomber's bomb: a dark olive body, a blunt nose, a box of fins at the
   // tail, nose first along +x like the arrows.
   const bm = new Model();
@@ -7079,13 +7079,7 @@ function render3d(alpha, now, dt) {
   const mark = ++R3.mark; // objects still in the world this frame get this mark
   const blobs = GFX.shadows === -1 && R3.blobs;
   blobN = 0;
-  const marks = R3.marks && cam.dist > MARK_FROM;
-  markN = 0;
   deckShips.length = deckPlanes.length = 0;
-  if (R3.marks) {
-    R3.marks.material.opacity = Math.min(1, Math.max(0, (cam.dist - MARK_FROM) / (MARK_FULL - MARK_FROM))) * 0.9;
-    markSize = Math.min(7, cam.dist * 0.04);
-  }
   let pt = performance.now(); // (timing for the trace: `Prof`, net.js)
 
   for (let i = 0; i < entCount; i++) {
@@ -7226,7 +7220,6 @@ function render3d(alpha, now, dt) {
       const long = isMounted(kind) || isNaval(kind) || kind === K.Cannon || kind === K.FieldGun || kind === K.Tank ? 1.5 : 1;
       addBlob(x, isNaval(kind) ? WATER_Y : groundAt(x, y), y, r * long * sc, r * sc, o.face); // (+x is its front)
     }
-    if (marks) addMark(x, isNaval(kind) ? WATER_Y : groundAt(x, y), y, E(i, F.owner));
     const anim = E(i, F.anim);
     const ph = t + id * 0.37;
     if (GFX.effects) {
@@ -7327,7 +7320,6 @@ function render3d(alpha, now, dt) {
   }
   R3.dying.length = keep;
   if (R3.blobs) { R3.blobs.count = blobN; R3.blobs.instanceMatrix.needsUpdate = true; }
-  if (R3.marks) { R3.marks.count = markN; R3.marks.instanceMatrix.needsUpdate = true; if (R3.marks.instanceColor) R3.marks.instanceColor.needsUpdate = true; }
   pt = Prof.add("draw: units and buildings", pt);
 
   updateResources();
@@ -7801,31 +7793,6 @@ function buildBlobs(scene) {
   scene.add(R3.blobs);
 }
 let blobN = 0;
-// Unit markers: zoomed out, a disc in its owner's colour under each unit,
-// so armies show against the land (playtest: on a big map units were hard
-// to make out). They fade in from MARK_FROM to MARK_FULL camera distance
-// and grow with it, a few pixels across whatever the zoom.
-const MARK_FROM = 26, MARK_FULL = 42;
-function buildMarks(scene) {
-  const c = document.createElement("canvas"); c.width = c.height = 64;
-  const g = c.getContext("2d");
-  g.fillStyle = "rgba(10,16,20,0.85)"; g.beginPath(); g.arc(32, 32, 30, 0, 7); g.fill(); // a dark rim
-  g.fillStyle = "#fff"; g.beginPath(); g.arc(32, 32, 22, 0, 7); g.fill();               // tinted per unit
-  const mat = withFow(new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, opacity: 0, depthWrite: false,
-    polygonOffset: true, polygonOffsetFactor: -3, polygonOffsetUnits: -3 }));
-  R3.marks = new THREE.InstancedMesh(new THREE.PlaneGeometry(1, 1).rotateX(-Math.PI / 2), mat, BLOB_MAX);
-  R3.marks.frustumCulled = false; R3.marks.count = 0; R3.marks.renderOrder = 2;
-  R3.marks.setColorAt(0, _c.set(1, 1, 1)); // (makes the colour buffer before the first draw)
-  scene.add(R3.marks);
-}
-let markN = 0, markSize = 0;
-function addMark(x, h, y, owner) {
-  if (markN >= BLOB_MAX) return;
-  _p.set(x, h + 0.06, y); _q.identity(); _s.set(markSize, 1, markSize);
-  _m4.compose(_p, _q, _s);
-  R3.marks.setMatrixAt(markN, _m4);
-  R3.marks.setColorAt(markN++, _c.set(PCOL[owner] || "#9a9a9a"));
-}
 // (Called while drawing each thing: `w` is its size along its +x, `d` across.)
 function addBlob(x, h, y, w, d = w, turn = 0) {
   if (blobN >= BLOB_MAX) return;
@@ -8958,6 +8925,8 @@ const GFX_SETTINGS = [
     hint: "Simple: the older models built in code. Detailed: the ones made in Blender." },
   { key: "effects", label: "Small effects", type: "toggle", fast: true, fancy: true,
     hint: "Dust, wood chips, splashes, sparks, boat wakes, and new units popping in." },
+  { key: "healthBars", label: "All health bars", type: "toggle", fast: false, fancy: false,
+    hint: "A health bar over every unit and building, not only hurt or selected ones. Hold Alt to show them for a moment." },
 ];
 const GFX_PRESETS = { fast: "Fast", fancy: "Fancy" };
 const gfxDef = key => GFX_SETTINGS.find(s => s.key === key);
@@ -9621,7 +9590,7 @@ function iconEl(k, owner, px) {
 
 // This build (filled in by build.sh; null when the page runs unbuilt), and
 // the commit the server says it deployed (fetched at start, live site only).
-const BUILD_INFO = {"sim": "cf3051135e80", "base": "5b499f9592"};
+const BUILD_INFO = {"sim": "cf3051135e80", "base": "94084a7e6e"};
 let deployedCommit = null;
 // (Only where a server writes version.txt: the live site, over https.)
 if (location.protocol === "https:" && !/claude\.ai|claudeusercontent/.test(location.hostname)) try { fetch("version.txt?t=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.text() : "").then(t => { const c = t.trim().split(/\s+/)[0]; if (/^[0-9a-f]{7,40}$/.test(c)) deployedCommit = c; }).catch(() => {}); } catch { /* no fetch here */ }
@@ -11401,6 +11370,7 @@ function drawOverlay() {
   const dpr = over._dpr;
   octx.setTransform(dpr, 0, 0, dpr, 0, 0);
   octx.clearRect(0, 0, view._w, view._h);
+  const allBars = GFX.healthBars || keys.has("Alt");
   for (let i = 0; i < entCount; i++) {
     const k = E(i, F.kind), flags = E(i, F.flags);
     const sel = flags & 1, f = E(i, F.hp) / E(i, F.maxhp), bld = isBld(k), short = flags & 16, paused = flags & 64, idleP = (flags & 32) && !paused;
@@ -11411,9 +11381,10 @@ function drawOverlay() {
     // A converter of yours without all its inputs: the one it lacks, crossed out.
     const unfed = bld && E(i, F.owner) === ME && (flags & 256) && !paused;
     // A health bar on anything hurt: units, and finished buildings (one going
-    // up is short of health only because it isn't finished).
-    const hurt = f < 1 && !(bld && (flags & 2));
-    if (!sel && !short && !idleP && !paused && !unfed && want === undefined && !ready && !hurt) continue;
+    // up is short of health only because it isn't finished). With the "All
+    // health bars" setting, or while Alt is held, on the unhurt too.
+    const bar = (f < 1 || allBars) && !(bld && (flags & 2));
+    if (!sel && !short && !idleP && !paused && !unfed && want === undefined && !ready && !bar) continue;
     const p = entScreen(i, true);
     if (!p || p.behind) continue;
     if (ready) {
@@ -11421,14 +11392,14 @@ function drawOverlay() {
       octx.fillStyle = "rgba(20,16,10,.78)"; rr(octx, x - 12, y - 12, 24, 24, 6); octx.fill();
       octx.fillStyle = "#79c95f"; octx.beginPath(); octx.moveTo(x, y - 8); octx.lineTo(x + 7, y); octx.lineTo(x + 3, y); octx.lineTo(x + 3, y + 7);
       octx.lineTo(x - 3, y + 7); octx.lineTo(x - 3, y); octx.lineTo(x - 7, y); octx.closePath(); octx.fill();
-      if (want === undefined && !sel && !hurt) continue;
+      if (want === undefined && !sel && !bar) continue;
     }
     if (want !== undefined) {
       const x = p.x - (ready ? 15 : 0), y = p.y - 18, img = resImage(want);
       octx.fillStyle = "rgba(20,16,10,.78)"; rr(octx, x - 12, y - 12, 24, 24, 6); octx.fill();
       octx.beginPath(); octx.moveTo(x - 4, y + 11); octx.lineTo(x, y + 16); octx.lineTo(x + 4, y + 11); octx.fill();
       if (img.complete) octx.drawImage(img, x - 8, y - 8, 16, 16);
-      if (!sel && !hurt) continue;
+      if (!sel && !bar) continue;
     }
     if (unfed) {
       const lack = slotsOf(k, 2).find(([r, n]) => free(r) < n), x = p.x, y = p.y - (idleP ? 46 : 20);
@@ -11436,13 +11407,13 @@ function drawOverlay() {
       const img = lack && resImage(lack[0]);
       if (img && img.complete) octx.drawImage(img, x - 8, y - 8, 16, 16);
       octx.strokeStyle = "#e2593f"; octx.lineWidth = 2.5; octx.beginPath(); octx.moveTo(x - 9, y + 9); octx.lineTo(x + 9, y - 9); octx.stroke();
-      if (!idleP && !sel && !hurt) continue;
+      if (!idleP && !sel && !bar) continue;
     }
     if (paused) { // a producer you paused: two bars
       const x = p.x, y = p.y - 20;
       octx.fillStyle = "rgba(20,16,10,.8)"; octx.beginPath(); octx.arc(x, y, 11, 0, 7); octx.fill();
       octx.fillStyle = "#e3b23c"; octx.fillRect(x - 5, y - 5.5, 3.5, 11); octx.fillRect(x + 1.5, y - 5.5, 3.5, 11);
-      if (!sel && !hurt) continue;
+      if (!sel && !bar) continue;
     }
     if (idleP) { // a producer with no crew: a person, crossed out
       const x = p.x, y = p.y - 20;
@@ -11450,7 +11421,7 @@ function drawOverlay() {
       octx.fillStyle = "#d9c9a8"; octx.beginPath(); octx.arc(x, y - 4, 3.6, 0, 7); octx.fill();
       octx.beginPath(); octx.moveTo(x - 7, y + 8); octx.quadraticCurveTo(x, y - 4, x + 7, y + 8); octx.fill();
       octx.strokeStyle = "#e2593f"; octx.lineWidth = 2.5; octx.beginPath(); octx.moveTo(x - 8, y - 8); octx.lineTo(x + 8, y + 8); octx.stroke();
-      if (!sel && !hurt) continue;
+      if (!sel && !bar) continue;
     }
     if (short) { // unsupplied: a small amber warning sign above the bar
       octx.fillStyle = "#e3b23c"; octx.strokeStyle = "rgba(0,0,0,.7)"; octx.lineWidth = 1.5;
@@ -13001,7 +12972,11 @@ window.addEventListener("keydown", e => {
     return;
   }
   if (!$("menuScreen").hidden) return; // the menu is open: no game keys behind it
-  if (!e.ctrlKey && !e.metaKey && !e.altKey && SCROLL_KEYS.has(e.code)) {
+  // Held, Alt shows every health bar (drawOverlay). On its own it would
+  // also move the focus to the browser's menu, so the browser doesn't get it.
+  if (e.key === "Alt") { keys.add("Alt"); e.preventDefault(); return; }
+  // (The camera moves with Alt held too.)
+  if (!e.ctrlKey && !e.metaKey && SCROLL_KEYS.has(e.code)) {
     keys.add(e.code); e.preventDefault(); return;
   }
   // Holding a destructive shortcut must never count as confirmation.
@@ -13038,7 +13013,10 @@ window.addEventListener("keydown", e => {
   const ck = e.shiftKey && cmdKeys["⇧" + k] ? "⇧" + k : k;
   if (cmdKeys[ck]) { cmdKeys[ck](); e.preventDefault(); }
 });
-window.addEventListener("keyup", e => keys.delete(e.code), true);
+window.addEventListener("keyup", e => {
+  if (e.key === "Alt" && keys.has("Alt")) e.preventDefault();
+  keys.delete(e.key === "Alt" ? "Alt" : e.code);
+}, true);
 window.addEventListener("blur", () => { keys.clear(); mouse.inside = false; page.inside = false; });
 
 function findOwn(kind) { for (let i = 0; i < entCount; i++) if (E(i, F.owner) === ME && E(i, F.kind) === kind) return i; return null; }
