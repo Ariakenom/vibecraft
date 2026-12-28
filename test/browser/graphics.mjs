@@ -86,6 +86,27 @@ r = await pg.evaluate(() => {
 });
 check(r.n > 30 && r.left === 0, `effects spawn and fade away (${r.n} spawned)`);
 
+// Health bars on the unhurt: off by default, on while Alt is held (losing the
+// window's focus lets go of it), and always with the setting.
+const bars = () => pg.evaluate(() => {
+  W.clear_selection(); readWorld();
+  const real = entScreen, seen = new Set();
+  entScreen = i => { if (E(i, F.kind) === K.Capitol) seen.add(i); return null; };
+  drawOverlay(); entScreen = real;
+  return seen.size;
+});
+const barsOff = await bars();
+await pg.keyboard.down("Alt"); const barsAlt = await bars();
+await pg.keyboard.down("KeyD"); const altScrolls = await pg.evaluate(() => keys.has("KeyD")); await pg.keyboard.up("KeyD");
+await pg.keyboard.up("Alt"); const barsUp = await bars();
+await pg.keyboard.down("Alt"); await pg.evaluate(() => { window.dispatchEvent(new Event("blur")); }); const barsBlur = await bars();
+await pg.keyboard.up("Alt");
+await pg.evaluate(() => setGfx("healthBars", true)); const barsSet = await bars();
+await pg.evaluate(() => setGfx("healthBars", false));
+check(barsOff === 0 && barsUp === 0 && barsBlur === 0, `no bar on an unhurt Town Square by default (${barsOff}, ${barsUp}, ${barsBlur})`);
+check(barsAlt > 0 && barsSet === barsAlt, `Alt or the setting shows it (${barsAlt}, ${barsSet})`);
+check(altScrolls, "the camera keys work with Alt held");
+
 // Esc: with nothing selected it opens the menu, and closes it again.
 await pg.evaluate(() => { W.clear_selection(); placing = null; });
 await pg.keyboard.press("Escape");
