@@ -17,7 +17,7 @@ working rules for Claude.
   depends on claude.ai's room service and isn't reliable; spectating and
   watch links are relay-only. The live site is what matters.
 - **3D models:** `assets/models.py` builds them in Blender and writes
-  `web/models.glb`, which `build.sh` embeds (`assets/README.md`).
+  `web/models.glb`, which `build.sh` packs and embeds (`assets/README.md`).
 
 ## Getting a change live from a cloud session
 
@@ -77,6 +77,13 @@ check that it doesn't call code that has since been replaced.
   Windows otherwise uses another encoding and garbles characters.
 - **The built page ends in `</script>`,** not `</html>` (`web/index.html`
   has no closing tags). The autodeploy's check relies on that.
+- **Shaders and load time:** while the loading screen is up, `warmShaders`
+  (`web/render3d.js`) compiles what the first frame needs. three.js makes a
+  separate version of a shader for each kind of render target, for fog and
+  for shadows, so one warmed for the wrong target is wasted and the first
+  frame freezes while it compiles the right one. After adding a material or
+  a pass, compare `R3.renderer.info.programs.length` before and after the
+  first frame: it should hardly grow.
 
 ## Testing
 

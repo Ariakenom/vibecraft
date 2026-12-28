@@ -76,9 +76,12 @@ def git(*a):
 info = {"sim": hashlib.sha256(wasm).hexdigest()[:12], "base": git("rev-parse", "--short=10", "HEAD")}
 html = html.replace("/*BUILD_INFO*/null", json.dumps(info))
 # The 3D models from Blender (assets/models.py writes web/models.glb).
-import os
+import os, sys
 if os.path.exists("web/models.glb"):
-    html = html.replace("/*MODELS_BASE64*/", base64.b64encode(open("web/models.glb", "rb").read()).decode())
+    sys.dont_write_bytecode = True
+    sys.path.insert(0, "assets")
+    from pack_models import pack
+    html = html.replace("/*MODELS_BASE64*/", base64.b64encode(pack(open("web/models.glb", "rb").read())).decode())
 open("dist/vibecraft.html", "w", encoding="utf-8").write(html)
 print(f"dist/vibecraft.html  ({len(wasm)//1024} KB wasm, {len(html)//1024} KB page)")
 PY

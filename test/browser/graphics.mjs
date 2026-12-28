@@ -117,6 +117,13 @@ check(r.free > 0 && r.shown0 === "0" && r.sel0 === 0, `free workers in the squar
 check(r.shown1 === "1" && r.sel1.length === 1 && r.sel1[0] === r.w && r.visible, `a worker left outside shows (${r.shown1}) and a click selects it (${r.sel1})`);
 check(pg.errors.length === 0, "no page errors");
 
+// (When the page's models can't be unpacked, the game quietly draws the simple ones.)
+r = await pg.evaluate(() => {
+  const g = glbAll?.Capitol?.geo, tris = g ? g.index.count / 3 : 0;
+  return { n: Object.keys(glbAll || {}).length, tris, finite: !!g && g.attributes.position.array.every(Number.isFinite) };
+});
+check(r.n > 100 && r.tris > 100 && r.finite, `the models unpack (${r.n}, the Capitol ${r.tris} triangles)`);
+
 // The old four levels carry over.
 const ctx = pg.context();
 await ctx.addInitScript(() => { if (!sessionStorage.done) { sessionStorage.done = 1; localStorage.removeItem("vibecraftGfx"); localStorage.setItem("vibecraftGraphics", "ultra"); } });
