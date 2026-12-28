@@ -529,26 +529,25 @@ fn whalers_hunt_whales_for_oil_and_meat() {
     assert_eq!((oil(&g), meat(&g)), (before.0 + 3, before.1 + 3));
 }
 
-/// Playtest: a battleship fires a salvo of six shells, its attack shared
-/// between them, that land spread round the target.
+/// Playtest: a battleship fires a salvo of six shells, a tenth of a second
+/// apart, its attack shared between them, that land spread round the target.
 #[test]
 fn a_battleship_fires_a_spread_salvo() {
     let mut g = quiet(4, 2);
     let (hx, hy) = harbour(&g, 2).unwrap();
-    let prey = g.spawn_unit(Kind::Ironclad, 2, hx as f32 + 0.5, hy as f32 + 0.5);
+    let prey = g.spawn_unit(Kind::Carrier, 2, hx as f32 + 0.5, hy as f32 + 0.5);
     let (x, y) = water_between(&g, (hx, hy), 6, 10);
     let ship = g.spawn_unit(Kind::Battleship, 1, x, y);
     g.order_attack(ship, prey);
-    let mut hits = Vec::new();
-    for _ in 0..200 {
+    let (mut hits, mut shots) = (Vec::new(), Vec::new());
+    let mut total = 0.0;
+    for tick in 0..200 {
         g.tick();
-        let in_flight: Vec<&Projectile> = g.proj.iter().filter(|p| p.attacker == ship).collect();
-        if !in_flight.is_empty() && hits.is_empty() {
-            assert_eq!(in_flight.len(), 6, "six shells at once");
-            let total: f32 = in_flight.iter().map(|p| p.damage).sum();
-            assert!((total - Kind::Battleship.stats().attack * damage_mult(Kind::Battleship, Kind::Ironclad)).abs() < 0.01, "sharing the attack");
-        }
         for e in std::mem::take(&mut g.events).chunks(4) {
+            if e[0] == Ev::Shoot as u32 as f32 && e[3] == Kind::Battleship as u32 as f32 {
+                shots.push(tick);
+                total += g.proj.iter().filter(|p| p.attacker == ship).last().unwrap().damage;
+            }
             if e[0] == Ev::ArrowHit as u32 as f32 && (e[3] as u32 / 2) % 128 == Kind::Battleship as u32 {
                 hits.push((e[1], e[2]));
             }
@@ -557,9 +556,47 @@ fn a_battleship_fires_a_spread_salvo() {
             break;
         }
     }
+    assert_eq!(shots.iter().map(|t| t - shots[0]).collect::<Vec<_>>(), [0, 2, 4, 6, 8, 10], "a shell every 0.1 s");
+    assert!((total - Kind::Battleship.stats().attack * damage_mult(Kind::Battleship, Kind::Carrier)).abs() < 0.01, "sharing the attack");
     assert_eq!(hits.len(), 6, "all six landed");
     let spread = hits.iter().map(|&(a, b)| crate::map::pdist(a, b, hits[0].0, hits[0].1)).fold(0.0f32, f32::max);
     assert!(spread > 1.0, "spread round the target ({spread:.2} tiles)");
+}
+
+/// Asked for (Dec 2026): the shells of a salvo go at different boats once
+/// one is sure to sink, and a save in the middle of one goes on the same.
+#[test]
+fn a_salvo_is_shared_among_targets() {
+    let mut g = quiet(4, 2);
+    let (hx, hy) = harbour(&g, 2).unwrap();
+    let (x, y) = water_between(&g, (hx, hy), 6, 10);
+    let ship = g.spawn_unit(Kind::Battleship, 1, x, y);
+    let prey: Vec<u32> = (0..3).map(|_| g.spawn_unit(Kind::FishingBoat, 2, hx as f32 + 0.5, hy as f32 + 0.5)).collect();
+    // Two shells each sink one.
+    let shell = Kind::Battleship.stats().attack * damage_mult(Kind::Battleship, Kind::FishingBoat) / 6.0;
+    for &p in &prey {
+        g.ents[p as usize].hp = shell * 1.5;
+    }
+    g.order_attack(ship, prey[0]);
+    let mut at = std::collections::BTreeSet::new();
+    let mut loaded = None;
+    for _ in 0..40 {
+        g.tick();
+        if let Some(l) = loaded.as_mut() {
+            let l: &mut Game = l;
+            l.tick();
+            assert_eq!(l.checksum(), g.checksum());
+        }
+        at.extend(g.proj.iter().filter(|p| p.attacker == ship).map(|p| p.target));
+        if g.proj.len() == 3 && loaded.is_none() {
+            loaded = Some(Game::load(&g.save()).unwrap());
+        }
+    }
+    assert!(loaded.is_some(), "saved in the middle of a salvo");
+    assert_eq!(at.into_iter().collect::<Vec<_>>(), prey, "shells fired at each of them");
+    for &p in &prey {
+        assert!(!g.ents[p as usize].alive, "all three sunk by one salvo");
+    }
 }
 
 /// Playtest: a carrier has no guns, so it doesn't go for an enemy it sees

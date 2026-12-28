@@ -67,7 +67,12 @@ try {
     check(!cargo.passengers.some(m=>m.visible),"disembark");
     big.shotAt=performance.now()-30;
     updateDeck(big,0,.02);
-    check(big.turrets.length===3 && big.turrets[0].position.x<.61,"recoil");
+    { // Each turret kicks when it fires itself, not with the others.
+      const kicked=()=>big.turrets.map(t=>Math.abs(t.position.x-t.userData.rest)>.01), was=big.turrets.map(t=>t.userData.shotAt);
+      big.turrets.forEach((t,i)=>{t.userData.shotAt=i===0?performance.now()-30:undefined;}); render3d(1,performance.now(),.016);
+      const one=kicked(); big.turrets.forEach((t,i)=>{t.userData.shotAt=was[i];});
+      check(big.turrets.length===3 && one.join()==="true,false,false","recoil "+one);
+    }
     check(Number.isFinite(muzzle(big.x,big.y,K.Battleship,big).x),"muzzle");
     frame();
     const site=R3.objs.get(hut);

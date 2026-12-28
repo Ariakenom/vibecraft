@@ -629,16 +629,20 @@ pub fn splash_radius(k: Kind) -> f32 {
     }
 }
 pub const SPLASH_SHARE: f32 = 0.5;
-/// Shells fired at once, and where each lands off its target's middle (in
-/// tiles): the attack and the splash are shared between them. A
-/// battleship's broadside lands as a spread of six (playtest: one shell
-/// every five seconds didn't feel like a battleship).
+/// The shells of one attack, and where each lands off its target's middle
+/// (in tiles): the attack and the splash are shared between them. A
+/// battleship's broadside is six (playtest: one shell every five seconds
+/// didn't feel like a battleship), fired `SALVO_GAP` apart. Each picks its
+/// own target: the same one until the shells in the air will finish it, then
+/// another near it (`Game::volley_target`).
 pub fn salvo(k: Kind) -> &'static [(f32, f32)] {
     match k {
         Kind::Battleship => &[(0.0, 0.0), (1.0, 0.5), (-0.9, 0.7), (0.4, -1.1), (-0.7, -0.6), (1.2, -0.4)],
         _ => &[(0.0, 0.0)],
     }
 }
+/// Seconds between a salvo's shells.
+pub const SALVO_GAP: f32 = 0.1;
 /// Bombers sent together at a building spread out over the enemy's
 /// buildings within this many tiles of it.
 pub const BOMB_SPREAD: f32 = 6.0;

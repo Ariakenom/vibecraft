@@ -237,6 +237,10 @@ pub struct Entity {
     pub fuel: f32,
     /// Aircraft: shots left (see `air_ammo`). Saved.
     pub ammo: u8,
+    /// A salvo being fired (`salvo`): shells still to leave, and what the
+    /// last one was fired at. Saved.
+    pub salvo_left: u8,
+    pub salvo_at: u32,
 }
 
 /// A heading after `k` quarter turns (over a seam of the Globe: `wrap_pos`).
@@ -313,6 +317,8 @@ impl Entity {
             spotted: 0,
             fuel: air_fuel(kind),
             ammo: air_ammo(kind),
+            salvo_left: 0,
+            salvo_at: 0,
         }
     }
 
@@ -2170,7 +2176,7 @@ impl Game {
             mix(e.nuke as u32 | (e.starting as u32) << 8);
             mix(e.aboard);
             mix(e.fuel.to_bits());
-            mix(e.ammo as u32);
+            mix(e.ammo as u32 | (e.salvo_left as u32) << 8);
         }
         for p in &self.players[1..] {
             mix(p.cheat as u32);
@@ -2422,6 +2428,9 @@ impl Game {
             e.repath -= DT;
             e.scan -= DT;
         }
+        if self.ents[i].salvo_left > 0 {
+            self.next_of_salvo(i);
+        }
         match self.ents[i].order {
             Order::Idle => self.do_idle(i),
             Order::Move { x, y } => {
@@ -2663,8 +2672,39 @@ impl Game {
         best.1
     }
 
+    /// The next shell of a salvo, when it's time (`SALVO_GAP`, counted from
+    /// the first by the reload that started with it). It goes on whatever
+    /// the ship is told meanwhile. With the last target gone it takes
+    /// another in range; with none it holds the rest.
+    fn next_of_salvo(&mut self, i: usize) {
+        let e = &self.ents[i];
+        let shells = salvo(e.kind).len();
+        let k = shells.saturating_sub(e.salvo_left as usize);
+        if e.kind.stats().cooldown - e.cooldown < k as f32 * SALVO_GAP - DT * 0.5 {
+            return;
+        }
+        let (last, range) = (e.salvo_at, self.range_of(e));
+        // (A tile to spare: it was in range for the first shell.)
+        let good = self.ents.get(last as usize).is_some_and(|t| t.alive && t.aboard == 0 && Self::hostile(e.owner, t.owner)
+            && Self::spotted_by(t, e.owner) && t.edge_dist(e.x, e.y) - e.kind.radius() <= range + 1.0);
+        let target = if good { Some(last) } else { self.nearest_enemy(i, range) };
+        self.ents[i].salvo_left -= 1;
+        match target {
+            Some(t) => self.shoot(i, t, k),
+            None => self.ents[i].salvo_left = 0,
+        }
+    }
+
+    /// One attack: a hit, a shot, or the first shell of a salvo.
     fn fire(&mut self, i: usize, target: u32) {
+        self.ents[i].salvo_left = salvo(self.ents[i].kind).len() as u8 - 1;
+        self.shoot(i, target, 0);
+    }
+
+    /// Shell `k` of the attack (0 for anything that has but one).
+    fn shoot(&mut self, i: usize, target: u32, k: usize) {
         let target = self.volley_target(i, target);
+        self.ents[i].salvo_at = target;
         if self.ents[i].kind.is_air() {
             self.ents[i].ammo = self.ents[i].ammo.saturating_sub(1);
         }
@@ -2680,12 +2720,10 @@ impl Game {
             let shells = salvo(shooter);
             let (dx, dy) = delta(x, y, t.x, t.y);
             let len = (dx * dx + dy * dy).sqrt().max(0.01);
-            for k in 0..shells.len() {
-                let off = (k as f32 - (shells.len() - 1) as f32 / 2.0) * 0.16;
-                let (sx, sy, _) = map::travel(x, y, -dy / len * off, dx / len * off);
-                self.proj.push(Projectile { x: sx, y: sy, px: sx, py: sy, target, damage: dmg / shells.len() as f32, attacker: id, alive: true, sx, sy, shooter, at_building, spread: k as u8 });
-                self.push_event(Ev::Shoot, sx, sy, kind);
-            }
+            let off = (k as f32 - (shells.len() - 1) as f32 / 2.0) * 0.16;
+            let (sx, sy, _) = map::travel(x, y, -dy / len * off, dx / len * off);
+            self.proj.push(Projectile { x: sx, y: sy, px: sx, py: sy, target, damage: dmg / shells.len() as f32, attacker: id, alive: true, sx, sy, shooter, at_building, spread: k as u8 });
+            self.push_event(Ev::Shoot, sx, sy, kind);
         } else {
             let t = &self.ents[target as usize];
             let (tx, ty) = (t.x, t.y);
@@ -3538,8 +3576,7 @@ mod local_effect_tests {
         let other = g.spawn_unit(Kind::Spearman, 2, 52.0, 50.0);
         g.rebuild_grid();
         g.fire(a, t);
-        // (A battleship's salvo is several shells: their damage together.)
-        let first: f32 = g.proj.iter().map(|p| p.damage).sum();
+        let first = g.proj[0].damage;
         g.ents[t as usize].hp = first + 1.0;
         assert_eq!(g.volley_target(b, t), t);
         g.ents[t as usize].hp = 1.0;
