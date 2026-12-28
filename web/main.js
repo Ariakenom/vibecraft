@@ -791,6 +791,7 @@ function drawOverlay() {
   const dpr = over._dpr;
   octx.setTransform(dpr, 0, 0, dpr, 0, 0);
   octx.clearRect(0, 0, view._w, view._h);
+  const allBars = GFX.healthBars || keys.has("Alt");
   for (let i = 0; i < entCount; i++) {
     const k = E(i, F.kind), flags = E(i, F.flags);
     const sel = flags & 1, f = E(i, F.hp) / E(i, F.maxhp), bld = isBld(k), short = flags & 16, paused = flags & 64, idleP = (flags & 32) && !paused;
@@ -801,9 +802,10 @@ function drawOverlay() {
     // A converter of yours without all its inputs: the one it lacks, crossed out.
     const unfed = bld && E(i, F.owner) === ME && (flags & 256) && !paused;
     // A health bar on anything hurt: units, and finished buildings (one going
-    // up is short of health only because it isn't finished).
-    const hurt = f < 1 && !(bld && (flags & 2));
-    if (!sel && !short && !idleP && !paused && !unfed && want === undefined && !ready && !hurt) continue;
+    // up is short of health only because it isn't finished). With the "All
+    // health bars" setting, or while Alt is held, on the unhurt too.
+    const bar = (f < 1 || allBars) && !(bld && (flags & 2));
+    if (!sel && !short && !idleP && !paused && !unfed && want === undefined && !ready && !bar) continue;
     const p = entScreen(i, true);
     if (!p || p.behind) continue;
     if (ready) {
@@ -811,14 +813,14 @@ function drawOverlay() {
       octx.fillStyle = "rgba(20,16,10,.78)"; rr(octx, x - 12, y - 12, 24, 24, 6); octx.fill();
       octx.fillStyle = "#79c95f"; octx.beginPath(); octx.moveTo(x, y - 8); octx.lineTo(x + 7, y); octx.lineTo(x + 3, y); octx.lineTo(x + 3, y + 7);
       octx.lineTo(x - 3, y + 7); octx.lineTo(x - 3, y); octx.lineTo(x - 7, y); octx.closePath(); octx.fill();
-      if (want === undefined && !sel && !hurt) continue;
+      if (want === undefined && !sel && !bar) continue;
     }
     if (want !== undefined) {
       const x = p.x - (ready ? 15 : 0), y = p.y - 18, img = resImage(want);
       octx.fillStyle = "rgba(20,16,10,.78)"; rr(octx, x - 12, y - 12, 24, 24, 6); octx.fill();
       octx.beginPath(); octx.moveTo(x - 4, y + 11); octx.lineTo(x, y + 16); octx.lineTo(x + 4, y + 11); octx.fill();
       if (img.complete) octx.drawImage(img, x - 8, y - 8, 16, 16);
-      if (!sel && !hurt) continue;
+      if (!sel && !bar) continue;
     }
     if (unfed) {
       const lack = slotsOf(k, 2).find(([r, n]) => free(r) < n), x = p.x, y = p.y - (idleP ? 46 : 20);
@@ -826,13 +828,13 @@ function drawOverlay() {
       const img = lack && resImage(lack[0]);
       if (img && img.complete) octx.drawImage(img, x - 8, y - 8, 16, 16);
       octx.strokeStyle = "#e2593f"; octx.lineWidth = 2.5; octx.beginPath(); octx.moveTo(x - 9, y + 9); octx.lineTo(x + 9, y - 9); octx.stroke();
-      if (!idleP && !sel && !hurt) continue;
+      if (!idleP && !sel && !bar) continue;
     }
     if (paused) { // a producer you paused: two bars
       const x = p.x, y = p.y - 20;
       octx.fillStyle = "rgba(20,16,10,.8)"; octx.beginPath(); octx.arc(x, y, 11, 0, 7); octx.fill();
       octx.fillStyle = "#e3b23c"; octx.fillRect(x - 5, y - 5.5, 3.5, 11); octx.fillRect(x + 1.5, y - 5.5, 3.5, 11);
-      if (!sel && !hurt) continue;
+      if (!sel && !bar) continue;
     }
     if (idleP) { // a producer with no crew: a person, crossed out
       const x = p.x, y = p.y - 20;
@@ -840,7 +842,7 @@ function drawOverlay() {
       octx.fillStyle = "#d9c9a8"; octx.beginPath(); octx.arc(x, y - 4, 3.6, 0, 7); octx.fill();
       octx.beginPath(); octx.moveTo(x - 7, y + 8); octx.quadraticCurveTo(x, y - 4, x + 7, y + 8); octx.fill();
       octx.strokeStyle = "#e2593f"; octx.lineWidth = 2.5; octx.beginPath(); octx.moveTo(x - 8, y - 8); octx.lineTo(x + 8, y + 8); octx.stroke();
-      if (!sel && !hurt) continue;
+      if (!sel && !bar) continue;
     }
     if (short) { // unsupplied: a small amber warning sign above the bar
       octx.fillStyle = "#e3b23c"; octx.strokeStyle = "rgba(0,0,0,.7)"; octx.lineWidth = 1.5;
@@ -2391,7 +2393,11 @@ window.addEventListener("keydown", e => {
     return;
   }
   if (!$("menuScreen").hidden) return; // the menu is open: no game keys behind it
-  if (!e.ctrlKey && !e.metaKey && !e.altKey && SCROLL_KEYS.has(e.code)) {
+  // Held, Alt shows every health bar (drawOverlay). On its own it would
+  // also move the focus to the browser's menu, so the browser doesn't get it.
+  if (e.key === "Alt") { keys.add("Alt"); e.preventDefault(); return; }
+  // (The camera moves with Alt held too.)
+  if (!e.ctrlKey && !e.metaKey && SCROLL_KEYS.has(e.code)) {
     keys.add(e.code); e.preventDefault(); return;
   }
   // Holding a destructive shortcut must never count as confirmation.
@@ -2428,7 +2434,10 @@ window.addEventListener("keydown", e => {
   const ck = e.shiftKey && cmdKeys["⇧" + k] ? "⇧" + k : k;
   if (cmdKeys[ck]) { cmdKeys[ck](); e.preventDefault(); }
 });
-window.addEventListener("keyup", e => keys.delete(e.code), true);
+window.addEventListener("keyup", e => {
+  if (e.key === "Alt" && keys.has("Alt")) e.preventDefault();
+  keys.delete(e.key === "Alt" ? "Alt" : e.code);
+}, true);
 window.addEventListener("blur", () => { keys.clear(); mouse.inside = false; page.inside = false; });
 
 function findOwn(kind) { for (let i = 0; i < entCount; i++) if (E(i, F.owner) === ME && E(i, F.kind) === kind) return i; return null; }
