@@ -17,7 +17,7 @@
 //! is bounds-checked and returns `None`, which `load` passes on.
 
 use crate::ai::Ai;
-use crate::defs::{Dep, Kind};
+use crate::defs::{salvo, Dep, Kind};
 use crate::game::*;
 use crate::map::{Deposit, Map};
 use crate::path::Goal;
@@ -48,7 +48,8 @@ const MAGIC: &[u8; 4] = b"VCSV";
 /// 24: which shell of a salvo a projectile is (`Projectile::spread`).
 /// 25: guard sites (`Site::guard`), after each site's era.
 /// 26: Faith occupies the final household good bit and resource slot.
-const VERSION: u32 = 26;
+/// 27: a salvo being fired (`Entity::salvo_left`, `salvo_at`).
+const VERSION: u32 = 27;
 /// The widest or tallest map a save may hold (a guard against damaged
 /// saves asking for gigabytes; every map today is well inside it).
 const MAX_SIDE: i32 = 2048;
@@ -307,6 +308,8 @@ impl Game {
             w.u32(e.aboard);
             w.f32(e.fuel);
             w.u8(e.ammo);
+            w.u8(e.salvo_left);
+            w.u32(e.salvo_at);
         }
 
         w.len(self.players.len());
@@ -509,6 +512,10 @@ impl Game {
             e.aboard = r.u32()?;
             e.fuel = r.f32()?;
             e.ammo = r.u8()?;
+            if version >= 27 {
+                e.salvo_left = r.u8()?.min(salvo(e.kind).len() as u8 - 1);
+                e.salvo_at = r.u32()?;
+            }
             if !e.fuel.is_finite() {
                 return None;
             }
