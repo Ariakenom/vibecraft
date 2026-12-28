@@ -41,7 +41,7 @@ check(names.length >= 3 && names.every(([a, b, c]) => a && a === b && a !== "Bar
 check(new Set(names.map(n => n[0])).size > 1, "not all the same name");
 // (Software WebGL here: a Skirmish game takes ~20 s to start too.)
 console.log(`started in ${(startMs / 1000).toFixed(1)} s`);
-const tex = await pg.evaluate(() => ({ w: terrainCanvas.width, most: R3.renderer.capabilities.maxTextureSize }));
+const tex = await pg.evaluate(() => ({ w: groundPixels.w, most: R3.renderer.capabilities.maxTextureSize }));
 check(tex.w <= Math.min(8192, tex.most), `the ground texture fits the GPU (${tex.w} px, most ${tex.most})`);
 
 // Play 6 minutes with the computer in my seat, then time drawing.

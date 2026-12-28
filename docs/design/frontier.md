@@ -142,7 +142,9 @@ The ground texture is one canvas of 32 px per tile, which at 416 tiles was
 13,312 px square (about 700 MB), past the 8192 px most GPUs take. Maps over
 256 tiles now get fewer px per tile (19 for two players, 16 for four), so
 it stays within 8192; Skirmish is unchanged. Building it takes 1.9 s in the
-test browser (Skirmish 0.6 s).
+test browser (Skirmish 0.6 s). (Since December
+2026 the texture is 4 to 8 px per tile on every map, smoothed by the
+graphics card: `bakeTerrain`.)
 
 ## Not done yet
 

@@ -687,6 +687,15 @@ pub(crate) fn in_shape(f: Feat, dx: i32, dy: i32, r: f32, turn: (f32, f32), key:
     }
 }
 
+/// The largest squared whole-number distance that is no further than `r`.
+fn within(r: f32) -> i32 {
+    let mut d2 = (r * r) as i32 + 2;
+    while (d2 as f32).sqrt() > r {
+        d2 -= 1;
+    }
+    d2
+}
+
 /// What a cluster likes to lie by, and which way that is from (cx, cy) as
 /// (cos, sin): clay by water, iron and coal at the foot of a hill. None if
 /// there's none of it near.
@@ -696,23 +705,25 @@ pub(crate) fn liking(terrain: &[u8], w: i32, h: i32, f: Feat, cx: i32, cy: i32, 
         Feat::Iron | Feat::Coal => (true, reach + 4.0),
         _ => return None,
     };
-    let ri = far.ceil() as i32;
+    let (ri, far2) = (far.ceil() as i32, within(far));
     let (mut sx, mut sy, mut n) = (0.0f32, 0.0f32, 0);
-    let mut nearest: Option<(f32, f32, f32)> = None;
-    for dy in -ri..=ri {
-        for dx in -ri..=ri {
-            let (x, y) = (cx + dx, cy + dy);
-            let d = ((dx * dx + dy * dy) as f32).sqrt();
-            if d > far || d < 0.5 || x < 0 || y < 0 || x >= w || y >= h {
+    let mut nearest: Option<(i32, i32, i32)> = None; // (its way and squared distance)
+    for dy in (-ri).max(-cy)..=ri.min(h - 1 - cy) {
+        for dx in (-ri).max(-cx)..=ri.min(w - 1 - cx) {
+            let t = terrain[((cy + dy) * w + cx + dx) as usize];
+            if !(if want_hill { t == HILL } else { matches!(t, WATER | SHALLOW) }) {
                 continue;
             }
-            let t = terrain[(y * w + x) as usize];
-            if want_hill && t == HILL {
+            let d2 = dx * dx + dy * dy;
+            if d2 > far2 || d2 == 0 {
+                continue;
+            }
+            if want_hill {
                 sx += dx as f32;
                 sy += dy as f32;
                 n += 1;
-            } else if !want_hill && matches!(t, WATER | SHALLOW) && nearest.is_none_or(|(_, _, best)| d < best) {
-                nearest = Some((dx as f32 / d, dy as f32 / d, d));
+            } else if nearest.is_none_or(|(_, _, best)| d2 < best) {
+                nearest = Some((dx, dy, d2));
             }
         }
     }
@@ -720,7 +731,10 @@ pub(crate) fn liking(terrain: &[u8], w: i32, h: i32, f: Feat, cx: i32, cy: i32, 
         let len = (sx * sx + sy * sy).sqrt();
         (n >= 6 && len > 1.0).then(|| (sx / len, sy / len))
     } else {
-        nearest.map(|(x, y, _)| (x, y))
+        nearest.map(|(x, y, d2)| {
+            let d = (d2 as f32).sqrt();
+            (x as f32 / d, y as f32 / d)
+        })
     }
 }
 
@@ -784,6 +798,42 @@ pub(crate) fn shape_fits(terrain: &[u8], feat: &[Feat], w: i32, h: i32, syms: &[
         }
     }
     (dry, roomy)
+}
+
+/// Whether `shape_fits` says yes to both. Most spots a search tries fail, so
+/// this stops at the first thing in the way, which `shape_fits` can't.
+#[allow(clippy::too_many_arguments)]
+pub(crate) fn shape_free(terrain: &[u8], feat: &[Feat], w: i32, h: i32, syms: &[Sym], tiles: &[(i32, i32)], cx: i32, cy: i32, f: Feat, gap: f32, wet: &[u8]) -> bool {
+    let (gi, gap2) = (gap.ceil() as i32, within(gap));
+    // (The tiles themselves first: the likeliest to be in water.)
+    if tiles.iter().any(|&(tx, ty)| {
+        let (x, y) = (cx + tx, cy + ty);
+        x < 1 || y < 1 || x >= w - 1 || y >= h - 1 || wet.contains(&terrain[(y * w + x) as usize])
+    }) {
+        return false;
+    }
+    for &(tx, ty) in tiles {
+        for oy in -gi..=gi {
+            for ox in -gi..=gi {
+                let d2 = ox * ox + oy * oy;
+                if d2 > gap2.max(4) {
+                    continue;
+                }
+                let (x, y) = (cx + tx + ox, cy + ty + oy);
+                if d2 <= 4 && (x < 1 || y < 1 || x >= w - 1 || y >= h - 1 || wet.contains(&terrain[(y * w + x) as usize])) {
+                    return false;
+                }
+                if d2 <= gap2 && x >= 0 && y >= 0 && x < w && y < h && syms.iter().any(|s| {
+                    let (ix, iy) = s.apply(x, y, w, h);
+                    let there = feat[(iy * w + ix) as usize];
+                    !(matches!(there, Feat::None | Feat::Tree) || there == f)
+                }) {
+                    return false;
+                }
+            }
+        }
+    }
+    true
 }
 
 /// A symmetry of the map: a way to turn it that lands it on itself.

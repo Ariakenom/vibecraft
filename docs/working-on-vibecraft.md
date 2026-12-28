@@ -84,6 +84,10 @@ check that it doesn't call code that has since been replaced.
   frame freezes while it compiles the right one. After adding a material or
   a pass, compare `R3.renderer.info.programs.length` before and after the
   first frame: it should hardly grow.
+  A new game does the same behind "Making the world…" (`readyShaders`).
+- **Reading a canvas back** (`getImageData`) waits for everything queued for
+  the graphics card, so even a tiny read can take seconds while a world is
+  being made. Keep the pixels in memory instead (`tileColours`).
 
 ## Testing
 

@@ -131,6 +131,11 @@ function globeSeamImages(x, y) {
   });
   return out;
 }
+// Is a point on a face within SEAM_W of the face's edge?
+function nearSeam(x, y) {
+  const s = x % CUBE_N, t = y < CUBE_B0 ? y : y - CUBE_B0;
+  return s < SEAM_W || CUBE_N - s < SEAM_W || t < SEAM_W || CUBE_N - t < SEAM_W;
+}
 const GLOBE = {
   on: false, R: 2 * CUBE_N / Math.PI, k: 1, cosLimit: -1,
   // The frame at the last point asked about (`globeAt`): up, and the ball's
@@ -2371,7 +2376,7 @@ function computeHeights() {
 function slopeAt(x, y) {
   const e = 0.5;
   const dx = hAt(x + e, y) - hAt(x - e, y), dy = hAt(x, y + e) - hAt(x, y - e);
-  return Math.hypot(dx, dy);
+  return Math.sqrt(dx * dx + dy * dy);
 }
 
 const WATER_Y = -0.12;
@@ -2455,7 +2460,10 @@ function buildWorld() {
   }
   geo.computeVertexNormals();
   if (globeMap()) globeSeamNormals(geo);
-  const tex = new THREE.CanvasTexture(terrainCanvas);
+  const tex = new THREE.DataTexture(groundPixels.data, groundPixels.w, groundPixels.h);
+  tex.flipY = true; tex.magFilter = THREE.LinearFilter;
+  tex.minFilter = THREE.LinearMipmapLinearFilter; tex.generateMipmaps = true;
+  tex.needsUpdate = true;
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = R3.renderer.capabilities.getMaxAnisotropy();
   // The whole ground is worked on in `geo` (levelling, shading), which isn't
@@ -2616,7 +2624,7 @@ function buildShore() {
   const P = SHORE_PAD, w = MW + 2 * P, hgt = MH + 2 * P, vw = w + 1;
   const pos = [], col = [], idx = [];
   const c = new THREE.Color();
-  const small = terrainSmall.getContext("2d").getImageData(0, 0, MW, MH).data;
+  const small = tileColours;
   for (let j = 0; j <= hgt; j++) for (let i = 0; i <= w; i++) {
     const x = i - P, z = j - P, y = heightAnywhere(x, z);
     pos.push(x, y, z);
@@ -2694,10 +2702,16 @@ function disposeTree(o) {
   for (const g of geometry) g.dispose();
   for (const m of materials) {
     m.map?.dispose();
-    // Three still polls these materials if the title shader warmup timed out.
-    if (R3.warming) R3.warming.then(() => m.dispose(), () => m.dispose());
-    else m.dispose();
+    spentMaterials.push(m);
   }
+}
+// Materials of the world before, kept until the new one has been drawn:
+// three.js drops a shader with its last material, and would compile the same
+// one again for the new world's ground, sea and grass.
+const spentMaterials = [];
+function dropSpent() {
+  // (Three still polls them if the shader warm-up timed out.)
+  if (spentMaterials.length && !R3.warming) for (const m of spentMaterials.splice(0)) m.dispose();
 }
 
 function buildWater() {
@@ -7106,7 +7120,7 @@ function renderScene() {
   // (What the scene took, for the trace: read here, as icons drawn later
   // with the same renderer reset the counts.)
   const note = () => { R3.drawn = { calls: r.info.render.calls, triangles: r.info.render.triangles }; };
-  if (!GFX.post) { r.render(R3.scene, R3.camera); note(); return; }
+  if (!GFX.post) { r.render(R3.scene, R3.camera); note(); dropSpent(); return; }
   if (!Post.rt) buildPost();
   const sz = r.getDrawingBufferSize(_v2);
   if (Post.rt.width !== sz.x || Post.rt.height !== sz.y) Post.rt.setSize(sz.x, sz.y);
@@ -7130,6 +7144,7 @@ function renderScene() {
   u.uRes.value.set(sz.x, sz.y);
   Post.quad.material = Post.mat;
   r.render(Post.scene, Post.cam);
+  dropSpent();
 }
 const _v2 = new THREE.Vector2();
 

@@ -25,7 +25,7 @@
 
 use crate::defs::Dep;
 use crate::cube;
-use crate::map::{fbm3, place_whales, raise_sheep_hills, settle_mountains, thin_forests, dist, fbm, hash, liking, reach, ring_point, shape_fits, shape_tiles, Deposit, Feat, Map, Sym, EDGE, GRASS, HILL, ICE, MOUNTAIN, SAND, SHADE_BEACH, SHADE_WATER, SHALLOW, WATER};
+use crate::map::{fbm3, place_whales, raise_sheep_hills, settle_mountains, thin_forests, dist, fbm, hash, liking, reach, ring_point, shape_free, shape_tiles, Deposit, Feat, Map, Sym, EDGE, GRASS, HILL, ICE, MOUNTAIN, SAND, SHADE_BEACH, SHADE_WATER, SHALLOW, WATER};
 use crate::map_frontier::Site;
 
 /// The map's radius in tiles, and the radius of 58° south (sea beyond it).
@@ -558,7 +558,7 @@ pub fn generate_world(seed: u32, players: usize, shape: Shape) -> (Map, Vec<Depo
             }
             let tiles = shape_tiles(terrain, w, h, f, x, y, r, seed);
             tiles.iter().all(|&(a, b)| keep.iter().all(|&(kx, ky, k)| gdist(((x + a) as f32, (y + b) as f32), (kx, ky)) > k + 1.5))
-                && shape_fits(terrain, feat, w, h, syms, &tiles, x, y, f, GAP, &[WATER, SAND, EDGE, ICE]) == (true, true)
+                && shape_free(terrain, feat, w, h, syms, &tiles, x, y, f, GAP, &[WATER, SAND, EDGE, ICE])
         };
         let mut at = None;
         'search: for liked in [true, false] {
