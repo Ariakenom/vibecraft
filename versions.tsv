@@ -176,3 +176,5 @@
 1798471349	2026-12-28	e3615133d4288c96a70be1ef7e3b5ec1f3a237f4	Merge pull request #129 from Ariakenom/fix-tests
 1798476504	2026-12-28	9992f10887c018756a2ccfe9228eb998ef0a6ae7	Load faster: smaller page, shaders compiled up front
 1798476803	2026-12-28	5b499f9592638eb971447f0d3936a0218cc19d82	Merge pull request #130 from Ariakenom/load-time
+1798479077	2026-12-28	4688ae76d83f88b90bc7c44053a1c3c6ba822647	No discs under units; all health bars with a setting or Alt
+1798479083	2026-12-28	b576fe4677b6f14fc65f11bec836aefab8563741	Merge pull request #131 from Ariakenom/health-bars
