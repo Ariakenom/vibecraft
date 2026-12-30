@@ -22,10 +22,10 @@
 
 ## Related visual changes
 
-- [x] **Building destruction.** Rubble lingers for a few seconds after a collapse. The mark fades without blocking construction.
-- [x] **Ground impacts.** Added temporary marks with a shared cap of 48 marks and ripples. Checked expiry and clearing on a new map.
+- [x] **Building destruction.** Rubble lingers for a few seconds after a collapse, without blocking construction.
+- [x] **Ground impacts.** Hits on land leave no mark: dark patches were tried and removed because they looked poor (Patrik, December 2026). Only a nuke leaves a crater.
 - [x] **Ships and water impacts.** Ships list and sink with a spreading wake. Water impacts leave temporary ripples.
-- [x] **Aircraft losses.** Aircraft bank and descend, trailing smoke, then leave a ground impact or splash.
+- [x] **Aircraft losses.** Aircraft bank and descend, trailing smoke, then end in a blast or splash.
 
 ## Playtest before deciding
 

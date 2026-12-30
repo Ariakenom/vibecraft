@@ -4832,7 +4832,7 @@ function buildWorld() {
   R3.dying = [];
   Fx.clear();
   R3.salvos = []; R3.salvoSeen.clear();
-  impactMarks.clear();
+  ripples.clear();
   clearCraters();
   R3.scorched = new Set();
   for (const f of R3.fireballs || []) {
@@ -7062,7 +7062,7 @@ function vehicleFall(d, p) {
     root.position.y = WATER_Y - sink * sink * 2.8;
     if (p > .28 && !d.wake) {
       d.wake = true;
-      impactMarks.add(o.x, o.y, 1.65, true);
+      ripples.add(o.x, o.y, 1.65);
       fxDustRing(o.x, o.y, .95, 14, FX_FOAM);
     }
     if (p > .68) root.scale.setScalar(1 - smooth((p-.68)/.32));
@@ -7368,7 +7368,7 @@ function render3d(alpha, now, dt) {
   updateCampfires(performance.now());
   updatePuffs(performance.now());
   Fx.update(Math.min(0.1, dt));
-  impactMarks.update(Math.min(0.1, dt));
+  ripples.update(Math.min(0.1, dt));
   updateFlashes(performance.now());
   updateNukes(performance.now(), alpha);
   updateAimRings();
@@ -7927,67 +7927,47 @@ function fxDustRing(x, y, r, n, col = FX_DUST) {
     Fx.add(0, x + Math.cos(a) * d, h + fxRnd(0, 0.15), y + Math.sin(a) * d, Math.cos(a) * sp, fxRnd(0.1, 0.6), Math.sin(a) * sp, fxRnd(600, 1200), fxRnd(0.1, 0.2), fxRnd(0.25, 0.6) * (0.7 + r * 0.15), col, 0, 3);
   }
 }
-// Short-lived scars and ripples are cosmetic, never saved as blocked ground.
-const impactMarks = {
+// Ripples spreading where something hits the water. Hits on land leave no
+// mark on the ground (only a nuke leaves a crater, see craterMesh).
+const ripples = {
   items: [],
-  add(x, z, radius, water = false) {
+  add(x, z, radius) {
     if (!fxSeen(x, z)) return;
     if (this.items.length >= 48) this.items.shift();
-    this.items.push({ x, z, radius, water, t: 0, angle: hash2(x, z)*6.28 });
+    this.items.push({ x, z, radius, t: 0 });
   },
   clear() {
     this.items.length = 0;
-    for (const mesh of this.meshes || []) mesh.count = 0;
+    if (this.mesh) this.mesh.count = 0;
   },
   update(dt) {
     if (!this.items.length) return;
-    if (!this.meshes) {
-      this.meshes = [false, true].map(water => {
-        const geo = water ? new THREE.RingGeometry(.92, 1, 32) : new THREE.CircleGeometry(1, 14);
-        geo.rotateX(-Math.PI / 2);
-        if (!water) {
-          const p = geo.attributes.position;
-          for (let i = 1; i < p.count; i++) {
-            const r = .76 + .28 * hash2(i % 14, 53);
-            p.setXYZ(i, p.getX(i)*r, 0, p.getZ(i)*r);
-          }
-        }
-        const mat = withFow(new THREE.MeshBasicMaterial({ color: water ? "#e4ffff" : "#351e16",
-          opacity: water ? .7 : .57, transparent: true, depthWrite: false, side: THREE.DoubleSide }));
-        const mesh = new THREE.InstancedMesh(geo, mat, 48);
-        mesh.count = 0;
-        mesh.frustumCulled = false;
-        R3.scene.add(mesh);
-        return mesh;
-      });
+    if (!this.mesh) {
+      const geo = new THREE.RingGeometry(.92, 1, 32);
+      geo.rotateX(-Math.PI / 2);
+      const mat = withFow(new THREE.MeshBasicMaterial({ color: "#e4ffff", opacity: .7,
+        transparent: true, depthWrite: false, side: THREE.DoubleSide }));
+      this.mesh = new THREE.InstancedMesh(geo, mat, 48);
+      this.mesh.frustumCulled = false;
+      R3.scene.add(this.mesh);
     }
-    for (const mesh of this.meshes) mesh.count = 0;
+    const mesh = this.mesh;
+    mesh.count = 0;
     let keep = 0;
-    for (const mark of this.items) {
-      const {x,z,water,radius,angle} = mark;
-      mark.t += dt / (water ? 1.15 : 8);
-      const t = mark.t;
+    for (const ripple of this.items) {
+      const { x, z, radius } = ripple;
+      ripple.t += dt / 1.15;
+      const t = ripple.t;
       if (t >= 1) continue;
-      this.items[keep++] = mark;
-      if (!fxSeen(x,z)) continue;
-      const mesh = this.meshes[water ? 1 : 0];
-      const size = radius * (water ? .3 + 1.6 * Math.sqrt(t) : 1 - smooth((t - .62) / .38));
-      _p.set(x, water ? WATER_Y + .06 : groundAt(x,z) + .045, z);
-      _q.setFromEuler(_e.set(0, angle, 0));
-      _s.set(size, 1, water ? size : size * .82);
-      _m4.compose(_p, _q, _s);
-      if (!water) {
-        const dx = hAt(x+.5,z) - hAt(x-.5,z), dz = hAt(x,z+.5) - hAt(x,z-.5);
-        const m = _m4.elements;
-        m[1] = dx*m[0] + dz*m[2];
-        m[9] = dx*m[8] + dz*m[10];
-      }
-      if (water) mesh.setColorAt(mesh.count, _c.setScalar(1 - t * t));
+      this.items[keep++] = ripple;
+      if (!fxSeen(x, z)) continue;
+      const size = radius * (.3 + 1.6 * Math.sqrt(t));
+      _m4.makeScale(size, 1, size).setPosition(x, WATER_Y + .06, z);
+      mesh.setColorAt(mesh.count, _c.setScalar(1 - t * t));
       mesh.setMatrixAt(mesh.count++, _m4);
     }
     this.items.length = keep;
-    if (this.meshes[1].count) this.meshes[1].instanceColor.needsUpdate = true;
-    for (const mesh of this.meshes) if (mesh.count) mesh.instanceMatrix.needsUpdate = true;
+    if (mesh.count) mesh.instanceMatrix.needsUpdate = mesh.instanceColor.needsUpdate = true;
   },
 };
 
@@ -7996,7 +7976,6 @@ function fxCollapse(x, y, size) {
   if (!fxSeen(x, y)) return;
   const h = groundAt(x, y), r = size * 0.45;
   if (!fxOnWater(x, y)) {
-    impactMarks.add(x, y, r);
     for (let k = 0; k < 10; k++) {
       const a = k * 2.4, d = r * fxRnd(.25, .92);
       const px = x + d * Math.cos(a), pz = y + d * Math.sin(a);
@@ -8057,7 +8036,6 @@ function fxBlast(x, y, kind) {
   if (!fxSeen(x, y)) return;
   const big = kind === K.RocketArtillery ? 1.4 : kind === K.Trebuchet ? 0.8 : kind === K.Battleship ? 2.0 : kind === K.Ironclad ? 1.6 : kind === K.Galleon || kind === K.Destroyer ? 1.25 : 1;
   const h = groundAt(x, y);
-  impactMarks.add(x, y, .64 * big, fxOnWater(x, y));
   if (kind !== K.Trebuchet) {
     Fx.add(2, x, h + 0.32, y, 0, 0, 0, 110, big * 0.86, 0.04, FX_SPARK);
     for (let k = 0; k < 6; k++) {
@@ -8067,6 +8045,7 @@ function fxBlast(x, y, kind) {
     }
   }
   if (fxOnWater(x, y)) {
+    ripples.add(x, y, 0.64 * big);
     for (let k = 0; k < 16; k++) Fx.add(0, x + fxRnd(-0.25, 0.25) * big, WATER_Y + 0.05, y + fxRnd(-0.25, 0.25) * big, fxRnd(-0.8, 0.8), fxRnd(3, 5.5) * big, fxRnd(-0.8, 0.8), fxRnd(700, 1100), 0.1 * big, 0.06, FX_FOAM, 9.8, 0.3);
     fxDustRing(x, y, 0.3 * big, 10, FX_FOAM);
     return;
@@ -8614,7 +8593,6 @@ function fxShellHit(x, y, kind, bld, dx, dy, at) {
   if (sea && !ship) return;
   const back = bld && !known ? wallAhead(x, y, dx, dy) + 0.08 : 0;
   const hx = x - dx * back, hy = y - dy * back, g = groundAt(hx, hy), h = at !== undefined && bld ? at : sea ? WATER_Y + 0.4 : g + (bld ? 0.8 : 0.2);
-  if (!bld && !sea) impactMarks.add(x, y, 0.64 * big, false);
   // The burst: white heart, orange body, gone in a tenth of a second.
   Fx.add(2, hx, h, hy, 0, 0, 0, 90, 0.5 * big, 0.2, [2.6, 2.3, 1.6]);
   for (let k = 0; k < 7; k++) { const a = fxRnd(0, 6.283), v = fxRnd(0.8, 2.4); Fx.add(2, hx, h, hy, Math.cos(a) * v - dx * 1.6, fxRnd(0.2, 2.2), Math.sin(a) * v - dy * 1.6, fxRnd(130, 240), 0.2 * big, fxRnd(0.28, 0.42) * big, k % 2 ? [2.2, 0.9, 0.2] : FX_SPARK, 0, 5); }
@@ -8625,16 +8603,16 @@ function fxShellHit(x, y, kind, bld, dx, dy, at) {
     const a = bld ? Math.atan2(-dy, -dx) + fxRnd(-1.2, 1.2) : fxRnd(0, 6.283), v = fxRnd(1, 3.6) * big;
     Fx.add(1, hx, h, hy, Math.cos(a) * v, fxRnd(1.5, bld ? 4 : 5.5) * big, Math.sin(a) * v, fxRnd(800, 1500), fxRnd(0.05, 0.13), fxRnd(0.05, 0.13), bld || sea ? [[0.55, 0.5, 0.44], [0.42, 0.3, 0.2], [0.62, 0.34, 0.24]][k % 3] : k % 2 ? FX_DUST2 : [0.35, 0.3, 0.22], 9.8, 0.3);
   }
-  // Dust rolling off the wall, then dark smoke rising.
+  // White smoke, off the wall or up from the ground.
   if (GFX.smoke) for (let k = 0; k < 9; k++) {
-    const a = bld ? Math.atan2(-dy, -dx) + fxRnd(-1.5, 1.5) : fxRnd(0, 6.283), v = fxRnd(0.5, 2) * big, grey = fxRnd(0.22, 0.5);
-    Fx.add(0, hx, h, hy, Math.cos(a) * v, fxRnd(0.4, 1.9) * big, Math.sin(a) * v, fxRnd(800, 1600), 0.14 * big, fxRnd(0.26, 0.44) * big, k < 4 ? [grey, grey * 0.96, grey * 0.92] : [0.72, 0.66, 0.56], -0.35, 2.6);
+    const a = bld ? Math.atan2(-dy, -dx) + fxRnd(-1.5, 1.5) : fxRnd(0, 6.283), v = fxRnd(0.5, 2) * big;
+    Fx.add(0, hx, h, hy, Math.cos(a) * v, fxRnd(0.4, 1.9) * big, Math.sin(a) * v, fxRnd(800, 1600), 0.14 * big, fxRnd(0.26, 0.44) * big, FX_SMOKE, -0.35, 2.6);
   }
-  if (!bld && !sea) fxDustRing(x, y, 0.4 * big, 12, FX_DUST);
+  if (!bld && !sea) fxDustRing(x, y, 0.4 * big, 12, FX_SMOKE);
 }
 // A shell in the sea: a tall column of water that falls back in a ring.
 function fxSplash(x, y, big) {
-  impactMarks.add(x, y, 0.64 * big, true);
+  ripples.add(x, y, 0.64 * big);
   for (let k = 0; k < 16; k++) { const w = k < 9 ? 0.09 : 0.25; Fx.add(0, x + fxRnd(-w, w) * big, WATER_Y + 0.05, y + fxRnd(-w, w) * big, fxRnd(-0.5, 0.5), fxRnd(k < 9 ? 4.5 : 2.5, k < 9 ? 7 : 4) * big, fxRnd(-0.5, 0.5), fxRnd(800, 1250), 0.13 * big, 0.06, FX_FOAM, 9.8, 0.3); }
   fxDustRing(x, y, 0.3 * big, 10, FX_FOAM);
 }
@@ -9040,7 +9018,7 @@ function applyGraphics() {
   applyGrass();
   applyModels();
   if (R3.smoke) R3.smoke.visible = GFX.smoke;
-  if (!GFX.effects) { Fx.clear(); impactMarks.clear(); }
+  if (!GFX.effects) { Fx.clear(); ripples.clear(); }
   if (view._w) resizeRenderer();
 }
 
@@ -9624,7 +9602,7 @@ function iconEl(k, owner, px) {
 
 // This build (filled in by build.sh; null when the page runs unbuilt), and
 // the commit the server says it deployed (fetched at start, live site only).
-const BUILD_INFO = {"sim": "6a0c9ca378f1", "base": "51ad823f0f"};
+const BUILD_INFO = {"sim": "6a0c9ca378f1", "base": "cdd76f06b7"};
 let deployedCommit = null;
 // (Only where a server writes version.txt: the live site, over https.)
 if (location.protocol === "https:" && !/claude\.ai|claudeusercontent/.test(location.hostname)) try { fetch("version.txt?t=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.text() : "").then(t => { const c = t.trim().split(/\s+/)[0]; if (/^[0-9a-f]{7,40}$/.test(c)) deployedCommit = c; }).catch(() => {}); } catch { /* no fetch here */ }
