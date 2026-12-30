@@ -6055,7 +6055,8 @@ function updateResources() {
 // are worked out here from how far along the way they are.
 const _e = new THREE.Euler();
 const SHELLS_MAX = 128;
-const SHELL_SMOKE = [0.5, 0.48, 0.45]; // (white, but under what the glow effect picks up)
+const SHELL_SMOKE = [0.5, 0.48, 0.45]; // a shell's trail (white, but under what the glow effect picks up: many fly at once)
+const MUZZLE_SMOKE = [0.8, 0.79, 0.77]; // a big gun's own smoke: whiter, with little glow
 // The smoke behind a shell at _p, `size` big, that has flown `flown` tiles:
 // evenly along what it flew since the last frame, so it's a line, not beads.
 function shellSmoke(dx, dy, pitch, size, flown) {
@@ -6213,17 +6214,17 @@ function fxSplash(x, y, big) {
   fxDustRing(x, y, 0.3 * big, 10, FX_FOAM);
 }
 // A big gun goes off: a tongue of fire along the barrel, a jet to either
-// side, smoke driven forward and dust kicked up under the muzzle.
+// side, smoke driven forward and a ring of it under the muzzle.
 // `m` is the muzzle and `aim` the way it points on the ground.
 function fxGunBlast(m, aim, kind) {
   const dx = Math.cos(aim), dz = Math.sin(aim), big = isNaval(kind) ? 1.1 : 1;
   for (let k = 0; k < 6; k++) Fx.add(2, m.x + dx * k * 0.11 * big, m.y, m.z + dz * k * 0.11 * big, dx * (2 + k), 0, dz * (2 + k), 75 + k * 9, (0.17 - k * 0.018) * big, 0.05, k < 2 ? [1.6, 1.4, 0.9] : FX_SPARK, 0, 5);
   for (const s of [-1, 1]) for (let k = 0; k < 2; k++) Fx.add(2, m.x - dz * s * 0.06, m.y, m.z + dx * s * 0.06, -dz * s * (3 + k * 2), 0.2, dx * s * (3 + k * 2), 85, 0.09 * big, 0.02, FX_SPARK, 0, 6);
   if (GFX.smoke) {
-    for (let k = 0; k < 7; k++) { const v = fxRnd(1, 5.5); Fx.add(3, m.x + dx * 0.1, m.y + fxRnd(-0.03, 0.05), m.z + dz * 0.1, dx * v + fxRnd(-0.35, 0.35), fxRnd(0, 0.4), dz * v + fxRnd(-0.35, 0.35), fxRnd(600, 1200), 0.1 * big, fxRnd(0.2, 0.34) * big, SHELL_SMOKE, -0.25, 4.5); }
-    for (const s of [-1, 1]) for (let k = 0; k < 2; k++) Fx.add(3, m.x, m.y, m.z, -dz * s * fxRnd(1.5, 3), 0.1, dx * s * fxRnd(1.5, 3), fxRnd(450, 800), 0.07 * big, 0.17 * big, SHELL_SMOKE, -0.2, 5);
+    for (let k = 0; k < 7; k++) { const v = fxRnd(1, 5.5); Fx.add(3, m.x + dx * 0.1, m.y + fxRnd(-0.03, 0.05), m.z + dz * 0.1, dx * v + fxRnd(-0.35, 0.35), fxRnd(0, 0.4), dz * v + fxRnd(-0.35, 0.35), fxRnd(600, 1200), 0.1 * big, fxRnd(0.2, 0.34) * big, MUZZLE_SMOKE, -0.25, 4.5); }
+    for (const s of [-1, 1]) for (let k = 0; k < 2; k++) Fx.add(3, m.x, m.y, m.z, -dz * s * fxRnd(1.5, 3), 0.1, dx * s * fxRnd(1.5, 3), fxRnd(450, 800), 0.07 * big, 0.17 * big, MUZZLE_SMOKE, -0.2, 5);
   }
-  if (!isNaval(kind)) fxDustRing(m.x, m.z, 0.22, 8, FX_DUST);
+  if (!isNaval(kind)) fxDustRing(m.x, m.z, 0.22, 8, FX_SMOKE);
 }
 // Fired in bursts: draw a few streaks one behind the other for each shot.
 const burstOf = k => k === K.MachineGunner || k === K.Infantry || k === K.Fighter ? 3 : 1;
