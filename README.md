@@ -578,6 +578,8 @@ land and a sea along the south for ships.
   both (Control, in the bar). It leads by
   sending everyone idle at the nearest enemy they can hit
   (`Game::battle_think`). It can be changed during the fight.
+- **Cost:** the bar shows the slots each army would hold in a town, as it
+  was set up, to compare armies of equal cost.
 - **Setting up is the page's:** it holds the game still, and puts units down
   with commands 16 to 18, which only a battle test accepts. The armies are
   kept in the browser for next time.

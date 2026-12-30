@@ -26,6 +26,7 @@ await click(40, 70); await click(56, 70);
 await click(40, 36); // on land: refused
 let n = await sides();
 check(n["1:5"] === 10 && n["1:1"] === 5 && n["2:1"] === 5 && !n["2:5"], `the line decides the side (${JSON.stringify(n)})`);
+check(await ev(() => JSON.stringify([Battle.cost(1), Battle.cost(2)])) === "[[[0,7],[8,10]],[[0,7]]]", "each side's cost adds up: 7 wood and 10 iron, 7 wood");
 check(n["1:23"] === 1 && n["2:23"] === 1, "galleys go on the water and not on land");
 await ev(() => { Battle.tool = "erase"; });
 await click(56, 70);
