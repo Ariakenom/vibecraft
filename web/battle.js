@@ -61,7 +61,7 @@ const Battle = {
     // phone held upright sees little across: from as far off as it goes.)
     cam.yaw = 0;
     cam.dist = view._w < view._h ? 48 : 40;
-    centerOn(W.battle_line(), 34);
+    centerOn(W.battle_line(), MH / 2);
     let kept = null;
     try { kept = JSON.parse(localStorage.getItem(BATTLE_KEY) || "null"); } catch { /* storage blocked, or not ours */ }
     this.army = (Array.isArray(kept && kept.army) ? kept.army : []).filter(u => Array.isArray(u) && u.length === 3 && u.every(Number.isFinite)).slice(0, 600);
@@ -223,8 +223,16 @@ const Battle = {
     for (const [k, x] of this.army) if ((x < W.battle_line() ? 1 : 2) === p) for (const [r, n] of slotsOf(k)) sum.set(r, (sum.get(r) || 0) + n);
     return [...sum].sort((a, b) => a[0] - b[0]);
   },
+  // Resource by resource, how much more Blue's costs than Red's (negative:
+  // Red's costs more). Those that come out even are left out.
+  costDiff() {
+    const [blue, red] = [1, 2].map(p => new Map(this.cost(p)));
+    return [...new Set([...blue.keys(), ...red.keys()])].sort((a, b) => a - b).map(r => [r, (blue.get(r) || 0) - (red.get(r) || 0)]).filter(([, d]) => d);
+  },
   costs() {
     for (const [id, p] of [["battleCostBlue", 1], ["battleCostRed", 2]]) $(id).innerHTML = slotsHtml(this.cost(p), false) || "None";
+    // (In the colour of the side that has more of it.)
+    $("battleCostDiff").innerHTML = this.costDiff().map(([r, d]) => `<span class="${d > 0 ? "blue" : "red"}" title="${d > 0 ? "Blue" : "Red"} holds ${Math.abs(d)} more ${RES_NAMES[r]}">${resIcon(r)}+${Math.abs(d)}</span>`).join("") || "Even";
   },
   pickTool(k) { this.tool = k; W.clear_selection(); updateCursor(); selKey = ""; Sfx.ui("select"); },
 

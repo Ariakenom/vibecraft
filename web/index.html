@@ -487,6 +487,9 @@ body.observing #hint { display: none; }
 #battleBar .bt-cost { width: 0; min-width: 100%; display: grid; grid-template-columns: 1fr auto 1fr; gap: 12px; align-items: start; min-height: 20px; color: var(--muted); border-top: 1px solid var(--line); padding-top: 8px; }
 #battleBar .bt-cost .cost { display: flex; flex-wrap: wrap; gap: 2px 8px; margin: 0; color: var(--ink); font-variant-numeric: tabular-nums; }
 #battleBar #battleCostBlue { justify-content: flex-end; }
+#battleBar .bt-diff { grid-column: 1 / -1; display: flex; justify-content: center; gap: 12px; min-height: 20px; }
+#battleBar .bt-diff .blue { color: var(--you-text); }
+#battleBar .bt-diff .red { color: var(--bad-text); }
 #cmd .cbtn.chosen { border-color: var(--bronze); background: var(--panel-hi); box-shadow: inset 0 0 0 1px var(--bronze); }
 #cmd .cbtn.all { font: 500 14px var(--body); }
 #cmd .cbtn.all .count { color: inherit; }
@@ -708,7 +711,8 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
       <span class="bt-lead"><span id="battleLeadLabel">Control</span>
         <span class="seg small" id="battleLead" role="group" aria-labelledby="battleLeadLabel"><button data-lead="none" aria-pressed="true" title="The computer leads both sides">Computer</button><button data-lead="blue" aria-pressed="false" title="You lead Blue, the computer Red">Blue</button><button data-lead="red" aria-pressed="false" title="You lead Red, the computer Blue">Red</button><button data-lead="both" aria-pressed="false" title="You lead both sides">Both</button></span></span>
       <span class="bt-go"><button class="go" id="battleGo" title="P"></button><button class="ghost" id="battleClear" title="Take everyone off the field"></button></span>
-      <div class="bt-cost" title="The resources each army would hold in a game, as it was set up"><span class="cost inline" id="battleCostBlue">None</span><span>Cost</span><span class="cost inline" id="battleCostRed">None</span></div>
+      <div class="bt-cost" title="The resources each army would hold in a game, as it was set up"><span class="cost inline" id="battleCostBlue">None</span><span>Cost</span><span class="cost inline" id="battleCostRed">None</span>
+        <span class="bt-diff"><span>Difference</span><span class="cost inline" id="battleCostDiff" title="How much more one side costs, in its colour">Even</span></span></div>
     </section>
     <div id="obsBar" hidden>
       <span id="obsLabel">Replay</span>

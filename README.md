@@ -567,7 +567,7 @@ versions don't play together.
 "Battle test" on the start screen: a small field for trying out combat,
 split by a line. Whatever is put down on one side of it is Blue's, on the
 other Red's. The halves mirror each other, with a hill and woods on the
-land and a sea along the south for ships.
+land and a sea both north and south of it for ships.
 
 - **Rules:** the units, damage, ranges and pathfinding are the ordinary
   game's. Only the town is missing: nothing holds slots, nobody starves,
@@ -579,7 +579,8 @@ land and a sea along the south for ships.
   sending everyone idle at the nearest enemy they can hit
   (`Game::battle_think`). It can be changed during the fight.
 - **Cost:** the bar shows the slots each army would hold in a town, as it
-  was set up, to compare armies of equal cost.
+  was set up, and the difference, each resource in the colour of the side
+  that has more of it.
 - **Setting up is the page's:** it holds the game still, and puts units down
   with commands 16 to 18, which only a battle test accepts. The armies are
   kept in the browser for next time.

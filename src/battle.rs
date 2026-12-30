@@ -24,10 +24,10 @@ pub const SIZE: i32 = 96;
 pub const LINE: f32 = SIZE as f32 / 2.0;
 /// The most units and buildings each side can have.
 pub const MAX_SIDE: usize = 300;
-/// Open sea outside the land on the north, west and east.
+/// Open sea outside the land on the west and east, joining the two seas.
 const MARGIN: f32 = 7.0;
-/// About where the south coast lies: sea from there on, for the ships.
-const COAST: f32 = 58.0;
+/// About where the north and south coasts lie: sea beyond them, for ships.
+const COASTS: (f32, f32) = (26.0, 70.0);
 
 /// Why something can't be put down at a spot (`Game::battle_block`). The
 /// numbers are what the page sees.
@@ -48,8 +48,8 @@ pub fn side_of(x: f32) -> u8 {
     if x < LINE { 1 } else { 2 }
 }
 
-/// The field: a plain with a hill and two woods in each half, the sea along
-/// the south and round the edges.
+/// The field: a plain with a hill and two woods in each half, a sea along
+/// the north and another along the south, joined round the edges.
 fn field(seed: u32) -> (Map, Vec<Deposit>) {
     let n = (SIZE * SIZE) as usize;
     let (mut terrain, mut shade) = (vec![WATER; n], vec![0u8; n]);
@@ -60,23 +60,24 @@ fn field(seed: u32) -> (Map, Vec<Deposit>) {
             // two halves are mirror images.)
             let (mx, fy) = (x.min(SIZE - 1 - x) as f32, y as f32);
             let wobble = fbm(mx / 7.0, fy / 7.0, seed) - 0.5;
-            let coast = COAST + (fbm(mx / 9.0, 3.0, seed ^ 77) - 0.5) * 12.0;
+            let coast = |at: f32, key: u32| at + (fbm(mx / 9.0, 3.0, seed ^ key) - 0.5) * 12.0;
+            let (north, south) = (coast(COASTS.0, 78), coast(COASTS.1, 77));
             // How far inland this tile is (negative: out at sea).
-            let inland = (mx - MARGIN).min(fy - MARGIN).min(coast - fy) + wobble * 3.0;
+            let inland = (mx - MARGIN).min(fy - north).min(south - fy) + wobble * 3.0;
             let i = (y * SIZE + x) as usize;
             if inland <= 0.0 {
                 shade[i] = (80.0 + inland * 8.0).max(20.0) as u8;
                 continue;
             }
             let from = |cx: f32, cy: f32| ((mx - cx).powi(2) + (fy - cy).powi(2)).sqrt();
-            let hill = 6.0 + wobble * 3.0 - from(27.0, 19.0);
+            let hill = 6.0 + wobble * 3.0 - from(27.0, 38.0);
             if hill > 0.0 {
                 terrain[i] = HILL;
                 shade[i] = (160.0 + hill * 5.0).min(190.0) as u8;
             } else {
                 terrain[i] = GRASS;
                 shade[i] = if inland < 1.5 { 104 } else { (124.0 + wobble * 24.0) as u8 };
-                let clump = (3.2 - from(17.0, 40.0)).max(2.6 - from(37.0, 47.0));
+                let clump = (3.2 - from(17.0, 56.0)).max(2.6 - from(37.0, 61.0));
                 // (Two tiles in five, a lattice with gaps to walk through,
                 // like `map::thin_forests`.)
                 wood[i] = clump > 0.0 && inland > 2.0 && matches!((mx as i32 + 2 * y) % 5, 0 | 2);
@@ -274,24 +275,28 @@ mod tests {
                 assert_eq!((m.terrain[a], m.shade[a], m.blocked[a]), (m.terrain[b], m.shade[b], m.blocked[b]), "at {x},{y}");
             }
         }
-        // Land in the middle and sea in the south, on both sides of the line.
-        assert!(m.passable(47, 30) && m.passable(48, 30) && m.sailable(47, 80) && m.sailable(48, 80));
+        // Land in the middle, sea in the north and south, on both sides of
+        // the line, and no part of the sea cut off from the rest.
+        for x in [47, 48] {
+            assert!(m.passable(x, 48) && m.sailable(x, 12) && m.sailable(x, 84));
+        }
+        assert!((0..m.terrain.len()).all(|i| (m.terrain[i] == WATER) == g.sea[i]));
     }
 
     #[test]
     fn the_line_decides_the_side() {
         let mut g = Game::new_battle(1);
-        let a = g.battle_place(Kind::Spearman, LINE - 1.0, 30.0).unwrap();
-        let b = g.battle_place(Kind::Spearman, LINE + 1.0, 30.0).unwrap();
+        let a = g.battle_place(Kind::Spearman, LINE - 1.0, 48.0).unwrap();
+        let b = g.battle_place(Kind::Spearman, LINE + 1.0, 48.0).unwrap();
         assert_eq!((g.ents[a as usize].owner, g.ents[b as usize].owner), (1, 2));
-        assert_eq!(g.battle_place(Kind::Archer, LINE - 1.0, 30.1), Err(Block::Occupied));
-        assert_eq!(g.battle_place(Kind::Galley, 30.5, 30.5), Err(Block::Ground));
-        assert_eq!(g.battle_place(Kind::Tank, 30.5, 80.5), Err(Block::Ground));
-        assert_eq!(g.battle_place(Kind::Airfield, LINE, 35.0), Err(Block::Edge));
-        assert!(g.battle_place(Kind::Galley, 30.5, 80.5).is_ok() && g.battle_place(Kind::Airfield, 30.0, 35.0).is_ok());
+        assert_eq!(g.battle_place(Kind::Archer, LINE - 1.0, 48.1), Err(Block::Occupied));
+        assert_eq!(g.battle_place(Kind::Galley, 30.5, 48.5), Err(Block::Ground));
+        assert_eq!(g.battle_place(Kind::Tank, 30.5, 84.5), Err(Block::Ground));
+        assert_eq!(g.battle_place(Kind::Airfield, LINE, 53.0), Err(Block::Edge));
+        assert!(g.battle_place(Kind::Galley, 30.5, 84.5).is_ok() && g.battle_place(Kind::Airfield, 36.0, 53.0).is_ok());
         g.battle_clear();
         assert!(g.ents.is_empty() && g.map.bld_at.iter().all(|&b| b < 0));
-        assert!(g.battle_place(Kind::Airfield, 30.0, 35.0).is_ok(), "the ground is free again");
+        assert!(g.battle_place(Kind::Airfield, 36.0, 53.0).is_ok(), "the ground is free again");
     }
 
     /// On land, at sea and in the air, workers and priests along: someone
@@ -299,11 +304,11 @@ mod tests {
     #[test]
     fn battles_are_fought_to_the_end() {
         for (blue, red, y) in [
-            (Kind::Swordsman, Kind::Spearman, 25.0),
-            (Kind::Tank, Kind::Rifleman, 25.0),
-            (Kind::Galleon, Kind::Galley, 68.0),
-            (Kind::Worker, Kind::Worker, 25.0),
-            (Kind::Fighter, Kind::Infantry, 25.0),
+            (Kind::Swordsman, Kind::Spearman, 43.0),
+            (Kind::Tank, Kind::Rifleman, 43.0),
+            (Kind::Galleon, Kind::Galley, 80.0),
+            (Kind::Worker, Kind::Worker, 43.0),
+            (Kind::Fighter, Kind::Infantry, 43.0),
         ] {
             let mut g = Game::new_battle(1);
             army(&mut g, 1, blue, 12, 12.0, y);
@@ -325,7 +330,7 @@ mod tests {
     #[ignore]
     fn battle_sides() {
         for kind in [Kind::Spearman, Kind::Archer, Kind::Horseman, Kind::Musketeer, Kind::MachineGunner, Kind::Infantry, Kind::Tank, Kind::Cog] {
-            let y = if kind.is_naval() { 66.0 } else { 14.0 };
+            let y = if kind.is_naval() { 78.0 } else { 34.0 };
             let (mut blue, mut red, mut left) = (0, 0, 0);
             for round in 0..20 {
                 let mut g = Game::new_battle(1);
