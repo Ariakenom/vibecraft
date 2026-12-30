@@ -471,6 +471,24 @@ body[data-observe="replay"] #obsBar .rp-only { display: flex; }
 #rpSeek { width: min(320px, 50vw); accent-color: var(--bronze); }
 #rpTime { font-variant-numeric: tabular-nums; color: var(--muted); font-size: 13px; min-width: 90px; text-align: center; }
 body.observing #hint { display: none; }
+/* the battle test: its bar over the map; no resources, no idle workers */
+#battleBar { position: absolute; left: 0; right: 0; margin-inline: auto; width: fit-content; top: 10px; z-index: 2; display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; justify-content: center; background: var(--float); border: 1px solid var(--line); border-radius: 3px; padding: 8px 12px; max-width: calc(100% - 20px); box-sizing: border-box; }
+#battleBar > span { display: flex; align-items: center; gap: 8px; }
+#battleBar .bt-score b { min-width: 3ch; font: 500 18px var(--body); font-variant-numeric: tabular-nums; }
+#battleBar .blue { color: var(--you-text); text-align: right; }
+#battleBar .red { color: var(--bad-text); }
+#battleState { text-align: center; }
+#battleLeadLabel { color: var(--muted); }
+#battleLead button { min-width: 64px; font-weight: 500; } /* (bold when pressed would shift its neighbours) */
+#battleBar .go { padding: 6px 12px; font-size: 16px; }
+#battleBar .ghost { padding: 6px 12px; }
+#battleClear.gone { visibility: hidden; }
+#cmd .cbtn.chosen { border-color: var(--bronze); background: var(--panel-hi); box-shadow: inset 0 0 0 1px var(--bronze); }
+#cmd .cbtn.all { font: 500 14px var(--body); }
+#cmd .cbtn.all .count { color: inherit; }
+body.battle #res, body.battle-setup #pauseBtn { visibility: hidden; }
+body.battle :is(#idleBtn, #buildList) { display: none; }
+body.battle #toasts { top: auto; bottom: 48px; }
 @media (max-width: 760px) {
   #scoreboard .r { display: none; }
   #rpSeek { width: 100%; }
@@ -681,6 +699,12 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
         <tbody id="sbBody"></tbody>
       </table>
     </section>
+    <section id="battleBar" hidden aria-label="Battle test">
+      <span class="bt-score"><b class="blue" id="battleBlue" title="Blue's fighters left">0</b><span id="battleState" aria-live="polite"></span><b class="red" id="battleRed" title="Red's fighters left">0</b></span>
+      <span class="bt-lead"><span id="battleLeadLabel">Control</span>
+        <span class="seg small" id="battleLead" role="group" aria-labelledby="battleLeadLabel"><button data-lead="none" aria-pressed="true" title="The computer leads both sides">Computer</button><button data-lead="blue" aria-pressed="false" title="You lead Blue, the computer Red">Blue</button><button data-lead="red" aria-pressed="false" title="You lead Red, the computer Blue">Red</button><button data-lead="both" aria-pressed="false" title="You lead both sides">Both</button></span></span>
+      <span class="bt-go"><button class="go" id="battleGo" title="P"></button><button class="ghost" id="battleClear" title="Take everyone off the field"></button></span>
+    </section>
     <div id="obsBar" hidden>
       <span id="obsLabel">Replay</span>
       <span class="rp-only">
@@ -783,6 +807,7 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
         <p class="note net-status" id="netStatus"></p>
         <div class="row">
           <button class="go" id="startBtn">Begin</button>
+          <button class="ghost" id="battleBtn" title="Put two armies on a small field, by land and sea, and let them fight; lead one, both or neither">Battle test</button>
           <button class="ghost" id="startLoadBtn">Saved games and replays</button>
           <button class="ghost" id="leaveLobbyBtn" hidden>Play my own game instead</button>
         </div>
@@ -954,4 +979,5 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
 <script src="render3d.js"></script>
 <script src="watch.js"></script>
 <script src="chat.js"></script>
+<script src="battle.js"></script>
 <script src="main.js"></script>

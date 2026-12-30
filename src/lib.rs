@@ -15,6 +15,7 @@ mod map_frontier;
 mod map_world;
 mod prof;
 mod barbarians;
+mod battle;
 mod cube;
 mod path;
 mod people;
@@ -81,7 +82,7 @@ fn game<R: Default>(f: impl FnOnce(&mut Game) -> R) -> R {
 
 #[unsafe(no_mangle)]
 /// Start a new game of kind `mode` (`map_frontier::MODE_COUNT`: 0 Skirmish,
-/// 1 Frontier Small, 2 Large, 3 the World, 4 the Globe) for `players` (2 to
+/// 1 Frontier Small, 2 Large, 3 the World, 4 the Globe, 7 the battle test) for `players` (2 to
 /// 4). Player 1 is this computer; the others are computer players until
 /// `setup_multiplayer` says otherwise. The only way the page starts a game:
 /// single player, host, friends and Restart all come here.
@@ -136,7 +137,7 @@ pub extern "C" fn prof_take() -> *const f64 {
 thread_local! { static PROF_OUT: std::cell::RefCell<Vec<f64>> = const { std::cell::RefCell::new(Vec::new()) }; }
 
 /// The kind of game being played (`map_frontier::MODE_COUNT`): 0 Skirmish,
-/// 1 to 4 a Frontier game. However it started (new, loaded, watched).
+/// 1 to 6 a Frontier game, 7 the battle test. However it started (new, loaded, watched).
 #[unsafe(no_mangle)]
 pub extern "C" fn game_mode() -> u32 {
     game(|g| g.mode as u32)
@@ -549,6 +550,9 @@ fn scratch_ids(w: &World, n: u32) -> Vec<u32> {
 /// surrender, 9 demolish the buildings in the scratch buffer, 10 pause
 /// (`arg` 0) or resume (1) the producers in it, 11 arm a nuke, 12 launch it
 /// at x/y, 14 grow the houses in it into the next kind (where they can).
+/// In a battle test only, whoever sends them (battle.rs): 16 put a `arg`
+/// (kind) down with its middle at x/y, for the side of the line it's on, 17
+/// take what's in the scratch buffer away, 18 clear the field.
 /// Returns 0 or a `CmdError` code.
 ///
 /// In single player the page calls this at once. In multiplayer it calls
@@ -580,6 +584,18 @@ pub extern "C" fn command(owner: u32, code: u32, n: u32, x: f32, y: f32, arg: u3
         if code == 15 {
             if owner == 0 {
                 w.game.set_cheats(arg != 0);
+            }
+            return 0;
+        }
+        if (16..=18).contains(&code) {
+            if !w.game.is_battle() {
+                return 0;
+            }
+            let ids = scratch_ids(w, n);
+            match code {
+                16 => return Kind::from_u32(arg).and_then(|k| w.game.battle_place(k, x, y).err()).map_or(0, |b| b as i32),
+                17 => w.game.battle_remove(&ids),
+                _ => w.game.battle_clear(),
             }
             return 0;
         }
@@ -751,6 +767,25 @@ pub extern "C" fn checksum_owner(owner: u32) -> u32 {
 #[unsafe(no_mangle)]
 pub extern "C" fn checksum() -> u32 {
     game(|g| g.checksum())
+}
+
+/// Battle test: what keeps `kind` from being put down with its middle at
+/// (x, y), a `battle::Block`, or 0 when it can be.
+#[unsafe(no_mangle)]
+pub extern "C" fn battle_block(kind: u32, x: f32, y: f32) -> u32 {
+    let Some(kind) = Kind::from_u32(kind) else { return battle::Block::Ground as u32 };
+    game(|g| g.battle_block(kind, x, y).map_or(0, |b| b as u32))
+}
+/// Battle test: where the line between the sides runs (its x).
+#[unsafe(no_mangle)]
+pub extern "C" fn battle_line() -> f32 {
+    battle::LINE
+}
+/// Battle test: how many of player `p`'s can still fight; none, and
+/// they've lost.
+#[unsafe(no_mangle)]
+pub extern "C" fn battle_fighters(p: u32) -> u32 {
+    game(|g| g.battle_fighters(p.min(2) as u8))
 }
 
 /// Debug/testing helper: how many living entities of a kind an owner has.

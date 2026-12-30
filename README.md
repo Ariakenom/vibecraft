@@ -37,6 +37,7 @@ screen. Friends on your network use your computer's address, e.g.
 | src/path.rs          | A* pathfinding                                                  |
 | src/game.rs          | The simulation: orders, movement, slots, building, combat, fog, victory |
 | src/ai.rs            | The computer opponent                                           |
+| src/battle.rs        | The battle test: its field, putting armies down, the computer's side |
 | src/save.rs          | Saving and loading: the whole game to bytes and back            |
 | src/lib.rs           | The Rust/JavaScript boundary: exported functions, render buffers, the two multiplayer copies |
 | web/index.html       | Page layout and styles; lists the scripts below                 |
@@ -47,6 +48,7 @@ screen. Friends on your network use your computer's address, e.g.
 | assets/sounds/       | Edited sound effects embedded by build.sh                       |
 | web/net.js           | Multiplayer: transports, the trace, `Server` and `Client`       |
 | web/watch.js         | Recording games, replays, spectators, and watching after you're out |
+| web/battle.js        | The battle test's page side: setting up, who leads, its panels  |
 | web/chat.js          | Chat between everyone in the room (lobby and game)              |
 | server.js            | The WebSocket relay that carries multiplayer messages           |
 | assets/models.py     | Builds the 3D models in Blender and writes web/models.glb (see assets/README.md) |
@@ -559,6 +561,30 @@ To update by hand:
 
 Players must reload the page after an update: different `NET.PROTOCOL`
 versions don't play together.
+
+## The battle test
+
+"Battle test" on the start screen: a small field for trying out combat,
+split by a line. Whatever is put down on one side of it is Blue's, on the
+other Red's. The halves mirror each other, with a hill and woods on the
+land and a sea along the south for ships.
+
+- **Rules:** the units, damage, ranges and pathfinding are the ordinary
+  game's. Only the town is missing: nothing holds slots, nobody starves,
+  there's no fog, and a side has lost when it has nothing left that can
+  fight. Aircraft do run out of ammunition and fuel, so give bombers an
+  airfield or a carrier.
+- **Who leads:** the computer leads both sides, unless you take Blue, Red or
+  both (Control, in the bar). It leads by
+  sending everyone idle at the nearest enemy they can hit
+  (`Game::battle_think`). It can be changed during the fight.
+- **Setting up is the page's:** it holds the game still, and puts units down
+  with commands 16 to 18, which only a battle test accepts. The armies are
+  kept in the browser for next time.
+- **Is a fight fair?** `cargo test --release battle_sides -- --ignored
+  --nocapture` fights the same army against itself from both sides.
+
+It's single player, and battles aren't saved or kept as replays.
 
 ## The game
 

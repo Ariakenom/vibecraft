@@ -621,6 +621,9 @@ impl Game {
     /// setup's size; other maps ignore it).
     pub fn of_mode_sized(seed: u32, difficulty: u32, n_players: u8, mode: u32, globe: i32) -> Game {
         crate::cube::use_size(globe);
+        if mode == crate::battle::MODE as u32 {
+            return Game::new_battle(seed);
+        }
         match crate::map_frontier::Size::of_mode(mode) {
             Some(size) => Game::new_frontier(seed, difficulty, n_players, size),
             None => Game::new(seed, difficulty, n_players),
@@ -1082,7 +1085,9 @@ impl Game {
         if let Some(ai) = self.ais.get_mut(player as usize) {
             ai.on = on && player >= 1;
             if on {
-                self.players[player as usize].cheat = false; // cheats are for people
+                // (Cheats are for people, except in a battle test, where
+                // nothing on either side holds slots.)
+                self.players[player as usize].cheat = self.is_battle();
                 self.players[player as usize].supply_pct = 100;
             }
         }
@@ -1421,7 +1426,7 @@ impl Game {
                 // and a camp has little to decide.
                 ai.timer = if self.frontier.is_some() && p > self.n_players { 1.0 } else { 0.5 };
                 let _s = span(if p > self.n_players && self.frontier.is_some() { Part::AiBarbarians } else { Part::AiTowns });
-                self.ai_think(p);
+                if self.is_battle() { self.battle_think(p) } else { self.ai_think(p) }
             }
         }
         {
@@ -1464,6 +1469,10 @@ impl Game {
     }
 
     fn check_victory(&mut self) {
+        // (A battle test has no Capitols: the page says who won it.)
+        if self.is_battle() {
+            return;
+        }
         for p in self.seat_ids() {
             if !self.players[p as usize].defeated && self.home_capitol(p).is_none() {
                 self.players[p as usize].defeated = true;
@@ -2898,7 +2907,7 @@ impl Game {
     }
 
     /// Take something off the map: it's gone, and a building's tiles are free.
-    fn remove(&mut self, i: usize) {
+    pub(crate) fn remove(&mut self, i: usize) {
         let e = &mut self.ents[i];
         e.alive = false;
         e.selected = false;

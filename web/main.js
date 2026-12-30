@@ -865,6 +865,7 @@ function drawOverlay() {
     const x = Math.min(drag.x0, mouse.x), y = Math.min(drag.y0, mouse.y), w = Math.abs(mouse.x - drag.x0), h = Math.abs(mouse.y - drag.y0);
     octx.fillRect(x, y, w, h); octx.strokeRect(x + 0.5, y + 0.5, w, h);
   }
+  Battle.draw(octx);
 }
 
 function drawMinimap() {
@@ -958,6 +959,7 @@ function drawMinimap() {
     mctx.fillStyle = "#efe6d1"; mctx.beginPath(); mctx.arc(cx, cy, 2, 0, 7); mctx.fill();
     return;
   }
+  Battle.drawMini(mctx, s);
   // What the camera sees is a trapezoid on the ground.
   const q = viewQuad();
   if (q.length === 4) {
@@ -1428,10 +1430,17 @@ const aN = s => (/^[aeiou]/i.test(s) ? "an " : "a ") + s;
 const PERSON_ICON = '<svg viewBox="0 0 16 16"><circle cx="8" cy="4.5" r="2.8" fill="#d9c9a8"/><path d="M2.5 15c0-3.6 2.4-6 5.5-6s5.5 2.4 5.5 6z" fill="#d9c9a8"/></svg>';
 
 function renderSelection(force) {
+  if (Battle.setup) { // the armies to choose from, instead
+    const key = Battle.key();
+    if (!force && (key === selKey || cmdHeld)) return;
+    selKey = key;
+    Battle.panels();
+    return;
+  }
   const sel = selection();
   // Only rebuild the DOM when something visible changed.
   let freeSig = ""; for (let r = 0; r < 13; r++) freeSig += free(r) + ",";
-  const sig = sel.map(i => `${E(i, F.id)}:${Math.ceil(E(i, F.hp))}:${E(i, F.order)}:${E(i, F.flags) & 1394}:${E(i, F.residents)}/${E(i, F.beds)}:${W.house_goods(E(i, F.id))}:${W.builders_in(E(i, F.id))}:${Math.floor(E(i, F.prog) * 40)}:${W.queue_len(E(i, F.id))}`).join(",") + `|${placing}|${amode}|${W.people(0)}|${demolishArm ? 1 : 0}|${BUILD_MENU.map(([k]) => W.has_built(k)).join("")}|${freeSig}|${W.era()}:${W.era_progress(0)}:${buildPage}|${sel.map(i => W.silo_state(E(i, F.id))).join("")}|${sel.map(i => E(i, F.kind) === K.NuclearSub ? W.at_dock(E(i, F.id)) : "").join("")}|${sel.some(i => E(i, F.kind) === K.Capitol) ? `${Math.floor(W.next_arrival() * 40)}:${W.people(1)}:${W.people(4)}` : ""}|${sel.map(i => HOUSE_UP[E(i, F.kind)] ? W.house_upgrade_state(E(i, F.id)) : "").join(",")}`;
+  const sig = sel.map(i => `${E(i, F.id)}:${Math.ceil(E(i, F.hp))}:${E(i, F.order)}:${E(i, F.flags) & 1394}:${E(i, F.residents)}/${E(i, F.beds)}:${W.house_goods(E(i, F.id))}:${W.builders_in(E(i, F.id))}:${Math.floor(E(i, F.prog) * 40)}:${W.queue_len(E(i, F.id))}`).join(",") + `|${placing}|${amode}|${W.people(0)}|${demolishArm ? 1 : 0}|${BUILD_MENU.map(([k]) => W.has_built(k)).join("")}|${freeSig}|${W.era()}:${W.era_progress(0)}:${buildPage}|${sel.map(i => W.silo_state(E(i, F.id))).join("")}|${sel.map(i => E(i, F.kind) === K.NuclearSub ? W.at_dock(E(i, F.id)) : "").join("")}|${sel.some(i => E(i, F.kind) === K.Capitol) ? `${Math.floor(W.next_arrival() * 40)}:${W.people(1)}:${W.people(4)}` : ""}|${sel.map(i => HOUSE_UP[E(i, F.kind)] ? W.house_upgrade_state(E(i, F.id)) : "").join(",")}` + Battle.key();
   if (!force && sig === selKey) return;
   // A button held down: rebuilding the panel now would swallow its click
   // (the button under the pointer is replaced before it's released).
@@ -1449,7 +1458,7 @@ function renderSelection(force) {
   } else if (sel.length === 0) {
     const d = document.createElement("div");
     d.className = "tips";
-    d.innerHTML = `<h3>Outlast your rivals</h3>Buildings <b>make</b> resources, and everything you have <b>holds</b> some while it exists. Free workers wait in the <b>town square</b> and build, work and enlist by themselves; every producer needs its workers standing there.<p>Select a worker or your Town Square to build: a <b>Lumber Camp</b> by a forest, <b>Farms</b>, then <b>Huts</b>. Each kind of food a hut gets is 2 more beds, and newcomers fill free beds.</p><p>Press <kbd class="k mark">.</kbd> or the worker button at the bottom left to find workers idle outside the square.</p>`;
+    d.innerHTML = Battle.on ? Battle.tips() : `<h3>Outlast your rivals</h3>Buildings <b>make</b> resources, and everything you have <b>holds</b> some while it exists. Free workers wait in the <b>town square</b> and build, work and enlist by themselves; every producer needs its workers standing there.<p>Select a worker or your Town Square to build: a <b>Lumber Camp</b> by a forest, <b>Farms</b>, then <b>Huts</b>. Each kind of food a hut gets is 2 more beds, and newcomers fill free beds.</p><p>Press <kbd class="k mark">.</kbd> or the worker button at the bottom left to find workers idle outside the square.</p>`;
     panel.append(d);
   } else if (sel.length === 1) {
     singleInfo(panel, sel[0]);
@@ -1653,6 +1662,7 @@ const ACT_ICONS = {
   launch: '<path d="M12 3c3 2.6 4.2 6.4 3.4 11.5H8.6C7.8 9.4 9 5.6 12 3z"/><circle cx="12" cy="9" r="1.4"/><path d="M8.6 12.5L6 16.5h3M15.4 12.5l2.6 4h-3M12 17.5v3.5"/>',
   arm: '<circle cx="12" cy="12" r="10"/><path d="M8.80 12.00L3.50 12.00A8.5 8.5 0 0 1 7.75 4.64L10.40 9.23A3.2 3.2 0 0 0 8.80 12.00ZM13.60 9.23L16.25 4.64A8.5 8.5 0 0 1 20.50 12.00L15.20 12.00A3.2 3.2 0 0 0 13.60 9.23ZM13.60 14.77L16.25 19.36A8.5 8.5 0 0 1 7.75 19.36L10.40 14.77A3.2 3.2 0 0 0 13.60 14.77Z" fill="currentColor" stroke="none"/><circle cx="12" cy="12" r="1.5" fill="currentColor" stroke="none"/>',
   demolish: '<path d="M13.5 4.5l6 6-2.5 2.5-6-6zM12.2 9.8L4.5 17.5l2 2 7.7-7.7"/>',
+  erase: '<path d="M9 19.5l-5-5 10-10 6.5 6.5-8.5 8.5zM8.5 10l6.5 6.5M12 19.5h8"/>',
   confirm: '<path d="M12 5.5v8M12 18v.5"/>',
 };
 function actIcon(name) {
@@ -1694,8 +1704,8 @@ function renderCommands(sel) {
   tabs.className = "tabs"; items.className = "items"; actions.className = "actions";
   box.replaceChildren(tip);
   cmdKeys = {};
-  const mine = sel.filter(i => E(i, F.owner) === ME);
-  if (!mine.length || observe) return;
+  const mine = Battle.may() ? sel.filter(i => E(i, F.owner) === ME) : [];
+  if ((!mine.length && !Battle.on) || observe) return;
   box.append(tabs, items, actions);
   const kinds = new Set(mine.map(i => E(i, F.kind)));
   const bind = (key, fn) => { if (key) cmdKeys[key.toLowerCase()] = fn; };
@@ -1723,7 +1733,8 @@ function renderCommands(sel) {
   // the Capitol makes four of the basics, which is too many to show).
   const badgeOf = k => { const m = slotsOf(k, 1); return isBld(k) && m.length && m.length <= 3 ? m.map(([r]) => resIcon(r)).join("") : ""; };
 
-  if (kinds.has(K.Worker) || kinds.has(K.Capitol)) {
+  if (Battle.on) Battle.armyButtons(add); // (nothing is built or trained in a battle test)
+  else if (kinds.has(K.Worker) || kinds.has(K.Capitol)) {
     const pages = buildPages();
     if (pages.length > 1) {
       const turn = d => { buildPage = (buildPage + d + pages.length) % pages.length; selKey = ""; Sfx.ui("select"); };
@@ -1749,7 +1760,7 @@ function renderCommands(sel) {
       add(cmdButton(`Build ${NAMES[k]}`, key, fn, { icon: iconEl(k, ME, 48), badge: badgeOf(k), poor: !canAfford(k), locked, tip: unitTip(k) }), key, fn);
     }
   }
-  const producers = mine.filter(i => TRAINS[E(i, F.kind)] && !(E(i, F.flags) & 2));
+  const producers = Battle.on ? [] : mine.filter(i => TRAINS[E(i, F.kind)] && !(E(i, F.flags) & 2));
   const trainable = new Set(producers.flatMap(i => TRAINS[E(i, F.kind)]));
   for (const k of trainable) {
     const key = TRAIN_KEYS[[...trainable].indexOf(k)];
@@ -1777,7 +1788,7 @@ function renderCommands(sel) {
   // several selected, each press arms the next empty one, and each launch
   // uses the next armed one. (Not Z and X: those are a unit's attack-move
   // and stop.) Submarines arm only at one of your docks.
-  const subs = hasUnits ? mine.filter(i => E(i, F.kind) === K.NuclearSub).map(i => E(i, F.id)) : [];
+  const subs = hasUnits && !Battle.on ? mine.filter(i => E(i, F.kind) === K.NuclearSub).map(i => E(i, F.id)) : [];
   const silos = subs.length ? subs : hasUnits ? [] : mine.filter(i => E(i, F.kind) === K.MissileSilo && !(E(i, F.flags) & 2)).map(i => E(i, F.id));
   const [kLaunch, kArm, what] = ["C", "V", subs.length ? "submarine" : "silo"];
   if (silos.length) {
@@ -2020,10 +2031,10 @@ function cleanCmd(arr) {
   if (!Array.isArray(arr) || arr.length < 4 || arr.length > 64) return null;
   if (!arr.every(v => typeof v === "number" && Number.isFinite(v))) return null;
   const c = arr[0] | 0;
-  if (c < 1 || c > 15) return null;
+  if (c < 1 || c > 18) return null;
   return [c, arr[1] >>> 0, arr[2], arr[3], ...arr.slice(4).map(v => v >>> 0)];
 }
-const myIds = (buildings = null) => selection().filter(i => E(i, F.owner) === ME && (buildings === null || isBld(E(i, F.kind)) === buildings)).map(i => E(i, F.id));
+const myIds = (buildings = null) => !Battle.may() ? [] : selection().filter(i => E(i, F.owner) === ME && (buildings === null || isBld(E(i, F.kind)) === buildings)).map(i => E(i, F.id));
 
 function doTrain(k) {
   if (!canAfford(k)) { toast(explain(shortCode(k)), "bad"); Sfx.ui("error"); return; }
@@ -2116,6 +2127,7 @@ function updateCursor() {
   else h.hidden = true;
 }
 function setSelection(ids) {
+  Battle.follow(ids[0]);
   const p = W.scratch_ptr() >>> 2;
   const buf = new Uint32Array(mem.buffer);
   ids.slice(0, 512).forEach((id, n) => { buf[p + n] = id; });
@@ -2142,6 +2154,7 @@ function placementSpot(sx, sy) {
 // not a rectangle on the map, so we test each unit's position on screen.
 function boxSelect(x0, y0, x1, y1, add, kindFilter = -1) {
   const lx = Math.min(x0, x1), hx = Math.max(x0, x1), ly = Math.min(y0, y1), hy = Math.max(y0, y1);
+  Battle.followBox(i => { const p = entScreen(i, false); return p && !p.behind && p.x >= lx && p.x <= hx && p.y >= ly && p.y <= hy; });
   const units = [], buildings = [];
   for (let i = 0; i < entCount; i++) {
     if (E(i, F.owner) !== ME) continue;
@@ -2206,13 +2219,14 @@ view.addEventListener("pointercancel", e => { if (fingerUp(e) && !fingers.size) 
 view.addEventListener("pointerdown", e => {
   if (!running) return;
   view.setPointerCapture(e.pointerId);
-  const p = localPos(e); mouse.x = p.x; mouse.y = p.y; mouse.inside = true;
+  const p = localPos(e); mouse.x = p.x; mouse.y = p.y; mouse.inside = true; mouse.fine = e.pointerType !== "touch";
   if (e.pointerType === "touch") {
     fingers.set(e.pointerId, p);
     if (fingers.size === 1) touchStart(p, false); else pinchStart();
     return;
   }
   if (e.button === 1) { orbit = { x0: p.x, y0: p.y, yaw: cam.yaw, pitch: cam.pitch }; e.preventDefault(); return; }
+  if (Battle.setup) { Battle.down(e, p); return; }
   if (e.button === 2) {
     if (placing != null || amode) { placing = null; setAmode(false); return; }
     command(p);
@@ -2230,7 +2244,8 @@ view.addEventListener("pointerdown", e => {
   drag = { x0: p.x, y0: p.y, moved: false, shift: e.shiftKey };
 });
 view.addEventListener("pointermove", e => {
-  const p = localPos(e); mouse.x = p.x; mouse.y = p.y; mouse.inside = true;
+  const p = localPos(e); mouse.x = p.x; mouse.y = p.y; mouse.inside = true; mouse.fine = e.pointerType !== "touch";
+  if (Battle.setup && mouse.fine) Battle.move(p);
   if (e.pointerType === "touch" && fingers.has(e.pointerId)) fingers.set(e.pointerId, p);
   if (touch && touch.pinch) { if (fingers.size >= 2) pinchMove(); return; }
   if (touch) {
@@ -2256,7 +2271,7 @@ function updateHoverCursor(now) {
   if (now - lastCursorCheck < 90) return;
   lastCursorCheck = now;
   let code = 0;
-  if (placing != null) code = -2;
+  if (placing != null || (Battle.setup && Battle.tool != null)) code = -2;
   else if (amode) code = 2;
   else if (mouse.inside && !drag && !orbit) {
     const ids = myIds();
@@ -2270,6 +2285,7 @@ function updateHoverCursor(now) {
   view.style.cursor = code === -2 ? "crosshair" : CURSORS[code] || "default";
 }
 view.addEventListener("pointerup", e => {
+  Battle.dragging = false;
   const p = localPos(e);
   if (e.pointerType === "touch") {
     const wasPinch = !!(touch && touch.pinch), one = touch;
@@ -2287,6 +2303,7 @@ view.addEventListener("pointerup", e => {
     const dbl = now - lastClick.t < 320 && Math.hypot(p.x - lastClick.x, p.y - lastClick.y) < 8;
     lastClick = { t: now, x: p.x, y: p.y };
     const hit = pickAt(p.x, p.y);
+    Battle.follow(hit && hit.id);
     const id = hit ? W.select_at(hit.x, hit.y, drag.shift ? 1 : 0) : -1;
     if (!hit) W.clear_selection();
     if (dbl && id >= 0) {
@@ -2333,11 +2350,13 @@ function tryPlace(p, keep) {
 }
 // Touch: tap your own things to select them; tap elsewhere to command.
 function tap(p) {
+  if (Battle.setup) { Battle.put(screenToGround(p.x, p.y)); return; }
   if (placing != null) { tryPlace(p, false); return; }
   if (amode && aimSilo != null) { launchAt(screenToGround(p.x, p.y)); return; }
   if (amode) { const w = screenToGround(p.x, p.y); if (w) { issue({ c: 2, ids: myIds(false), x: w.x, y: w.y }); marker(w, 2); } setAmode(false); return; }
   const hit = pickAt(p.x, p.y);
   if (!hit) return;
+  if (!myIds().length) Battle.follow(hit.id);
   const own = hit.id != null && byId.has(hit.id) && E(byId.get(hit.id), F.owner) === ME;
   if (own || selection().filter(i => E(i, F.owner) === ME).length === 0) W.select_at(hit.x, hit.y, 0);
   else command(p);
@@ -2394,6 +2413,7 @@ window.addEventListener("keydown", e => {
   if (e.key === "Escape") {
     if (!$("menuScreen").hidden) $("resumeBtn").click();
     else if (placing != null || amode) { placing = null; setAmode(false); }
+    else if (Battle.setup && Battle.tool != null) Battle.pickTool(null);
     else if (selection().length) { W.clear_selection(); selKey = ""; }
     else $("menuBtn").click();
     return;
@@ -2429,9 +2449,10 @@ window.addEventListener("keydown", e => {
     }
     return;
   }
-  if ((e.ctrlKey || e.metaKey) && k === "s") { e.preventDefault(); if (!mp) saveGame(); return; }
+  if ((e.ctrlKey || e.metaKey) && k === "s") { e.preventDefault(); if (!mp && !Battle.on) saveGame(); return; }
   if (e.ctrlKey || e.metaKey || e.altKey) return;
-  if (k === "p") { togglePause(); return; }
+  if (k === "p") { if (Battle.setup) Battle.fight(); else togglePause(); return; }
+  if (Battle.on && "kh.,".includes(k)) return; // (no town here to look up)
   if (k === "k") { toggleTech(); return; }
   if (k === "m") { Sfx.setMuted(!Sfx.muted); syncSoundBtn(); return; }
   if (k === "h") { const i = findOwn(K.Capitol); if (i != null) { setSelection([E(i, F.id)]); centerOn(E(i, F.x), E(i, F.y)); } return; }
@@ -2538,6 +2559,8 @@ function handleEvents() {
       if (type === EV.NukeLaunched) Sfx.ui("siren");
       if (type <= 4 || type >= 12) continue;
     }
+    // (A battle test: everyone is under attack, that's the point.)
+    if (Battle.on && (type === EV.Alert || type === EV.Lost)) continue;
     switch (type) {
       case EV.Alert:
         toast(isBld(d) ? `Your ${NAMES[d]} is under attack. Space to view.` : "Your people are under attack. Space to view.", "bad");
@@ -2710,6 +2733,7 @@ function loop(now) {
     t = Prof.add("HUD: overlay", t);
     if (frame % 4 === 0) { drawMinimap(); t = Prof.add("HUD: minimap", t); }
     if (frame % 6 === 0) {
+      Battle.frame();
       renderTopBar(); t = Prof.add("HUD: top bar", t);
       renderBuildList(); t = Prof.add("HUD: build list", t);
       renderSelection(false); t = Prof.add("HUD: selection", t);
@@ -3118,6 +3142,7 @@ function enterWorld(local = 0) {
   for (let p = 1; p <= W.n_players(); p++) who[p] = p === ME ? "human" : "computer";
   setNames(local ? {} : { [ME]: myName });
   Rec.begin({ who, mp: !!local, names: pnames });
+  Battle.enter();
 }
 
 let outShown = false;   // the "you're out" card has been shown for this game
@@ -3180,8 +3205,10 @@ function showEndStats(opts = {}) {
   $("endScreen").hidden = false;
 }
 
-function togglePause() {
-  if (watcher) return;
+// (`setup`: a battle test is starting or being set up. Nothing else may
+// let time run while the armies are put down.)
+function togglePause(setup) {
+  if (watcher || (Battle.setup && setup !== true)) return;
   if (mp) { // multiplayer: the host pauses for everyone
     if (!mp.server) { toast("Only the host can pause the game."); return; }
     paused = !paused;
@@ -3437,7 +3464,7 @@ function renderLobby() {
   const active = list.filter(s => s !== "open").length;
   const friends = list.filter(isFriend).length;
   const btn = $("startBtn");
-  btn.hidden = guest;
+  btn.hidden = $("battleBtn").hidden = guest;
   $("leaveLobbyBtn").hidden = !guest;
   btn.disabled = active < 2;
   btn.textContent = active < 2 ? "Add an opponent to begin" : friends ? `Start game (${active} players)` : "Begin";
@@ -4400,6 +4427,7 @@ const toMenu = () => {
   if (running && !observe) Rec.finish();
   Replay.close(); stopObserving(); $("outScreen").hidden = true;
   finishMultiplayer(); lastWasMultiplayer = false; running = false; titleSpin = true;
+  Battle.leave();
   $("endScreen").hidden = true; $("menuScreen").hidden = true; $("startScreen").hidden = false;
   if (wasGuestOf) joinLobby(wasGuestOf); else openOwnLobby();
 };
@@ -4465,6 +4493,7 @@ showLabel($("surrenderBtn"), 0);
 // Pause / Resume: as wide as "Resume" either way, so the top bar never shifts.
 stableLabels($("pauseBtn"), ["Pause", "Resume"]);
 showLabel($("pauseBtn"), 0);
+initBattleUi();
 const setPressed = (id, on) => $(id).setAttribute("aria-pressed", on ? "true" : "false");
 // Lift the fog for yourself: only what this computer shows (see set_view in
 // lib.rs), so it never changes the game. Single player only, since online it
@@ -4499,7 +4528,9 @@ $("menuBtn").onclick = () => {
   setPressed("revealBtn", W.view_reveal());
   delete $("surrenderBtn").dataset.sure; showLabel($("surrenderBtn"), 0);
   $("watchLinkBtn").hidden = !watchLink() || !!observe && observe.kind !== "out";
-  $("quitBtn").textContent = watcher ? "Stop watching" : Replay.on ? "Exit replay" : mp ? "Leave game" : "New game";
+  // A battle test has none of what's for a game with towns in it.
+  if (Battle.on) for (const id of ["saveBtn", "restartBtn", "surrenderBtn", "cheatBtn", "revealBtn", "watchLinkBtn"]) $(id).hidden = true;
+  $("quitBtn").textContent = Battle.on ? "Main menu" : watcher ? "Stop watching" : Replay.on ? "Exit replay" : mp ? "Leave game" : "New game";
   // Moving players is for online games, or when someone watching could take a seat.
   $("playersTab").hidden = !playersToMove();
   if ($("playersTab").hidden && $("playersTab").getAttribute("aria-selected") === "true") showTab($("menuScreen").querySelector(".card"), "game");
