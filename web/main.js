@@ -62,7 +62,7 @@ const DESC = {
   [K.Apartment]: "A modern apartment block, grown from a full tenement with 9 goods. It uses up to 11 goods, electricity and radios too (30 people). Ten bring the Modern era. Full, with 11 goods, you can upgrade it to a Tower Block from the Modern era (1 more steel and 1 aluminum).",
   [K.TowerBlock]: "A high-rise, grown from a full apartment block with 11 goods. It uses up to 13 goods, cars and TVs too (36 people). Twelve bring the Atomic era.",
   [K.Priest]: "A mobile, unarmed healer. Restores 2% health per second to supplied friendly units within 5 tiles outside combat. Needs clothes. Healing does not stack.",
-  [K.Spearman]: "Sturdy infantry. Deals heavy damage to horsemen.",
+  [K.Spearman]: "Sturdy infantry. Deals heavy damage to horsemen, and strikes from the second rank.",
   [K.Swordsman]: "Armoured infantry. Like spearmen, deadly to riders, but tougher and harder-hitting. Costs iron.",
   [K.Crossbowman]: "Shoots further and harder than an archer. Strong against infantry, weak against riders. Costs iron.",
   [K.Knight]: "Heavy cavalry in iron. Runs down archers and crossbowmen.",

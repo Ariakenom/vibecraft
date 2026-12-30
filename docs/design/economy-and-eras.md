@@ -303,6 +303,10 @@ Counters work by **class**, so they carry across eras: anti-mounted beats
 mounted, ranged beats line infantry, mounted beats ranged, siege beats
 buildings. Newer units have better numbers within their class.
 
+**Spears reach from the second rank** (December 2026): spearmen have range
+1.1, every other melee unit 0.4. Knights keep 0.4 on purpose: with the same
+reach they'd win back what the spears gain against them.
+
 | Era | Line / anti-mounted | Ranged | Mounted / armor | Siege / artillery | Air |
 |---|---|---|---|---|---|
 | Ancient | Spearman (wood) | Archer (wood) | | | |
