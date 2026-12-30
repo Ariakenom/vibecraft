@@ -3523,13 +3523,12 @@ def horse(m, coat, dark, hair, sock=None, blaze=None, grazing=False):
     seg2(m, 0.012, 0.042, (-0.52, 0.3), (-0.47, 0.63), hair, seg=8)            # the long hair, hanging
     m.part("hips", smooth=False)
 
-def rider(m, coat, sleeves, hands, legs, boots, breast=None, head=True):
+def rider(m, coat, sleeves, hands, legs, boots, breast=None):
     """The person in the saddle: legs down the horse's sides, torso, arms, head."""
     Y = RIDER_Y
     m.part("hips", smooth=False)
     # Embroidered caparisons with different drops for each mounted class.
-    drop, cloth, edge = {"Horseman": (0.16, TEAM, GOLD), "Knight": (0.244, TEAM_DARK, CLOTH),
-                         "Dragoon": (0.124, TEAM, "#d39450")}[m.name]
+    drop, cloth, edge = {"Horseman": (0.16, TEAM, GOLD), "Dragoon": (0.124, TEAM, "#d39450")}[m.name]
     for side in (-1, 1):
         m.box(0.34, drop, 0.034, cloth, -0.122, 0.711-drop/2, side*0.153, vary=0)
         m.box(0.348, 0.026, 0.039, edge, -0.122, 0.715-drop, side*0.153)
@@ -3547,11 +3546,10 @@ def rider(m, coat, sleeves, hands, legs, boots, breast=None, head=True):
         sausage(m, 0.032, 0.11, sleeves, -0.02, 0.76 + Y, z)
         sphere(m, 0.036, hands, -0.02, 0.64 + Y, z)
     m.part("head")
-    if head:
-        sphere(m, 0.09, SKIN, -0.02, 0.87 + Y, 0)
-        m.smooth = False
-        for z in (-0.03, 0.03):
-            sphere(m, 0.014, "#1a1410", 0.062, 0.875 + Y, z, seg=6, rings=4)
+    sphere(m, 0.09, SKIN, -0.02, 0.87 + Y, 0)
+    m.smooth = False
+    for z in (-0.03, 0.03):
+        sphere(m, 0.014, "#1a1410", 0.062, 0.875 + Y, z, seg=6, rings=4)
     m.smooth = False
 
 def horseman():
@@ -3577,37 +3575,102 @@ def horseman():
     return dict(body=m, tool=t, tool_at=(-0.02, 0.64 + Y, 0.11), tool_bone="armR", pivots=HORSE_PIVOTS)
 
 def knight():
-    """A dark war horse under a team caparison down to its knees, an iron face
-    plate, and a rider in full armour: great helm, kite shield, a heavy lance."""
+    """A dark war horse under a long flaring caparison with a dagged hem, its
+    face in steel, and a rider in full armour: great helm with a swept plume,
+    surcoat, heater shield, and a lance striped like a barber's pole."""
     m = Model("Knight")
+    STEEL, MAIL, SLIT, LEATHER = "#b4bac2", "#6d737b", "#1a1410", "#5a3a24"
     horse(m, "#4a3a30", "#2e2420", "#17110d")
-    Y = RIDER_Y
+    # The caparison: one cloth over chest and rump, falling in folds to the
+    # knees, cut into points (dags) along a gold hem. (It follows the hips.)
+    N = 28
+    def drape(y, long, wide, fold=0.0, dag=0.0, x=-0.015):
+        ring = []
+        for i in range(N):
+            a = i * math.tau / N
+            c, s = math.cos(a), math.sin(a)
+            k = 1 + fold * math.cos(a * 7)
+            ring.append((x + long * k * math.copysign(abs(c) ** 0.68, c), y + (dag if i % 2 else 0), wide * k * math.copysign(abs(s) ** 0.68, s)))
+        return ring
+    m.part("hips")
+    loft(m, [drape(0.43, 0.38, 0.17), drape(0.3, 0.435, 0.222, 0.035, 0.05), drape(0.375, 0.43, 0.215, 0.03), drape(0.405, 0.425, 0.211, 0.027),
+             drape(0.52, 0.415, 0.203, 0.015), drape(0.64, 0.405, 0.194), drape(0.735, 0.37, 0.172), drape(0.785, 0.3, 0.125), drape(0.802, 0.19, 0.06)],
+         ["#2a2026", TEAM, GOLD] + [TEAM] * 5)
+    m.smooth = False
+    for side in (-1, 1):                                                       # a pale cross on each flank
+        for w, h in ((0.05, 0.17), (0.15, 0.05)):
+            m.box(w, h, 0.02, CLOTH, -0.225, 0.53, side * 0.193, rx=side * -0.08, vary=0)
+    # The hood on its neck, gold at the throat, and a steel chanfron on the face.
+    def across(x, y, ru, rw, d, seg=12):
+        """A ring round a bar that runs in direction d of the x-y plane."""
+        return [(x + d[1] * ru * math.cos(a), y - d[0] * ru * math.cos(a), rw * math.sin(a)) for a in (i * math.tau / seg for i in range(seg))]
     m.part("neck", smooth=False)
-    m.cyl(0.05, 0.08, 0.27, IRON, 0.578, 0.868, 0, seg=6, rz=0.8, vary=0)      # chanfron over the face
-    m.cyl(0.02, 0.0, 0.09, GOLD, 0.56, 0.96, 0, seg=5, rz=-0.6, vary=0)        # its spike
-    m.cyl(0.125, 0.085, 0.3, TEAM, 0.36, 0.76, 0, seg=8, rz=-0.57, vary=0)     # cloth on the neck
-    m.cyl(0.128, 0.128, 0.03, GOLD, 0.29, 0.64, 0, seg=8, rz=-0.57, vary=0)
+    up, down = (0.545, 0.838), (0.727, -0.687)
+    loft(m, [across(0.27, 0.63, 0.135, 0.14, up), across(0.335, 0.735, 0.128, 0.118, up), across(0.41, 0.85, 0.101, 0.09, up),
+             across(0.43, 0.881, 0.1, 0.09, up), across(0.445, 0.904, 0.097, 0.087, up)], [TEAM, TEAM, GOLD, GOLD])
+    loft(m, [across(0.5, 0.958, 0.066, 0.055, down, 8), across(0.565, 0.888, 0.066, 0.067, down, 8), across(0.655, 0.8, 0.05, 0.052, down, 8)], STEEL, smooth=False)
+    m.cyl(0.026, 0.026, 0.02, GOLD, 0.598, 0.94, 0, seg=8, rz=-0.757, vary=0)  # a gilt boss between the eyes
+    m.cyl(0.013, 0.0, 0.055, STEEL, 0.617, 0.961, 0, seg=6, rz=-0.757, vary=0) # and its spike
+    # The war saddle, high before and behind.
     m.part("hips", smooth=False)
-    # The caparison: front and back halves, split at the saddle, gold along the hem.
-    for x, w in ((0.19, 0.3), (-0.2, 0.36)):
-        m.box(w, 0.4, 0.37, TEAM, x, 0.56, 0, bevel=0.03, vary=0)
-        m.box(w + 0.01, 0.035, 0.38, GOLD, x, 0.375, 0, vary=0)
-    for x in (0.19, -0.2):
-        for z in (-1, 1):
-            m.box(0.11, 0.11, 0.012, TEAM_DARK, x, 0.55, z * 0.19, rz=math.pi / 4, vary=0)   # a lozenge on each flank
-    m.box(0.2, 0.06, 0.3, "#5a3a24", -0.01, 0.75, 0, vary=0)                   # saddle
-    m.box(0.04, 0.12, 0.26, "#5a3a24", -0.12, 0.8, 0, vary=0)                  # its high back
-    rider(m, TEAM, "#7d848c", "#5b5f66", "#7d848c", "#5b5f66", breast=IRON, head=False)
+    m.box(0.24, 0.06, 0.2, LEATHER, -0.02, 0.775, 0, bevel=0.012, vary=0)
+    m.box(0.04, 0.15, 0.22, LEATHER, -0.155, 0.84, 0, rz=0.2, bevel=0.012, vary=0)
+    m.box(0.045, 0.02, 0.226, GOLD, -0.17, 0.915, 0, rz=0.2, vary=0)
+    m.box(0.035, 0.1, 0.17, LEATHER, 0.105, 0.82, 0, rz=-0.2, bevel=0.012, vary=0)
+    # Legs in plate, stirrup-long and braced forward.
+    m.smooth = True
+    for side in (-1, 1):
+        sausage(m, 0.043, 0.1, STEEL, 0.02, 0.76, side * 0.165, rx=side * 0.3, rz=0.5, seg=8)
+        sphere(m, 0.047, GOLD, 0.075, 0.672, side * 0.196)                     # knee
+        sausage(m, 0.035, 0.13, STEEL, 0.075, 0.655, side * 0.2, rx=side * 0.14, seg=8)
+        sphere(m, 0.042, STEEL, 0.1, 0.5, side * 0.222, sx=1.6, sy=0.72)       # sabaton
+    # The surcoat over his armour, belted, with a pale cross on the chest.
+    m.part("body", smooth=True)
+    lathe(m, [(0.118, 0.755), (0.092, 0.815), (0.096, 0.835), (0.118, 0.9), (0.105, 0.945), (0.055, 0.97)], [TEAM, GOLD, TEAM, TEAM, MAIL], x=-0.02, seg=14)
+    for side, z in (("armL", -0.125), ("armR", 0.125)):
+        m.part(side, smooth=True)
+        sausage(m, 0.034, 0.11, MAIL, -0.02, 0.905, z, seg=8)
+        sphere(m, 0.056, STEEL, -0.02, 0.918, z, sy=0.85)                      # pauldron
+        sphere(m, 0.041, STEEL, -0.02, 0.785, z)                               # gauntlet
+    # A heater shield, turned a little to the front.
     m.part("armL", smooth=False)
-    kite_shield(m, 0.0, 0.7 + Y, -0.17)
-    m.part("head", smooth=False)
-    great_helm(m, 0.89 + Y, x=-0.02)
-    t = Model("Knight.tool")  # a heavier lance, couched like the horseman's
-    t.cyl(0.022, 0.017, 1.1, "#c9b07a", 0.33, 0.055, 0, seg=6, rz=-1.35, vary=0)
-    t.cyl(0.055, 0.02, 0.08, IRON, -0.12, -0.04, 0, seg=8, rz=-1.35, vary=0)   # vamplate
-    t.cyl(0.034, 0.0, 0.14, IRON, 0.87, 0.18, 0, seg=4, rz=-1.35, vary=0)
-    t.flag(0.16, 0.09, TEAM, 0.7, 0.225, 0.0)
-    return dict(body=m, tool=t, tool_at=(-0.02, 0.64 + Y, 0.11), tool_bone="armR", pivots=HORSE_PIVOTS)
+    def heater(k):
+        half = [(0.0, -0.2), (0.055, -0.135), (0.092, -0.05), (0.105, 0.04), (0.105, 0.125)]
+        return [(x * k, 0.83 + y * k) for x, y in half + [(-x, y) for x, y in half[:0:-1]]]
+    n0 = count(m)
+    slab(m, heater(1.12), -0.012, 0.006, STEEL)
+    slab(m, heater(1.0), -0.022, 0.0, CLOTH)
+    m.box(0.042, 0.25, 0.012, TEAM, 0, 0.82, -0.024, vary=0)
+    m.box(0.2, 0.042, 0.012, TEAM, 0, 0.87, -0.024, vary=0)
+    placed(m, n0, 0.045, -0.205, -0.5)
+    # The great helm: riveted plates round to a blunt crown, brass over the face.
+    m.part("head", smooth=True)
+    lathe(m, [(0.086, 0.935), (0.106, 0.965), (0.11, 1.05), (0.103, 1.105), (0.078, 1.145), (0.03, 1.163)], STEEL, x=-0.02, seg=16)
+    m.smooth = False
+    m.box(0.03, 0.022, 0.15, SLIT, 0.078, 1.055, 0, vary=0)                    # eye slit
+    m.box(0.022, 0.17, 0.026, GOLD, 0.086, 1.03, 0, rz=0.03, vary=0)
+    m.box(0.02, 0.02, 0.12, GOLD, 0.08, 1.082, 0, vary=0)
+    lathe(m, [(0.1, 1.1), (0.112, 1.113), (0.1, 1.128)], CLOTH, x=-0.02, seg=16)   # the wreath
+    # The plume, rising from the crown and sweeping back, thickest at the bend.
+    way = [(-0.02, 1.15, 0.02), (-0.025, 1.2, 0.04), (-0.062, 1.24, 0.052), (-0.118, 1.236, 0.052), (-0.165, 1.196, 0.044), (-0.192, 1.14, 0.031), (-0.2, 1.085, 0.008)]
+    rings = []
+    for i, (x, y, r) in enumerate(way):
+        (ax, ay, _), (bx, by, _) = way[max(0, i - 1)], way[min(len(way) - 1, i + 1)]
+        k = math.hypot(bx - ax, by - ay)
+        rings.append(across(x, y, r * 0.8, r, ((bx - ax) / k, (by - ay) / k), 8))
+    loft(m, rings, TEAM)
+    # The lance, couched under the right arm.
+    t = Model("Knight.tool")
+    t.smooth = True
+    at = lambda s: (0.976 * s, 0.219 * s)
+    cuts = [-0.3, -0.06, 0.13, 0.27, 0.41, 0.55, 0.69, 0.83, 0.96]
+    width = lambda s: 0.024 - 0.009 * max(0.0, s)
+    for i, (a, b) in enumerate(zip(cuts, cuts[1:])):
+        seg2(t, width(a), width(b), at(a), at(b), LEATHER if i == 1 else TEAM if i % 2 else CLOTH, seg=8)
+    seg2(t, 0.072, 0.026, at(0.06), at(0.15), STEEL, seg=12)                   # vamplate
+    seg2(t, 0.034, 0.001, at(0.95), at(1.12), STEEL, seg=6)
+    t.flag(0.2, 0.11, TEAM, 0.79, 0.12, 0.0)
+    return dict(body=m, tool=t, tool_at=(-0.02, 0.785, 0.125), tool_bone="armR", pivots=HORSE_PIVOTS)
 
 def dragoon():
     """A black horse, a rider in a team coat with white cross belts and a tall
