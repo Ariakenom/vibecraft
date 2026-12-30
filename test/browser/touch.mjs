@@ -14,8 +14,11 @@ await pg.route("https://cdn.jsdelivr.net/**", r => r.fulfill({ body: THREE, cont
 await pg.route("https://fonts.googleapis.com/**", r => r.fulfill({ body: "", contentType: "text/css" }));
 await pg.goto(URL0);
 await pg.waitForFunction(() => typeof W !== "undefined" && typeof R3 !== "undefined" && R3.renderer);
+// (The loading screen covers the map: a touch would land on it instead.)
+await pg.waitForFunction(() => { const boot = $("boot"); return !boot || boot.classList.contains("gone"); }, null, { timeout: 180000 });
 await pg.evaluate(() => { window.render3d = () => {}; newGame(7, 0, 2); running = true; paused = true; $("startScreen").hidden = true; });
-await sleep(500);
+// (The map shrinks to make room for the bars, a drawn frame later.)
+await pg.waitForFunction(() => view._h < innerHeight && view._h === view.getBoundingClientRect().height);
 const cdp = await ctx.newCDPSession(pg);
 const touch = (type, pts) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
 // Fingers move in steps, as real ones do.
@@ -91,8 +94,11 @@ const sum0 = await pg.evaluate(() => W.checksum());
 await pg.evaluate(() => $("revealBtn").click());
 check(await pg.evaluate(() => W.view_reveal() === 0 && W.local_player() === 1), "and turns it back off");
 check(await pg.evaluate(() => W.checksum()) === sum0, "the game itself is unchanged");
-await pg.evaluate(() => { $("menuScreen").hidden = true; mp = { server: null }; $("menuBtn").click(); });
-check(await pg.evaluate(() => { const h = $("revealBtn").hidden; mp = null; return h; }), "hidden online");
+// (In one call: the page's clock would step the stand-in `mp` between two.)
+check(await pg.evaluate(() => {
+  $("menuScreen").hidden = true; mp = { server: null }; $("menuBtn").click();
+  const h = $("revealBtn").hidden; mp = null; return h;
+}), "hidden online");
 check(errors.length === 0, "no page errors");
 await b.close();
 process.exit(failed() ? 1 : 0);
