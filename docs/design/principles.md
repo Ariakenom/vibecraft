@@ -24,7 +24,9 @@ this one cover single systems (economy and eras, Frontier, terrain).
 ## Effects
 
 - **Smoke is white,** from guns, shells landing and collapsing buildings
-  alike (`FX_SMOKE` in render3d.js), never grey or dark.
+  alike (`FX_SMOKE` in render3d.js), never grey or dark. Shell trails are
+  a little duller, so many at once don't glow. Fire is orange at its foot,
+  and earth thrown up by moving and building is tan.
 - **Hits leave no mark on the ground,** except a nuke's crater.
 
 ## Interface
