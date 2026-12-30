@@ -382,7 +382,9 @@ use Res::*;
 //                                    hp   atk  range  cd   speed sight cost          time
 static PRIEST: Stats = unit(55.0, 0.0, 0.0, 1.0, 2.1, 7.0, &[(Clothes, 1)], 20.0);
 static WORKER: Stats = unit(25.0, 3.0, 0.4, 1.5, 2.3, 6.0, &[], 10.0);
-static SPEARMAN: Stats = unit(95.0, 8.0, 0.4, 1.5, 2.1, 6.0, &[(Wood, 1)], 15.0);
+// The spear reaches over the man in front (his width is 0.64), so the second
+// rank fights too. Above 1.5 an attack becomes a shot (`Game::shoot`).
+static SPEARMAN: Stats = unit(95.0, 8.0, 1.1, 1.5, 2.1, 6.0, &[(Wood, 1)], 15.0);
 static ARCHER: Stats = unit(55.0, 6.0, 5.5, 1.8, 2.1, 8.0, &[(Wood, 1)], 16.0);
 static HORSEMAN: Stats = unit(120.0, 9.0, 0.4, 1.6, 3.6, 9.0, &[(Horses, 1)], 20.0);
 // Medieval: better numbers in the same classes, costing iron.
@@ -1168,6 +1170,15 @@ mod tests {
             show(gun, 2, foot, 4);
         }
         show(Spearman, 1, Worker, 6);
+    }
+
+    /// With a sword's length between the front ranks, the spearman right
+    /// behind the first still reaches the enemy, and by hand, not as a shot.
+    #[test]
+    fn spears_reach_from_the_second_rank() {
+        let reach = Kind::Spearman.stats().range;
+        assert!(reach >= Kind::Swordsman.stats().range + 2.0 * Kind::Spearman.radius());
+        assert!(reach < 1.5);
     }
 
     #[test]
