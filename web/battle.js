@@ -57,11 +57,11 @@ const Battle = {
     document.body.classList.toggle("battle", this.on);
     $("battleBar").hidden = !this.on;
     if (!this.on) { this.setup = false; document.body.classList.remove("battle-setup"); return; }
-    // A phone held upright sees far more along the screen than across it:
-    // turn the field so the armies stand at the top and bottom.
-    cam.yaw = view._w < view._h ? Math.PI / 2 : 0;
-    cam.dist = 40;
-    centerOn(W.battle_line(), 34);
+    // Blue in the west (left), Red in the east (right), on every screen. (A
+    // phone held upright sees little across: from as far off as it goes.)
+    cam.yaw = 0;
+    cam.dist = view._w < view._h ? 48 : 40;
+    centerOn(W.battle_line(), MH / 2);
     let kept = null;
     try { kept = JSON.parse(localStorage.getItem(BATTLE_KEY) || "null"); } catch { /* storage blocked, or not ours */ }
     this.army = (Array.isArray(kept && kept.army) ? kept.army : []).filter(u => Array.isArray(u) && u.length === 3 && u.every(Number.isFinite)).slice(0, 600);
@@ -213,7 +213,33 @@ const Battle = {
     this.army = [];
     for (let i = 0; i < entCount; i++) this.army.push([E(i, F.kind), Math.round(E(i, F.x) * 100) / 100, Math.round(E(i, F.y) * 100) / 100]);
     this.keep();
+    this.costs();
     selKey = "";
+  },
+  // What one of a kind takes from a town: workers (PEOPLE), then its slots.
+  // Every unit was a worker before it trained; a building needs its crew.
+  PEOPLE: -1,
+  costOf(k) { const n = isBld(k) ? stat(k, 7) : 1; return [...(n ? [[this.PEOPLE, n]] : []), ...slotsOf(k)]; },
+  costIcon(r) { return r === this.PEOPLE ? '<svg viewBox="0 0 16 16" style="color: var(--icon)" aria-hidden="true"><circle cx="8" cy="4.5" r="2.8" fill="currentColor"/><path d="M2.5 15c0-3.6 2.4-6 5.5-6s5.5 2.4 5.5 6z" fill="currentColor"/></svg>' : resIcon(r); },
+  costName(r) { return r === this.PEOPLE ? "workers" : RES_NAMES[r]; },
+  costList(list) { return list.map(([r, n]) => `<span title="${this.costName(r)}">${this.costIcon(r)}${n}</span>`).join(""); },
+  // What each army takes, all of it together, as it was set up (so it
+  // stands still during the fight).
+  cost(p) {
+    const sum = new Map();
+    for (const [k, x] of this.army) if ((x < W.battle_line() ? 1 : 2) === p) for (const [r, n] of this.costOf(k)) sum.set(r, (sum.get(r) || 0) + n);
+    return [...sum].sort((a, b) => a[0] - b[0]);
+  },
+  // Resource by resource, how much more Blue's costs than Red's (negative:
+  // Red's costs more). Those that come out even are left out.
+  costDiff() {
+    const [blue, red] = [1, 2].map(p => new Map(this.cost(p)));
+    return [...new Set([...blue.keys(), ...red.keys()])].sort((a, b) => a - b).map(r => [r, (blue.get(r) || 0) - (red.get(r) || 0)]).filter(([, d]) => d);
+  },
+  costs() {
+    for (const [id, p] of [["battleCostBlue", 1], ["battleCostRed", 2]]) $(id).innerHTML = this.costList(this.cost(p)) || "None";
+    // (In the colour of the side that has more of it.)
+    $("battleCostDiff").innerHTML = this.costDiff().map(([r, d]) => `<span class="${d > 0 ? "blue" : "red"}" title="${d > 0 ? "Blue" : "Red"} holds ${Math.abs(d)} more ${this.costName(r)}">${this.costIcon(r)}+${Math.abs(d)}</span>`).join("") || "Even";
   },
   pickTool(k) { this.tool = k; W.clear_selection(); updateCursor(); selKey = ""; Sfx.ui("select"); },
 
@@ -246,8 +272,8 @@ const Battle = {
       pen = true;
     }
     c.stroke(); c.setLineDash([]);
-    // Whose side is whose, by the line in the middle of the view (which may
-    // be turned any way round).
+    // Whose side is whose, by the line in the middle of the view (the player
+    // may turn it any way round).
     c.font = '20px "Marcellus SC", Georgia, serif'; c.textAlign = "center"; c.textBaseline = "middle"; c.lineWidth = 3; c.strokeStyle = "rgba(0,0,0,.6)";
     for (const p of [1, 2]) {
       const x = line + (p === 1 ? -3 : 3), y = Math.max(0, Math.min(MH, cam.y)), s = worldToScreen(x, y, groundAt(x, y));
@@ -290,7 +316,7 @@ const Battle = {
       const n1 = v => Math.round(v * 10) / 10, attack = stat(k, 1);
       info.innerHTML = `<h3>${NAMES[k]}</h3><div class="statline">Health <b>${stat(k, 0)}</b>` +
         (attack ? ` · Attack <b>${attack}</b> every <b>${n1(stat(k, 8))}</b> s · Range <b>${n1(stat(k, 2))}</b>` : "") +
-        (stat(k, 3) ? ` · Speed <b>${n1(stat(k, 3))}</b>` : "") + `</div><div class="statline">It joins the army whose side of the line you put it on.</div>`;
+        (stat(k, 3) ? ` · Speed <b>${n1(stat(k, 3))}</b>` : "") + `</div><div class="statline">It joins the army whose side of the line you put it on.</div><div class="cost">${this.costList(this.costOf(k)) || 'Costs nothing'}</div>`;
       panel.append(por, info);
       fitPanel(panel, info);
     } else {

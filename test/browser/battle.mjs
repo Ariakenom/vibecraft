@@ -17,18 +17,20 @@ const sides = () => ev(() => { readWorld(); const n = {}; for (let i = 0; i < en
 const choose = (kind, count) => ev(([k, c]) => { Battle.tool = K[k]; Battle.count = c; }, [kind, count]);
 
 await choose("Swordsman", 10);
-await click(40, 30);
+await click(40, 48);
 await choose("Spearman", 5);
-await click(47.5, 38); // (too near the line for five: they move back, not over it)
-await click(56, 30);
+await click(47.5, 56); // (too near the line for five: they move back, not over it)
+await click(56, 48);
 await choose("Galley", 1);
-await click(40, 70); await click(56, 70);
-await click(40, 36); // on land: refused
+await click(40, 84); await click(56, 12);
+await click(40, 54); // on land: refused
 let n = await sides();
 check(n["1:5"] === 10 && n["1:1"] === 5 && n["2:1"] === 5 && !n["2:5"], `the line decides the side (${JSON.stringify(n)})`);
-check(n["1:23"] === 1 && n["2:23"] === 1, "galleys go on the water and not on land");
+check(await ev(() => JSON.stringify([Battle.cost(1), Battle.cost(2)])) === "[[[-1,16],[0,7],[8,10]],[[-1,6],[0,7]]]", "each side's cost adds up, workers first");
+check(await ev(() => { const s = [...$("battleCostDiff").children]; return s.length === 2 && s.every(e => e.className === "blue" && e.textContent === "+10"); }), "the difference: 10 workers and 10 iron more for Blue, in blue");
+check(n["1:23"] === 1 && n["2:23"] === 1, "galleys go on the water, south or north, and not on land");
 await ev(() => { Battle.tool = "erase"; });
-await click(56, 70);
+await click(56, 12);
 check(!(await sides())["2:23"], "the eraser takes one away");
 
 const box = () => ev(() => ["battleGo", "battleLead", "battleState", "battleClear"].map(id => { const r = $(id).getBoundingClientRect(); return [r.x, r.y, r.width].map(Math.round).join(); }).join(" "));
@@ -47,7 +49,7 @@ const order = p => ev(p => {
   Battle.fight(); paused = true;
   const ids = []; for (let i = 0; i < entCount; i++) if (E(i, F.owner) === p && E(i, F.kind) === K.Spearman) ids.push(E(i, F.id));
   setSelection(ids); readWorld();
-  issue({ c: 2, ids: myIds(false), x: 48, y: 20 });
+  issue({ c: 2, ids: myIds(false), x: 48, y: 40 });
   readWorld();
   const went = ids.filter(id => E(byId.get(id), F.order) === 2).length;
   Battle.layOut();
