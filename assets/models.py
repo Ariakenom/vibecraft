@@ -3473,106 +3473,156 @@ HORSE_PIVOTS = {"hips": (0, 0.56, 0), "body": (-0.02, 0.765, 0), "head": (-0.02,
                 "neck": (0.27, 0.64, 0), "tail": (-0.4, 0.66, 0)}
 RIDER_Y = 0.145   # how much higher a rider sits than on the first horse
 
+# The horse's trunk from tail to chest: (x, middle height, half height, half width).
+# Saddle cloths are cut to it (see saddlecloth).
+HORSE_BODY = [(-0.405, 0.61, 0.045, 0.045), (-0.38, 0.612, 0.105, 0.1), (-0.32, 0.61, 0.153, 0.15), (-0.23, 0.602, 0.17, 0.168),
+              (-0.1, 0.59, 0.154, 0.162), (0.04, 0.582, 0.153, 0.163), (0.17, 0.588, 0.168, 0.157), (0.28, 0.602, 0.15, 0.134),
+              (0.35, 0.612, 0.1, 0.09), (0.375, 0.615, 0.04, 0.036)]
+
+def bend(m, way, colors, z=0.0, seg=8):
+    """A tapered shape following a curve in the x-y plane: points of (x, y,
+    half depth in that plane, half width across it)."""
+    rings = []
+    for i, (x, y, ru, rw) in enumerate(way):
+        a, b = way[max(0, i - 1)], way[min(len(way) - 1, i + 1)]
+        k = math.hypot(b[0] - a[0], b[1] - a[1])
+        dx, dy = (b[0] - a[0]) / k, (b[1] - a[1]) / k
+        rings.append([(x + dy * ru * math.cos(t), y - dx * ru * math.cos(t), z + rw * math.sin(t)) for t in (j * math.tau / seg for j in range(seg))])
+    return loft(m, rings, colors)
+
 def horse(m, coat, dark, hair, sock=None, blaze=None, grazing=False):
-    """A horse facing +x, hooves on the ground, 0.75 tall at the back. Its parts
+    """A horse facing +x, hooves on the ground, 0.77 tall at the rump. Its parts
     follow the hips, the four leg bones, the neck and the tail."""
-    m.smooth = True
     m.part("hips")
-    # Dappled hindquarters, kept on the hip bone when ridden.
-    for side in (-1, 1):
-        for x, y, z in [(-0.25, 0.664, 0.148), (-0.19, 0.627, 0.164), (-0.29, 0.589, 0.151)]:
-            m.ball(0.024, tuple(v * 0.77 for v in lin(coat)), x, y, z * side, sz=0.52, sy=0.79)
-    sphere(m, 0.2, coat, -0.01, 0.57, 0, sx=1.75, sy=0.93, sz=0.82, seg=12, rings=8)   # barrel
-    sphere(m, 0.165, coat, 0.21, 0.585, 0, sx=1.0, sy=1.08, sz=0.95)          # chest
-    sphere(m, 0.175, coat, -0.23, 0.6, 0, sx=1.0, sy=1.03, sz=0.97)           # rump
-    for leg, x, front in (("legFL", 0.2, True), ("legFR", 0.2, True), ("legBL", -0.24, False), ("legBR", -0.24, False)):
+    hull(m, HORSE_BODY, coat)
+    low = sock or coat
+    for leg, front in (("legFL", True), ("legFR", True), ("legBL", False), ("legBR", False)):
         z = -0.085 if leg.endswith("L") else 0.085
-        m.part(leg, smooth=True)
-        if front:
-            sausage(m, 0.052, 0.2, coat, x, 0.46, z)                           # forearm
-            sausage(m, 0.033, 0.2, sock or coat, x, 0.26, z)                   # cannon
-        else:
-            sausage(m, 0.066, 0.2, coat, x, 0.48, z, rz=-0.22)                 # thigh, sloping back
-            sausage(m, 0.034, 0.21, sock or coat, x - 0.045, 0.27, z, rz=0.2)  # down and forward to the hoof
+        m.part(leg)
+        if front:   # shoulder, forearm, knee, cannon, fetlock
+            foot = 0.205
+            bend(m, [(0.2, 0.56, 0.08, 0.05), (0.2, 0.45, 0.058, 0.05), (0.202, 0.34, 0.038, 0.036), (0.206, 0.29, 0.04, 0.038),
+                     (0.2, 0.23, 0.028, 0.027), (0.2, 0.12, 0.027, 0.026), (0.205, 0.06, 0.037, 0.036)], [coat, coat, coat, low, low, low], z=z)
+        else:       # thigh, gaskin, hock, cannon, fetlock
+            foot = -0.262
+            bend(m, [(-0.25, 0.6, 0.12, 0.06), (-0.248, 0.48, 0.1, 0.062), (-0.235, 0.38, 0.056, 0.044), (-0.278, 0.29, 0.042, 0.036),
+                     (-0.283, 0.23, 0.031, 0.029), (-0.274, 0.12, 0.029, 0.027), (-0.262, 0.06, 0.038, 0.036)], [coat, coat, coat, low, low, low], z=z)
         m.smooth = False
-        m.cyl(0.05, 0.04, 0.065, hair, x, 0.033, z, seg=8, vary=0)            # hoof
-    m.part("neck", smooth=True)
-    if grazing:   # head down in the grass
-        seg2(m, 0.105, 0.068, (0.25, 0.62), (0.52, 0.4), coat)                 # neck, reaching down
-        sphere(m, 0.08, coat, 0.53, 0.4, 0, sx=1.0, sy=1.0, sz=0.85)
-        seg2(m, 0.046, 0.076, (0.6, 0.13), (0.535, 0.39), coat)                # the long face, nose to the grass
-        sphere(m, 0.052, dark, 0.6, 0.12, 0, sx=1.0, sy=0.95, sz=1.05)
-        ear, eye, mane_at = (0.49, 0.45), (0.585, 0.33), (0.42, 0.575, math.atan2(0.27, 0.22) - math.pi)
+        m.cyl(0.05, 0.04, 0.065, hair, foot + 0.005, 0.033, z, seg=8, vary=0)  # hoof
+    m.part("neck")
+    if grazing:     # head down in the grass
+        neck = [(0.22, 0.61, 0.15, 0.1), (0.33, 0.555, 0.115, 0.08), (0.435, 0.475, 0.085, 0.063), (0.52, 0.395, 0.072, 0.055)]
+        head = [(0.5, 0.45, 0.04, 0.04), (0.525, 0.4, 0.078, 0.06), (0.555, 0.305, 0.067, 0.055), (0.585, 0.205, 0.049, 0.043), (0.6, 0.14, 0.05, 0.047), (0.606, 0.095, 0.03, 0.032)]
+        ear, eye = (0.49, 0.45), (0.572, 0.345)
     else:
-        m.cyl(0.105, 0.066, 0.4, coat, 0.37, 0.775, 0, seg=8, rz=-0.57, vary=0)  # neck, arched up and forward
-        sphere(m, 0.082, coat, 0.485, 0.925, 0, sx=1.0, sy=1.0, sz=0.85)         # poll and cheek
-        m.cyl(0.046, 0.076, 0.3, coat, 0.565, 0.85, 0, seg=8, rz=0.8, vary=0)    # the long face
-        sphere(m, 0.052, dark, 0.665, 0.755, 0, sx=1.0, sy=0.95, sz=1.05)        # muzzle
-        ear, eye, mane_at = (0.455, 1.0), (0.535, 0.925), (0.3, 0.825, -0.57)
+        neck = [(0.24, 0.6, 0.15, 0.1), (0.32, 0.72, 0.115, 0.08), (0.395, 0.835, 0.086, 0.063), (0.455, 0.925, 0.074, 0.055)]
+        head = [(0.445, 0.97, 0.04, 0.04), (0.485, 0.93, 0.08, 0.061), (0.55, 0.868, 0.068, 0.056), (0.62, 0.8, 0.05, 0.044), (0.662, 0.76, 0.05, 0.047), (0.694, 0.73, 0.03, 0.032)]
+        ear, eye = (0.455, 1.0), (0.54, 0.918)
+    bend(m, neck, coat, seg=10)
+    bend(m, head, [coat, coat, coat, dark, dark], seg=10)
     m.smooth = False
+    # The mane: a ragged crest standing along the top of the neck.
+    outer, inner = [], []
+    for i in range(7):
+        f = 0.35 + 2.65 * i / 6
+        k = min(2, int(f)); f -= k
+        x, y, r, _ = (u + (v - u) * f for u, v in zip(neck[k], neck[k + 1]))
+        dx, dy = neck[k + 1][0] - neck[k][0], neck[k + 1][1] - neck[k][1]
+        n = math.hypot(dx, dy)
+        for side, out in ((outer, r + (0.024 if i % 2 else 0.044)), (inner, r - 0.03)):
+            side.append((x - dy / n * out, y + dx / n * out))
+    slab(m, outer + inner[::-1], -0.02, 0.02, hair)
     if blaze and not grazing:
-        m.box(0.012, 0.2, 0.035, blaze, 0.6, 0.875, 0, rz=0.8, vary=0)         # a white stripe down the face
+        m.box(0.012, 0.15, 0.032, blaze, 0.618, 0.882, 0, rz=0.79, vary=0)     # a white stripe down the face
     for z in (-1, 1):
-        m.cyl(0.024, 0.0, 0.1, coat, ear[0], ear[1] + 0.03, z * 0.045, seg=5, rx=z * 0.25, vary=0)
-        sphere(m, 0.014, "#1a1410", eye[0], eye[1], z * 0.064, seg=6, rings=4)
-    m.box(0.075, 0.44, 0.045, hair, mane_at[0], mane_at[1], 0, rz=mane_at[2], vary=0)   # mane along the crest
+        m.cyl(0.024, 0.0, 0.1, coat, ear[0], ear[1] + 0.03, z * 0.04, seg=5, rx=z * 0.25, vary=0)
+        sphere(m, 0.014, "#1a1410", eye[0], eye[1], z * 0.054, seg=6, rings=4)
     if not grazing:
-        m.box(0.05, 0.09, 0.05, hair, 0.5, 0.985, 0, rz=0.5, vary=0)           # forelock
-    m.part("tail", smooth=True)
-    seg2(m, 0.04, 0.03, (-0.47, 0.63), (-0.39, 0.67), hair, seg=8)             # dock
-    seg2(m, 0.012, 0.042, (-0.52, 0.3), (-0.47, 0.63), hair, seg=8)            # the long hair, hanging
+        m.cyl(0.03, 0.0, 0.11, hair, 0.525, 0.98, 0, seg=5, rz=-2.35, vary=0)  # forelock
+    m.part("tail")
+    bend(m, [(-0.375, 0.69, 0.025, 0.025), (-0.43, 0.685, 0.034, 0.034), (-0.482, 0.6, 0.042, 0.046), (-0.505, 0.46, 0.044, 0.05), (-0.495, 0.33, 0.03, 0.034), (-0.475, 0.25, 0.006, 0.008)], hair)
     m.part("hips", smooth=False)
 
-def rider(m, coat, sleeves, hands, legs, boots, breast=None):
+def saddlecloth(m, cuts, color, edge, lift=0.022):
+    """A cloth lying on the horse's back: cuts of (x, how far down each side it
+    hangs, in radians from the top), with an edging all round."""
+    N = 10
+    rings = []
+    for x, reach in cuts:
+        for (xa, *a), (xb, *b) in zip(HORSE_BODY, HORSE_BODY[1:]):
+            if xa <= x <= xb:
+                y, h, w = (u + (v - u) * (x - xa) / (xb - xa) for u, v in zip(a, b))
+        # The edging is the last strip on each side, whatever the reach.
+        turn = [-reach, -reach + 0.2] + [(-1 + 2 * i / (N - 2)) * (reach - 0.2) for i in range(1, N - 2)] + [reach - 0.2, reach]
+        over = [(x, y + (h + lift) * math.cos(t), (w + lift) * math.sin(t)) for t in turn]
+        under = [(x, y + (h - 0.01) * math.cos(t), (w - 0.01) * math.sin(t)) for t in turn]
+        rings.append(over + under[::-1])
+    k, last = len(rings[0]) // 2, len(rings) - 2
+    return loft(m, rings, lambda i, j: edge if j is None or i in (0, last) or j in (0, k - 2) or j >= k - 1 else color)
+
+def cape(m, way, color, hem, bow=0.03):
+    """A cloak falling from the shoulders: points of (x, y, half width) down the
+    middle of its back, bowed outward, the last span in the hem's colour."""
+    rings = []
+    for i, (x, y, w) in enumerate(way):
+        a, b = way[max(0, i - 1)], way[min(len(way) - 1, i + 1)]
+        k = math.hypot(b[0] - a[0], b[1] - a[1])
+        nx, ny = (b[1] - a[1]) / k, -(b[0] - a[0]) / k
+        sheet = lambda t: [(x + nx * (t + bow * (1 - s * s)), y + ny * (t + bow * (1 - s * s)), w * s) for s in (-1, -0.5, 0, 0.5, 1)]
+        rings.append(sheet(0.014) + sheet(0.0)[::-1])
+    return loft(m, rings, [color] * (len(way) - 2) + [hem])
+
+def rider(m, coat, sleeves, hands, legs, boots, belt, breast=None):
     """The person in the saddle: legs down the horse's sides, torso, arms, head."""
     Y = RIDER_Y
     m.part("hips", smooth=False)
-    # Embroidered caparisons with different drops for each mounted class.
-    drop, cloth, edge = {"Horseman": (0.16, TEAM, GOLD), "Dragoon": (0.124, TEAM, "#d39450")}[m.name]
+    LEATHER = "#5a3a24"
+    m.box(0.23, 0.05, 0.19, LEATHER, -0.02, 0.765, 0, bevel=0.012, vary=0)     # saddle
+    m.box(0.035, 0.08, 0.18, LEATHER, -0.145, 0.8, 0, rz=0.25, bevel=0.01, vary=0)
+    m.box(0.035, 0.06, 0.1, LEATHER, 0.1, 0.795, 0, rz=-0.25, bevel=0.01, vary=0)
+    m.smooth = True
     for side in (-1, 1):
-        m.box(0.34, drop, 0.034, cloth, -0.122, 0.711-drop/2, side*0.153, vary=0)
-        m.box(0.348, 0.026, 0.039, edge, -0.122, 0.715-drop, side*0.153)
-        m.box(0.062, 0.062, 0.015, edge, -0.216, 0.662, side*0.176, rz=math.pi/4)
-    m.part("hips", smooth=True)
-    for z in (-0.16, 0.16):
-        sausage(m, 0.038, 0.15, legs, 0.04, 0.6 + Y, z, rx=(0.3 if z > 0 else -0.3))
-        sphere(m, 0.044, boots, 0.06, 0.445 + Y, z * 1.3, sx=1.3, sy=0.8)
-    m.part("body")
-    sphere(m, 0.11, coat, -0.02, 0.69 + Y, 0, sx=0.95, sy=1.15, sz=1.05)
-    if breast:
-        sphere(m, 0.103, breast, 0.0, 0.715 + Y, 0, sx=0.93, sy=0.75, sz=1.06)
-    for side, z in (("armL", -0.11), ("armR", 0.11)):
+        sausage(m, 0.04, 0.1, legs, 0.01, 0.755, side * 0.15, rx=side * 0.35, rz=0.5, seg=8)
+        sausage(m, 0.034, 0.12, boots, 0.065, 0.655, side * 0.19, rx=side * 0.1, seg=8)
+        sphere(m, 0.038, boots, 0.09, 0.515, side * 0.203, sx=1.6, sy=0.75)
+    m.part("body", smooth=True)
+    lathe(m, [(0.116, 0.755), (0.09, 0.815), (0.094, 0.838), (0.114, 0.9), (0.1, 0.945), (0.045, 0.972)], [coat, belt, breast or coat, breast or coat, coat], x=-0.02, seg=12)
+    for side, z in (("armL", -0.118), ("armR", 0.118)):
         m.part(side)
-        sausage(m, 0.032, 0.11, sleeves, -0.02, 0.76 + Y, z)
+        sausage(m, 0.034, 0.11, sleeves, -0.02, 0.905, z, seg=8)
         sphere(m, 0.036, hands, -0.02, 0.64 + Y, z)
     m.part("head")
     sphere(m, 0.09, SKIN, -0.02, 0.87 + Y, 0)
     m.smooth = False
     for z in (-0.03, 0.03):
         sphere(m, 0.014, "#1a1410", 0.062, 0.875 + Y, z, seg=6, rings=4)
-    m.smooth = False
 
 def horseman():
-    """A light rider on a chestnut horse with white socks: iron cap, round shield, a lance."""
+    """A light rider on a chestnut horse with white socks: an iron cap with a
+    brush of a crest, a cloak streaming behind, a round shield, a lance."""
     m = Model("Horseman")
     horse(m, "#9a5f33", "#5a3a22", "#2a1e14", sock="#e9e2d2", blaze="#e9e2d2")
-    Y = RIDER_Y
-    m.box(0.3, 0.035, 0.37, TEAM, -0.02, 0.735, 0, vary=0)                      # saddle cloth
-    m.box(0.31, 0.012, 0.38, GOLD, -0.02, 0.718, 0, vary=0)
-    m.box(0.05, 0.16, 0.39, TEAM, -0.16, 0.66, 0, vary=0)                       # its ends hanging down the flanks
-    rider(m, TEAM, TEAM_DARK, SKIN, "#5a4632", "#2a1e14", breast=IRON)
-    m.part("head", smooth=False)
-    dome(m, 0.097, IRON, 0.885 + Y, x=-0.02)
-    m.box(0.03, 0.05, 0.14, TEAM, -0.03, 0.98 + Y, 0, vary=0)
-    m.part("armL", smooth=False)                                                # a round shield on the left arm
-    m.cyl(0.11, 0.11, 0.025, TEAM_DARK, -0.01, 0.7 + Y, -0.17, seg=12, rx=math.pi / 2, vary=0)
-    m.cyl(0.12, 0.12, 0.015, IRON, -0.01, 0.7 + Y, -0.164, seg=12, rx=math.pi / 2, vary=0)
-    m.ball(0.03, GOLD, -0.01, 0.7 + Y, -0.19, sub=1, vary=0)
+    m.part("hips")
+    saddlecloth(m, [(-0.27, 1.5), (-0.25, 1.52), (-0.14, 1.6), (-0.02, 1.65), (0.1, 1.6), (0.12, 1.58)], TEAM, GOLD)
+    rider(m, TEAM, TEAM_DARK, SKIN, "#5a4632", "#2a1e14", "#5a3a24", breast=IRON)
+    m.part("body")
+    cape(m, [(-0.085, 0.95, 0.07), (-0.135, 0.9, 0.105), (-0.2, 0.855, 0.135), (-0.285, 0.835, 0.16), (-0.375, 0.835, 0.18), (-0.4, 0.835, 0.184)], TEAM, GOLD)
+    m.ball(0.024, GOLD, 0.065, 0.93, -0.045, sub=1, vary=0)                    # its brooch
+    m.part("head", smooth=True)
+    dome(m, 0.1, IRON, 1.058, x=-0.02, sy=1.0)
+    lathe(m, [(0.1, 1.045), (0.114, 1.055), (0.1, 1.067)], GOLD, x=-0.02, seg=12)
+    m.smooth = False
+    crest = [(-0.02 + r * math.cos(a), 1.063 + r * math.sin(a)) for r, turns in ((0.155, range(9)), (0.09, range(8, -1, -1))) for a in (0.75 + 2.35 * i / 8 for i in turns)]
+    slab(m, crest, -0.017, 0.017, TEAM)
+    m.part("armL")                                                              # a round shield on the left arm
+    for r, w, col, z in ((0.15, 0.018, IRON, -0.172), (0.134, 0.026, TEAM_DARK, -0.176), (0.095, 0.034, CLOTH, -0.178), (0.068, 0.04, TEAM, -0.18)):
+        m.cyl(r, r, w, col, -0.005, 0.845, z, seg=16, rx=math.pi / 2, vary=0)
+    m.ball(0.036, GOLD, -0.005, 0.845, -0.2, sub=1, vary=0)
     t = Model("Horseman.tool")  # a lance with a pennant, couched under the right arm
     t.cyl(0.016, 0.016, 1.0, WOOD, 0.3, 0.05, 0, seg=6, rz=-1.35, vary=0)
     t.cyl(0.032, 0.0, 0.13, IRON, 0.8, 0.165, 0, seg=4, rz=-1.35, vary=0)
     t.flag(0.14, 0.08, TEAM, 0.64, 0.2, 0.0)
-    return dict(body=m, tool=t, tool_at=(-0.02, 0.64 + Y, 0.11), tool_bone="armR", pivots=HORSE_PIVOTS)
+    return dict(body=m, tool=t, tool_at=(-0.02, 0.785, 0.118), tool_bone="armR", pivots=HORSE_PIVOTS)
 
 def knight():
     """A dark war horse under a long flaring caparison with a dagged hem, its
@@ -3673,28 +3723,36 @@ def knight():
     return dict(body=m, tool=t, tool_at=(-0.02, 0.785, 0.125), tool_bone="armR", pivots=HORSE_PIVOTS)
 
 def dragoon():
-    """A black horse, a rider in a team coat with white cross belts and a tall
-    brass helmet with a horsehair plume, a carbine, a rolled cloak behind the saddle."""
+    """A black horse under a long pointed cloth, a rider in a team coat with
+    white cross belts, a brass helmet with a tall comb and a horsehair tail,
+    a carbine, a rolled cloak behind the saddle."""
     m = Model("Dragoon")
     horse(m, "#33261f", "#1f1713", "#0f0b09", blaze="#e9e2d2")
-    Y = RIDER_Y
-    m.box(0.42, 0.03, 0.37, TEAM_DARK, -0.04, 0.735, 0, vary=0)               # shabraque: long, pointed at the back
-    m.box(0.43, 0.012, 0.38, GOLD, -0.04, 0.72, 0, vary=0)
-    m.box(0.16, 0.2, 0.385, TEAM_DARK, -0.2, 0.64, 0, vary=0)
-    m.box(0.17, 0.02, 0.39, GOLD, -0.2, 0.54, 0, vary=0)
-    m.box(0.2, 0.05, 0.25, "#3a2416", -0.01, 0.76, 0, vary=0)                  # saddle
-    m.cyl(0.045, 0.045, 0.3, "#b7b0a0", -0.15, 0.79, 0, seg=8, rx=math.pi / 2, vary=0)  # rolled cloak
-    rider(m, TEAM, TEAM, SKIN, "#e8e2d0", "#1a1410")
-    m.part("body", smooth=False)
+    BRASS, WHITE, HAIR = "#d9ae4c", "#efe9da", "#1a1410"
+    m.part("hips")
+    saddlecloth(m, [(-0.35, 1.9), (-0.33, 1.95), (-0.29, 1.86), (-0.23, 1.7), (-0.14, 1.45), (0.0, 1.45), (0.1, 1.5), (0.12, 1.5)], TEAM, GOLD)   # longest at the back corners
+    rider(m, TEAM, TEAM, WHITE, WHITE, HAIR, WHITE)
+    m.part("hips", smooth=True)
+    m.cyl(0.045, 0.045, 0.27, "#b7b0a0", -0.205, 0.815, 0, seg=10, rx=math.pi / 2, vary=0)   # rolled cloak
+    for z in (-0.075, 0.075):
+        m.cyl(0.048, 0.048, 0.02, "#5a3a24", -0.205, 0.815, z, seg=10, rx=math.pi / 2, vary=0)
+    m.part("body")
     for z in (-1, 1):
-        m.box(0.02, 0.22, 0.03, "#e8e2d0", 0.085, 0.7 + Y, z * 0.03, rx=z * 0.6, vary=0)  # cross belts
-    m.part("head", smooth=False)
-    dome(m, 0.097, "#c9a24a", 0.89 + Y, x=-0.02, sy=1.15)                      # brass helmet
-    m.box(0.05, 0.02, 0.1, "#c9a24a", 0.07, 0.89 + Y, 0, vary=0)               # its peak
-    m.box(0.17, 0.07, 0.03, "#c9a24a", -0.03, 1.02 + Y, 0, vary=0)             # the comb
-    m.box(0.05, 0.2, 0.035, "#1a1410", -0.14, 0.97 + Y, 0, rz=-0.35, vary=0)   # horsehair hanging behind
+        sphere(m, 0.05, GOLD, -0.02, 0.938, z * 0.112, sx=0.95, sy=0.45, seg=10, rings=4)     # epaulettes
+    m.smooth = False
+    for z in (-1, 1):
+        m.box(0.02, 0.16, 0.03, WHITE, 0.082, 0.882, 0, rx=z * 0.6, vary=0)    # cross belts, before and behind
+        m.box(0.02, 0.16, 0.03, WHITE, -0.122, 0.882, 0, rx=z * 0.6, vary=0)
+    m.part("head", smooth=True)
+    dome(m, 0.1, BRASS, 1.063, x=-0.02, sy=1.1)
+    lathe(m, [(0.1, 1.048), (0.11, 1.068), (0.1, 1.095)], "#4a3020", x=-0.02, seg=12)   # a fur band
+    slab(m, [(0.07, 1.058), (0.15, 1.038), (0.15, 1.048), (0.07, 1.078)], -0.055, 0.055, BRASS)   # peak
+    comb = [(0.075, 1.143), (0.095, 1.223), (0.06, 1.268), (-0.02, 1.268), (-0.09, 1.233), (-0.13, 1.163), (-0.1, 1.103)]
+    slab(m, comb, -0.016, 0.016, BRASS)
+    bend(m, [(0.07, 1.248, 0.012, 0.018), (0.02, 1.283, 0.026, 0.028), (-0.065, 1.273, 0.034, 0.033), (-0.135, 1.208, 0.038, 0.037),
+             (-0.17, 1.103, 0.04, 0.042), (-0.185, 0.96, 0.03, 0.034), (-0.195, 0.9, 0.006, 0.01)], HAIR)   # horsehair along it and down his back
     t = musket_tool("Dragoon.tool", length=0.5)
-    return dict(body=m, tool=t, tool_at=(-0.02, 0.64 + Y, 0.11), tool_bone="armR", pivots=HORSE_PIVOTS)
+    return dict(body=m, tool=t, tool_at=(-0.02, 0.785, 0.118), tool_bone="armR", pivots=HORSE_PIVOTS)
 
 def wild_horse():
     """The horse deposit: one horse grazing, drawn as big as a rider's (the game
