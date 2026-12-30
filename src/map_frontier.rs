@@ -29,7 +29,7 @@ pub const HUGE_4: i32 = 640;
 /// the lobby's preview (lib.rs) and the page's list (`mode_count`) all go
 /// through `Size::of_mode`, so a new kind of game can't be dropped by one of
 /// them (friends once got a Skirmish when the host chose the World).
-pub const MODE_COUNT: u8 = 7;
+pub const MODE_COUNT: u8 = 8;
 
 /// How big a Frontier map is.
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -48,7 +48,7 @@ pub enum Size {
 
 impl Size {
     /// The Frontier map of a game kind (`MODE_COUNT`), or None: Skirmish,
-    /// and any number that isn't a kind of game.
+    /// the battle test (`battle::MODE`), and any number that isn't a kind of game.
     pub fn of_mode(mode: u32) -> Option<Size> {
         match mode {
             1 => Some(Size::Small),

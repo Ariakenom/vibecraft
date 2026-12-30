@@ -617,6 +617,9 @@ impl Game {
     /// choice comes from health and order alone, so every copy of the game
     /// (and every save) agrees.
     fn leave(&mut self, owner: u8) {
+        if self.is_battle() {
+            return; // no beds on a battlefield, and nobody starves for it
+        }
         let p = self.players[owner as usize];
         let over = p.people > p.beds;
         let was = self.players[owner as usize].starving;
