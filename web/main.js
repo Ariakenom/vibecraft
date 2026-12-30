@@ -2585,7 +2585,7 @@ function handleEvents() {
         break; }
       case EV.Melee:
         // A bomber's bombs: a boom and a cloud where they land.
-        if (d === K.Bomber) { Sfx.at("cannon", x, y, 40); gunSmoke(x, y, K.Cannon); fxDustRing(x, y, 0.4, 10, FX_DUST2); }
+        if (d === K.Bomber) { Sfx.at("cannon", x, y, 40); gunSmoke(x, y, K.Cannon); fxDustRing(x, y, 0.4, 10, FX_SMOKE); }
         else { Sfx.at("melee", x, y, 45, d); fxHit(x, y, false, d !== K.Worker); }
         break;
       case EV.Shoot:
