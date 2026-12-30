@@ -20,7 +20,7 @@ const Battle = {
   on: false,          // the game on the page is a battle test
   setup: false,       // ...and the armies are being put down
   over: false,        // ...or one of them has been beaten
-  lead: "blue",       // a key of BATTLE_LEADS
+  lead: "none",       // a key of BATTLE_LEADS
   tool: null,         // setting up: the kind to put down, "erase", or null
   count: 1,           // how many at a time
   era: 0,             // the page of units shown
@@ -68,7 +68,7 @@ const Battle = {
     this.tool = K.Spearman; this.era = 0;
     this.side(1); // (the fog off first: `changed` keeps only what it sees)
     this.layOut();
-    this.setLead(kept && Object.hasOwn(BATTLE_LEADS, kept.lead) ? kept.lead : "blue");
+    this.setLead(kept && Object.hasOwn(BATTLE_LEADS, kept.lead) ? kept.lead : "none");
   },
   // Back to the start screen.
   leave() {
@@ -351,7 +351,7 @@ const Battle = {
     }
   },
   tips() {
-    return this.lead === "none" ? "<h3>Battle test</h3>The computer leads both sides. Choose a side above to take it over."
+    return this.lead === "none" ? "<h3>Battle test</h3>The computer leads both sides. Choose <b>Blue</b>, <b>Red</b> or <b>Both</b> above to lead them yourself."
       : "<h3>Battle test</h3>The buttons beside this select everyone of a kind. Then right-click, or tap, to send them; <b>Attack-move</b> fights everything on the way.";
   },
 };

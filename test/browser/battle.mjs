@@ -8,6 +8,7 @@ const ev = (f, a) => page.evaluate(f, a);
 await page.click("#battleBtn");
 await page.waitForFunction(() => Battle.on && running && !making);
 check(await ev(() => Battle.setup && paused && entCount === 0), "it starts with an empty field, standing still");
+check(await ev(() => Battle.lead === "none" && W.is_ai(1) && W.is_ai(2)), "the computer leads both sides unless told otherwise");
 
 // Where a map point is on the page, to click it for real.
 const at = (x, y) => ev(([x, y]) => { placeCamera(); const p = worldToScreen(x, y, groundAt(x, y)), r = view.getBoundingClientRect(); return [p.x + r.left, p.y + r.top]; }, [x, y]);
@@ -32,7 +33,6 @@ check(!(await sides())["2:23"], "the eraser takes one away");
 
 const box = () => ev(() => ["battleGo", "battleLead", "battleState", "battleClear"].map(id => { const r = $(id).getBoundingClientRect(); return [r.x, r.y, r.width].map(Math.round).join(); }).join(" "));
 const before = await ev(() => JSON.stringify(Battle.army)), box0 = await box();
-await page.click('#battleLead [data-lead="none"]');
 await page.click("#battleGo");
 check(await ev(() => !Battle.setup && !paused && W.is_ai(1) && W.is_ai(2)), "Start battle lets time run, the computer leading both");
 // (By hand from here: a headless page is slow.)

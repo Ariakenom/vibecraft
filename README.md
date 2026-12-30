@@ -574,7 +574,8 @@ land and a sea along the south for ships.
   there's no fog, and a side has lost when it has nothing left that can
   fight. Aircraft do run out of ammunition and fuel, so give bombers an
   airfield or a carrier.
-- **Who leads:** Blue, Red, both or neither; the computer leads the rest,
+- **Who leads:** the computer leads both sides, unless you take Blue, Red or
+  both (Control, in the bar). It leads by
   sending everyone idle at the nearest enemy they can hit
   (`Game::battle_think`). It can be changed during the fight.
 - **Setting up is the page's:** it holds the game still, and puts units down

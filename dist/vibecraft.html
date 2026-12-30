@@ -701,8 +701,8 @@ button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px s
     </section>
     <section id="battleBar" hidden aria-label="Battle test">
       <span class="bt-score"><b class="blue" id="battleBlue" title="Blue's fighters left">0</b><span id="battleState" aria-live="polite"></span><b class="red" id="battleRed" title="Red's fighters left">0</b></span>
-      <span class="bt-lead"><span id="battleLeadLabel">You lead</span>
-        <span class="seg small" id="battleLead" role="group" aria-labelledby="battleLeadLabel"><button data-lead="blue" aria-pressed="true">Blue</button><button data-lead="red" aria-pressed="false">Red</button><button data-lead="both" aria-pressed="false">Both</button><button data-lead="none" aria-pressed="false">Neither</button></span></span>
+      <span class="bt-lead"><span id="battleLeadLabel">Control</span>
+        <span class="seg small" id="battleLead" role="group" aria-labelledby="battleLeadLabel"><button data-lead="none" aria-pressed="true" title="The computer leads both sides">Computer</button><button data-lead="blue" aria-pressed="false" title="You lead Blue, the computer Red">Blue</button><button data-lead="red" aria-pressed="false" title="You lead Red, the computer Blue">Red</button><button data-lead="both" aria-pressed="false" title="You lead both sides">Both</button></span></span>
       <span class="bt-go"><button class="go" id="battleGo" title="P"></button><button class="ghost" id="battleClear" title="Take everyone off the field"></button></span>
     </section>
     <div id="obsBar" hidden>
@@ -9615,7 +9615,7 @@ function iconEl(k, owner, px) {
 
 // This build (filled in by build.sh; null when the page runs unbuilt), and
 // the commit the server says it deployed (fetched at start, live site only).
-const BUILD_INFO = {"sim": "2a817262c35e", "base": "8ad8ee5ca3"};
+const BUILD_INFO = {"sim": "2a817262c35e", "base": "da6f2b3ac8"};
 let deployedCommit = null;
 // (Only where a server writes version.txt: the live site, over https.)
 if (location.protocol === "https:" && !/claude\.ai|claudeusercontent/.test(location.hostname)) try { fetch("version.txt?t=" + Date.now(), { cache: "no-store" }).then(r => r.ok ? r.text() : "").then(t => { const c = t.trim().split(/\s+/)[0]; if (/^[0-9a-f]{7,40}$/.test(c)) deployedCommit = c; }).catch(() => {}); } catch { /* no fetch here */ }
@@ -10618,7 +10618,7 @@ const Battle = {
   on: false,          // the game on the page is a battle test
   setup: false,       // ...and the armies are being put down
   over: false,        // ...or one of them has been beaten
-  lead: "blue",       // a key of BATTLE_LEADS
+  lead: "none",       // a key of BATTLE_LEADS
   tool: null,         // setting up: the kind to put down, "erase", or null
   count: 1,           // how many at a time
   era: 0,             // the page of units shown
@@ -10666,7 +10666,7 @@ const Battle = {
     this.tool = K.Spearman; this.era = 0;
     this.side(1); // (the fog off first: `changed` keeps only what it sees)
     this.layOut();
-    this.setLead(kept && Object.hasOwn(BATTLE_LEADS, kept.lead) ? kept.lead : "blue");
+    this.setLead(kept && Object.hasOwn(BATTLE_LEADS, kept.lead) ? kept.lead : "none");
   },
   // Back to the start screen.
   leave() {
@@ -10949,7 +10949,7 @@ const Battle = {
     }
   },
   tips() {
-    return this.lead === "none" ? "<h3>Battle test</h3>The computer leads both sides. Choose a side above to take it over."
+    return this.lead === "none" ? "<h3>Battle test</h3>The computer leads both sides. Choose <b>Blue</b>, <b>Red</b> or <b>Both</b> above to lead them yourself."
       : "<h3>Battle test</h3>The buttons beside this select everyone of a kind. Then right-click, or tap, to send them; <b>Attack-move</b> fights everything on the way.";
   },
 };
