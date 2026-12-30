@@ -578,7 +578,8 @@ land and a sea both north and south of it for ships.
   both (Control, in the bar). It leads by
   sending everyone idle at the nearest enemy they can hit
   (`Game::battle_think`). It can be changed during the fight.
-- **Cost:** the bar shows the slots each army would hold in a town, as it
+- **Cost:** the bar shows what each army would take from a town (a worker for
+  every unit, a building's crew, and the slots they hold), as it
   was set up, and the difference, each resource in the colour of the side
   that has more of it.
 - **Setting up is the page's:** it holds the game still, and puts units down

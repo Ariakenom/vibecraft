@@ -26,8 +26,8 @@ await click(40, 84); await click(56, 12);
 await click(40, 54); // on land: refused
 let n = await sides();
 check(n["1:5"] === 10 && n["1:1"] === 5 && n["2:1"] === 5 && !n["2:5"], `the line decides the side (${JSON.stringify(n)})`);
-check(await ev(() => JSON.stringify([Battle.cost(1), Battle.cost(2)])) === "[[[0,7],[8,10]],[[0,7]]]", "each side's cost adds up: 7 wood and 10 iron, 7 wood");
-check(await ev(() => { const s = [...$("battleCostDiff").children]; return s.length === 1 && s[0].className === "blue" && s[0].textContent === "+10"; }), "the difference: 10 iron more for Blue, in blue");
+check(await ev(() => JSON.stringify([Battle.cost(1), Battle.cost(2)])) === "[[[-1,16],[0,7],[8,10]],[[-1,6],[0,7]]]", "each side's cost adds up, workers first");
+check(await ev(() => { const s = [...$("battleCostDiff").children]; return s.length === 2 && s.every(e => e.className === "blue" && e.textContent === "+10"); }), "the difference: 10 workers and 10 iron more for Blue, in blue");
 check(n["1:23"] === 1 && n["2:23"] === 1, "galleys go on the water, south or north, and not on land");
 await ev(() => { Battle.tool = "erase"; });
 await click(56, 12);

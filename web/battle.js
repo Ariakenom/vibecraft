@@ -216,11 +216,18 @@ const Battle = {
     this.costs();
     selKey = "";
   },
-  // What each army takes from a town: the slots of all its units and
-  // buildings, as they were set up (so it stands still during the fight).
+  // What one of a kind takes from a town: workers (PEOPLE), then its slots.
+  // Every unit was a worker before it trained; a building needs its crew.
+  PEOPLE: -1,
+  costOf(k) { const n = isBld(k) ? stat(k, 7) : 1; return [...(n ? [[this.PEOPLE, n]] : []), ...slotsOf(k)]; },
+  costIcon(r) { return r === this.PEOPLE ? '<svg viewBox="0 0 16 16" style="color: var(--icon)" aria-hidden="true"><circle cx="8" cy="4.5" r="2.8" fill="currentColor"/><path d="M2.5 15c0-3.6 2.4-6 5.5-6s5.5 2.4 5.5 6z" fill="currentColor"/></svg>' : resIcon(r); },
+  costName(r) { return r === this.PEOPLE ? "workers" : RES_NAMES[r]; },
+  costList(list) { return list.map(([r, n]) => `<span title="${this.costName(r)}">${this.costIcon(r)}${n}</span>`).join(""); },
+  // What each army takes, all of it together, as it was set up (so it
+  // stands still during the fight).
   cost(p) {
     const sum = new Map();
-    for (const [k, x] of this.army) if ((x < W.battle_line() ? 1 : 2) === p) for (const [r, n] of slotsOf(k)) sum.set(r, (sum.get(r) || 0) + n);
+    for (const [k, x] of this.army) if ((x < W.battle_line() ? 1 : 2) === p) for (const [r, n] of this.costOf(k)) sum.set(r, (sum.get(r) || 0) + n);
     return [...sum].sort((a, b) => a[0] - b[0]);
   },
   // Resource by resource, how much more Blue's costs than Red's (negative:
@@ -230,9 +237,9 @@ const Battle = {
     return [...new Set([...blue.keys(), ...red.keys()])].sort((a, b) => a - b).map(r => [r, (blue.get(r) || 0) - (red.get(r) || 0)]).filter(([, d]) => d);
   },
   costs() {
-    for (const [id, p] of [["battleCostBlue", 1], ["battleCostRed", 2]]) $(id).innerHTML = slotsHtml(this.cost(p), false) || "None";
+    for (const [id, p] of [["battleCostBlue", 1], ["battleCostRed", 2]]) $(id).innerHTML = this.costList(this.cost(p)) || "None";
     // (In the colour of the side that has more of it.)
-    $("battleCostDiff").innerHTML = this.costDiff().map(([r, d]) => `<span class="${d > 0 ? "blue" : "red"}" title="${d > 0 ? "Blue" : "Red"} holds ${Math.abs(d)} more ${RES_NAMES[r]}">${resIcon(r)}+${Math.abs(d)}</span>`).join("") || "Even";
+    $("battleCostDiff").innerHTML = this.costDiff().map(([r, d]) => `<span class="${d > 0 ? "blue" : "red"}" title="${d > 0 ? "Blue" : "Red"} holds ${Math.abs(d)} more ${this.costName(r)}">${this.costIcon(r)}+${Math.abs(d)}</span>`).join("") || "Even";
   },
   pickTool(k) { this.tool = k; W.clear_selection(); updateCursor(); selKey = ""; Sfx.ui("select"); },
 
@@ -309,7 +316,7 @@ const Battle = {
       const n1 = v => Math.round(v * 10) / 10, attack = stat(k, 1);
       info.innerHTML = `<h3>${NAMES[k]}</h3><div class="statline">Health <b>${stat(k, 0)}</b>` +
         (attack ? ` · Attack <b>${attack}</b> every <b>${n1(stat(k, 8))}</b> s · Range <b>${n1(stat(k, 2))}</b>` : "") +
-        (stat(k, 3) ? ` · Speed <b>${n1(stat(k, 3))}</b>` : "") + `</div><div class="statline">It joins the army whose side of the line you put it on.</div><div class="cost">${slotsHtml(slotsOf(k), false) || 'Costs nothing'}</div>`;
+        (stat(k, 3) ? ` · Speed <b>${n1(stat(k, 3))}</b>` : "") + `</div><div class="statline">It joins the army whose side of the line you put it on.</div><div class="cost">${this.costList(this.costOf(k)) || 'Costs nothing'}</div>`;
       panel.append(por, info);
       fitPanel(panel, info);
     } else {
