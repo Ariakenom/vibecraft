@@ -21,6 +21,12 @@ this one cover single systems (economy and eras, Frontier, terrain).
   computer players or barbarians; make them strong through better play and
   enough resources on the map.
 
+## Effects
+
+- **Smoke is white,** from guns, shells landing and collapsing buildings
+  alike (`FX_SMOKE` in render3d.js), never grey or dark.
+- **Hits leave no mark on the ground,** except a nuke's crater.
+
 ## Interface
 
 - **Nothing moves under the mouse** (rules in `CLAUDE.md`).
