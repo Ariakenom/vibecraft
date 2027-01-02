@@ -387,8 +387,8 @@ pub struct Player {
     /// they aren't saved; `pay` adds to `used` at once so that two commands
     /// in one tick can't both spend the same free slot.
     pub used: [u16; N_RES],
-    /// Supply in percent: the difficulty handicap or bonus (the AI's only
-    /// "cheat"). 100 for people.
+    /// Supply in percent: 100 for everyone, people and computers (tests
+    /// give more, and Hard had 130 until January 2027).
     pub supply_pct: u16,
     /// Seconds until the next newcomer may arrive. Saved.
     pub arrive_timer: f32,
@@ -592,12 +592,6 @@ pub struct Game {
     pub mode: u8,
 }
 
-/// A computer player's supply, in percent, at each difficulty: Hard gets a
-/// bonus (Easy plays slower instead, see `EASY_ERA_AT`).
-pub fn handicap(difficulty: u32) -> u16 {
-    if difficulty >= 2 { 130 } else { 100 }
-}
-
 /// One kind of deposit's patches found so far (`Game::patches_found`).
 #[derive(Clone, Copy, Default)]
 pub struct Patches {
@@ -635,9 +629,7 @@ impl Game {
         let n_players = n_players.clamp(2, MAX_PLAYERS as u8);
         let (map, deps, bases) = map::generate(seed, n_players as usize);
         let n = (map.w * map.h) as usize;
-        let handicap = handicap(difficulty);
-        // Player 1 is the human; the computer players get the handicap.
-        let players = (0..=n_players).map(|p| Player::new(if p > 1 { handicap } else { 100 })).collect();
+        let players = (0..=n_players).map(|_| Player::new(100)).collect();
         // Each AI thinks on a slightly different tick, so they don't all spike at once.
         let ais = (0..=n_players).map(|p| Ai::new(difficulty, p > 1, p as f32 * 0.13)).collect();
         let mut g = Game::from_parts(seed, map, deps, Vec::new(), players, n_players, Vec::new(), vec![0; n], ais, PLAYER);
@@ -848,7 +840,7 @@ impl Game {
             ai.on = false;
         }
         for p in self.players.iter_mut().take(seats) {
-            p.supply_pct = 100; // no difficulty handicap between people
+            p.supply_pct = 100;
         }
         for e in self.ents.iter_mut() {
             e.seen = e.owner == local;
@@ -1094,7 +1086,7 @@ impl Game {
     }
 
     /// A computer's skill changed mid-game (a seat given to the computer
-    /// from the host's menu): its supply and difficulty, keeping its plans
+    /// from the host's menu): its difficulty, keeping its plans
     /// and the time of its next attack.
     pub fn set_skill(&mut self, player: u8, difficulty: u32) {
         let d = difficulty.min(2);
@@ -1104,12 +1096,12 @@ impl Game {
         if let Some(ai) = self.ais.get_mut(player as usize) {
             ai.difficulty = d;
         }
-        self.players[player as usize].supply_pct = handicap(d);
+        self.players[player as usize].supply_pct = 100; // (Hard had 130 in older saves)
     }
 
     /// How well one computer player plays (0 Easy, 1 Normal, 2 Hard): each
-    /// seat in the lobby picks its own. Its next attack, wave size and
-    /// supply come from it; at the start of a game, before the recording.
+    /// seat in the lobby picks its own. Its next attack and wave
+    /// size come from it; at the start of a game, before the recording.
     pub fn set_difficulty(&mut self, player: u8, difficulty: u32) {
         let d = difficulty.min(2);
         if player < 1 || player as usize >= self.players.len() {
@@ -1119,7 +1111,7 @@ impl Game {
             let fresh = Ai::new(d, ai.on, 0.0);
             (ai.difficulty, ai.next_attack, ai.wave_size) = (fresh.difficulty, fresh.next_attack, fresh.wave_size);
         }
-        self.players[player as usize].supply_pct = handicap(d);
+        self.players[player as usize].supply_pct = 100; // (Hard had 130 in older saves)
     }
 
     /// Everyone who plays: the seats 1..=n_players, then (in Frontier) the

@@ -9,7 +9,7 @@
 
 use crate::ai::Ai;
 use crate::defs::Kind;
-use crate::game::{handicap, Game, Player, GAIA};
+use crate::game::{Game, Player, GAIA};
 use crate::map_frontier::Site;
 use crate::map::pdist;
 
@@ -67,8 +67,7 @@ impl Game {
         let n = (map.w * map.h) as usize;
         let front = Frontier::new(sites);
         let owners = n_players as usize + front.camps.len();
-        let hc = handicap(difficulty);
-        let players = (0..=owners).map(|p| Player::new(if p > 1 { hc } else { 100 })).collect();
+        let players = (0..=owners).map(|_| Player::new(100)).collect();
         let ais = (0..=owners).map(|p| Ai::new(difficulty, p > 1, p as f32 * 0.13)).collect();
         let mut g = Game::from_parts(seed, map, deps, Vec::new(), players, n_players, Vec::new(), vec![0; n], ais, crate::game::PLAYER);
         for p in n_players as usize + 1..=owners {
@@ -182,7 +181,7 @@ impl Game {
         f.settled += 1;
         // A fresh town: nothing carried over from the last camp in this slot.
         let (diff, phase) = (self.ais[owner as usize].difficulty, owner as f32 * 0.13);
-        self.players[owner as usize] = Player::new(handicap(diff));
+        self.players[owner as usize] = Player::new(100);
         self.ais[owner as usize] = Ai::new(diff, true, phase);
         let cap = self.spawn_building(Kind::Capitol, owner, site.x, site.y, 1.0);
         // Like a start's: it holds no slots.

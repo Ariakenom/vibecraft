@@ -17,12 +17,11 @@ this one cover single systems (economy and eras, Frontier, terrain).
 - **Bonuses you can see.** Avoid plain percentage buffs ("+25% damage"):
   an upgrade should change something visible or noticeable in play (a
   radar facility that shows more, a unit that carries a bomb).
-- **The computer's advantages are few, and labelled.** Hard gets 30% more
-  supply (`handicap` in game.rs), and every computer player sees enemy units
-  through the fog; the lobby says so where you pick one (`SKILL_LABEL` and
-  `SKILL_NOTE` in main.js). Nothing beyond that: make computer players strong
-  through better play and enough resources on the map. Barbarians get no
-  extra supply.
+- **The computer doesn't cheat.** No extra yield, vision or resources for
+  computer players or barbarians; make them strong through better play and
+  enough resources on the map. (In Hard games they had 30% more supply until
+  January 2027; over 24 Skirmish games it won Hard no more than going without.) Still to go: on the big
+  maps it knows where the Capitols are without having found them.
 
 ## Effects
 

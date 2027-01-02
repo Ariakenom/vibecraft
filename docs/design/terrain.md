@@ -141,9 +141,8 @@ see it. It's used for:
   target slips out of sight.
 
 Aircraft see and are seen past everything, buildings see past everything
-(they're tall) and can't hide. The computer still sees enemy units through
-the fog for its plans, as before; its units follow the same sight rules as
-everyone's.
+(they're tall) and can't hide. The computer's plans go by what its own
+units and buildings see (`Game::seen_by`), under the same rules.
 
 ## Whalers
 

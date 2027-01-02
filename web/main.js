@@ -3257,13 +3257,11 @@ let seats = ["host", "ai", "open", "open"];
 let seatDiff = [1, 1, 1, 1];
 // The last game's, by player slot: for Restart.
 const SKILL = ["Easy", "Normal", "Hard"];
-// What each is, said where one is picked: the computer sees more than a
-// person does, and Hard gets more (`handicap` in game.rs).
-const SKILL_LABEL = ["Easy", "Normal", "Hard (+30% supply)"];
+// What each is, said where one is picked.
 const SKILL_NOTE = [
-  "Easy: reaches each era later and keeps fewer soldiers. Sees your units through the fog.",
-  "Normal: the same supply as you. Sees your units through the fog.",
-  "Hard: 30% more of every resource than its buildings make, and more soldiers. Sees your units through the fog.",
+  "Easy: reaches each era later, attacks later and keeps fewer soldiers",
+  "Normal: attacks after about 7 minutes, in growing waves",
+  "Hard: attacks sooner and keeps twice the soldiers Normal does",
 ];
 let room = null;        // the lobby's room (and then the game's)
 let roomCode = null;    // my own lobby's code, kept for the whole visit so my link keeps working
@@ -3491,7 +3489,7 @@ function renderComputers(box, show, ok, put) {
   label.className = "label";
   label.textContent = "Computers";
   box.append(label);
-  SKILL.forEach((n, d) => box.append(chip(`ai:${d}`, SKILL_LABEL[d], "", true, `${SKILL_NOTE[d]}\nDrag onto a seat to have a computer play it (or click, then click the seat)`)));
+  SKILL.forEach((n, d) => box.append(chip(`ai:${d}`, n, "", true, `${SKILL_NOTE[d]}. On the big maps every computer knows where the other Capitols are.\nDrag onto a seat to have a computer play it (or click, then click the seat)`)));
   if (ok && put) dropTarget(box, ok, put);
 }
 
