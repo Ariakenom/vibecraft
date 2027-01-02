@@ -293,7 +293,7 @@ struct Town<'a> {
     /// Best first.
     houses: &'a [Kind],
     capitols: u32,
-    /// The player's supply handicap, in percent.
+    /// The player's supply in percent (`Player::supply_pct`).
     pct: u32,
     /// Deposits the player has found, by `Dep`.
     found: &'a [bool; 16],

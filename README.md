@@ -720,10 +720,11 @@ It's single player, and battles aren't saved or kept as replays.
   boats, and on Normal (2) and Hard (4) a few warships, which guard its
   harbour, go for enemy boats near home and sail with its attack waves for
   the coast nearest the target (in the Industrial era ironclads and
-  submarines in turn). It doesn't use transports or nuclear submarines yet. Easy, Normal and Hard
-  differ in how much of its people it puts under arms, how soon it attacks,
-  and, on Hard, 30% more supply. All of them see enemy units through the
-  fog. The lobby says both where you pick a computer.
+  submarines in turn). Where its rivals are all across the sea, its waves sail in
+  transports. It doesn't use nuclear submarines yet. Easy, Normal and Hard
+  differ in how much of its people it puts under arms and how soon it
+  attacks. None has extra supply, and they see enemy units only when
+  something of theirs does.
 - **Maps:** two players get 120×120 tiles of land and coast with 180°
   symmetry; three or four get 144×144 with four-way symmetry, so every
   start is the same, just turned. Round it lies open sea, 18 more tiles on

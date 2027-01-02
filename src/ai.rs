@@ -1,8 +1,9 @@
 //! The computer opponent. It plays by the same rules as you: it holds slots
 //! for everything it has, it needs people at home to work its producers,
 //! its builders walk and are used up, its buildings take time. It only
-//! builds on ground it has explored, so it sends a scout out early. (It
-//! does see enemy units through the fog, and gets more supply on Hard.)
+//! builds on ground it has explored, so it sends a scout out early, and it
+//! knows of enemy units only what its own units and buildings see
+//! (`Game::seen_by`).
 //!
 //! Every half second it thinks, in three parts:
 //! - the **economy**: keep a few builders; keep beds ahead of people (a hut
@@ -1444,7 +1445,7 @@ impl Game {
         }
         // Enemy boats near home: the warships go for them.
         let home = c.home;
-        let foe = self.ents.iter().find(|e| e.alive && e.owner != me && e.owner != 0 && e.kind.is_naval() && Game::spotted_by(e, me) && pdist(home.0, home.1, e.x, e.y) < 30.0).map(|e| (e.x, e.y));
+        let foe = self.ents.iter().find(|e| e.alive && e.owner != me && e.owner != 0 && e.kind.is_naval() && Game::spotted_by(e, me) && pdist(home.0, home.1, e.x, e.y) < 30.0 && self.seen_by(me, e)).map(|e| (e.x, e.y));
         if let Some((x, y)) = foe {
             for id in self.navy(me) {
                 if self.ents[id as usize].order == Order::Idle {
@@ -1835,6 +1836,17 @@ impl Game {
         }
     }
 
+    /// Does `me` see entity `e` now, with any of its units or buildings?
+    /// (As a person's fog has it: `update_fog`.)
+    pub(crate) fn seen_by(&self, me: u8, e: &Entity) -> bool {
+        self.satellite_on(me) || self.own(me).any(|o| {
+            o.aboard == 0
+                && self.staked(o)
+                && pdist(o.x, o.y, e.x, e.y) <= self.sight_of(o) + o.kind.stats().size as f32 / 2.0
+                && self.sees_ent(o.id as usize, e.id as usize)
+        })
+    }
+
     /// An enemy soldier in our town: near home, or close to any of our
     /// buildings. Enemy workers building nearby don't count.
     fn intruder(&self, me: u8, bx: f32, by: f32) -> Option<(f32, f32)> {
@@ -1845,7 +1857,7 @@ impl Game {
         self.ents
             .iter()
             .filter(|e| e.alive && e.aboard == 0 && e.owner != me && e.owner != 0 && e.kind.is_military() && !e.kind.is_air() && !e.kind.is_naval())
-            .find(|e| pdist(bx, by, e.x, e.y) < 34.0 && ours.iter().any(|&(x, y)| pdist(x, y, e.x, e.y) < 8.0))
+            .find(|e| pdist(bx, by, e.x, e.y) < 34.0 && ours.iter().any(|&(x, y)| pdist(x, y, e.x, e.y) < 8.0) && self.seen_by(me, e))
             .map(|e| (e.x, e.y))
     }
 
@@ -1853,7 +1865,7 @@ impl Game {
     fn enemy_unit_near(&self, me: u8, x: f32, y: f32, r: f32) -> Option<(f32, f32)> {
         self.ents
             .iter()
-            .find(|e| e.alive && e.aboard == 0 && e.owner != me && e.owner != 0 && e.kind.holds_bed() && !e.kind.is_naval() && pdist(x, y, e.x, e.y) < r)
+            .find(|e| e.alive && e.aboard == 0 && e.owner != me && e.owner != 0 && e.kind.holds_bed() && !e.kind.is_naval() && pdist(x, y, e.x, e.y) < r && self.seen_by(me, e))
             .map(|e| (e.x, e.y))
     }
 

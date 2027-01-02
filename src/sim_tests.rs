@@ -565,14 +565,14 @@ fn easy_computer_players_pace_their_eras() {
 }
 
 /// Each computer seat has its own skill: an Easy and a Hard player in the
-/// same game, each with its own supply and its own pace.
+/// same game, each with its own pace and nobody with extra supply.
 #[test]
 fn each_computer_player_has_its_own_difficulty() {
     let mut g = Game::new(3, 1, 3);
     g.set_difficulty(2, 0);
     g.set_difficulty(3, 2);
     assert_eq!((g.ais[2].difficulty, g.players[2].supply_pct), (0, 100));
-    assert_eq!((g.ais[3].difficulty, g.players[3].supply_pct), (2, 130));
+    assert_eq!((g.ais[3].difficulty, g.players[3].supply_pct), (2, 100));
     assert!(g.ais[2].next_attack > g.ais[3].next_attack, "Easy attacks later than Hard");
     // The Easy one keeps its pace: no era before its time.
     for a in g.ais.iter_mut() {
@@ -3176,4 +3176,28 @@ fn diag_group_orders() {
             }
         }
     }
+}
+
+/// The computer knows of an enemy by its town only if something of its own
+/// sees them: not in a wood.
+#[test]
+fn the_computer_sees_no_further_than_its_own() {
+    let mut g = Game::new(1, 1, 2);
+    for a in g.ais.iter_mut() {
+        a.on = false;
+    }
+    let c = g.find_first(2, Kind::Capitol).unwrap();
+    let home = (g.ents[c].x, g.ents[c].y);
+    let spy = g.spawn_unit(Kind::Spearman, 1, home.0 + 6.0, home.1 + 6.0);
+    g.tick();
+    assert!(g.seen_by(2, &g.ents[spy as usize]), "in the open by the Capitol");
+    // Further off than anything of theirs sees: hidden until someone comes.
+    let far = (if home.0 > 60.0 { home.0 - 45.0 } else { home.0 + 45.0 }, home.1);
+    (g.ents[spy as usize].x, g.ents[spy as usize].y) = far;
+    assert!(!g.seen_by(2, &g.ents[spy as usize]), "45 tiles off, nobody near");
+    let guard = g.spawn_unit(Kind::Spearman, 2, far.0 + 5.0, far.1);
+    g.map.cover.fill(true);
+    assert!(!g.seen_by(2, &g.ents[spy as usize]), "a guard 5 tiles off, in a wood");
+    g.ents[guard as usize].x = far.0 + 2.0;
+    assert!(g.seen_by(2, &g.ents[spy as usize]), "a guard 2 tiles off");
 }

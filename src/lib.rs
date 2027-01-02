@@ -576,7 +576,7 @@ pub extern "C" fn command(owner: u32, code: u32, n: u32, x: f32, y: f32, arg: u3
             let p = arg.min(4) as u8;
             w.game.set_ai(p, false);
             if let Some(pl) = w.game.players.get_mut(p as usize) {
-                pl.supply_pct = 100; // no difficulty handicap between people
+                pl.supply_pct = 100;
             }
             return 0;
         }
