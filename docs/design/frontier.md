@@ -2,7 +2,7 @@
 
 Status: November 2026. Built and tested on branch `frontier`: natively,
 in wasm (`node test/wasm.mjs`) and in headless Chromium
-(`test/browser/frontier.mjs`). Not yet played by a person, and not timed on
+(`test/browser/frontier.mjs`), and played by people since. Not timed on
 a real GPU (the tests use software WebGL).
 
 ## The idea
@@ -148,8 +148,6 @@ graphics card: `bakeTerrain`.)
 
 ## Not done yet
 
-- **Play it.** A person playing a whole game: whether it's fun, how it
-  feels to explore, whether camps are too slow or too hard.
 - **Frame times on a real GPU.** Software WebGL takes 1.5 s a frame even in
   Skirmish, so the tests can't tell. The page's own work is 4 ms a frame.
 - **Multiplayer cost.** A correction re-runs several ticks; at about 10 ms

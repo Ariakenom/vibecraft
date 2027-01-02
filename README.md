@@ -35,6 +35,7 @@ screen. Friends on your network use your computer's address, e.g.
 | src/econ.rs          | An economy calculator: the fewest buildings for each era and a silo (tests use it) |
 | src/map.rs           | Tile map and the symmetric map generator                        |
 | src/path.rs          | A* pathfinding                                                  |
+| src/group.rs         | Sending a group somewhere: one search for all, and a place for each |
 | src/game.rs          | The simulation: orders, movement, slots, building, combat, fog, victory |
 | src/ai.rs            | The computer opponent                                           |
 | src/battle.rs        | The battle test: its field, putting armies down, the computer's side |
@@ -643,10 +644,10 @@ It's single player, and battles aren't saved or kept as replays.
   ranged ones (bows, crossbows, machine guns), and ranged units beat line
   infantry; siege (trebuchets, cannon, field guns, bombers, rocket
   artillery) smashes buildings.
-  Ten townhouses (full cottages with five goods, grown with brick) bring
+  Six townhouses (full cottages with five goods, grown with brick) bring
   the Gunpowder era: saltpeter works and powder mills, carpenters,
   printers and the circus; musketeers, dragoons and cannon.
-  Ten tenements (full townhouses with seven goods, grown with more brick) bring
+  Eight tenements (full townhouses with seven goods, grown with more brick) bring
   the Industrial era: coal mines, steel mills, explosives works,
   canneries, coal yards, presses and factories; riflemen, machine gunners
   and field guns.
@@ -667,7 +668,7 @@ It's single player, and battles aren't saved or kept as replays.
   water and buildings and only fighters, machine gunners, infantry, towers
   and the Capitol can hit them; bombers flatten buildings but need fighters
   to protect them.
-  Ten tower blocks (full apartment blocks with eleven goods) bring the
+  Twelve tower blocks (full apartment blocks with eleven goods) bring the
   Atomic era: uranium mines, reactors, car and TV plants, rocket artillery,
   jets, and the **missile silo**. Everyone is told when a silo is built,
   when it starts arming and when the nuke is ready. A silo arms a nuke in
@@ -721,7 +722,8 @@ It's single player, and battles aren't saved or kept as replays.
   the coast nearest the target (in the Industrial era ironclads and
   submarines in turn). It doesn't use transports or nuclear submarines yet. Easy, Normal and Hard
   differ in how much of its people it puts under arms, how soon it attacks,
-  and its supply (80%, 100%, 130%).
+  and, on Hard, 30% more supply. All of them see enemy units through the
+  fog. The lobby says both where you pick a computer.
 - **Maps:** two players get 120×120 tiles of land and coast with 180°
   symmetry; three or four get 144×144 with four-way symmetry, so every
   start is the same, just turned. Round it lies open sea, 18 more tiles on
