@@ -10,6 +10,7 @@ mod ai;
 mod defs;
 mod econ;
 mod game;
+mod group;
 mod map;
 mod map_frontier;
 mod map_world;

@@ -176,3 +176,11 @@ See the [game rework checklist](rework.md) for current playtests and improvement
 - **Trace from the end screen** (Dec 2026): "Download trace" beside the
   replay's buttons (`traceDlBtn` in main.js) saves the trace's JSON as a
   file. F8 does nothing once the game is over.
+- **Groups find their way together** (Jan 2027, `src/group.rs`): one search
+  for the whole group instead of one each, places given out in the order the
+  units stand, and the nearest ground they can reach when they can't get to
+  the click. 60 units sent 60 tiles took 11 to 145 ms on one tick, and up to
+  669 ms on a Globe when they couldn't get there; now 20 ms at most, mostly
+  under 6 (natively; `cargo test --release diag_group_orders -- --ignored
+  --nocapture`). The computer's waves go the same way (`ai_duel`, 24 maps:
+  won 25, lost 21). Attack orders on one target still search one by one.

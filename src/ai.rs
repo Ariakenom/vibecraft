@@ -1633,10 +1633,7 @@ impl Game {
             if there * 10 >= c.army.len() * 8 || self.time >= self.ais[me as usize].gather_until {
                 self.ais[me as usize].gather = None;
                 if let Some((tx, ty)) = self.wave_target(me, bx, by, &c.reach) {
-                    let spots = formation_around(c.army.len(), tx, ty);
-                    for (&id, &(x, y)) in c.army.iter().zip(&spots) {
-                        self.order_attack_move(id, x, y);
-                    }
+                    self.order_group(&c.army, tx, ty, true);
                 }
             }
             return;
@@ -1685,10 +1682,7 @@ impl Game {
                 }
                 // First gather a third of the way there, then go together.
                 let (gx, gy) = { let (dx, dy) = delta(bx, by, tx, ty); let (x, y, _) = crate::map::travel(bx, by, dx * 0.3, dy * 0.3); (x, y) };
-                let spots = formation_around(c.army.len(), gx, gy);
-                for (&id, &(x, y)) in c.army.iter().zip(&spots) {
-                    self.order_move(id, x, y);
-                }
+                self.order_group(&c.army, gx, gy, false);
                 let ai = &mut self.ais[me as usize];
                 ai.gather = Some((gx, gy));
                 ai.gather_until = self.time + 45.0;
@@ -1898,17 +1892,6 @@ impl Game {
             .min_by(|a, b| pdist(bx, by, a.x, a.y).total_cmp(&pdist(bx, by, b.x, b.y)))
             .map(|e| (e.x, e.y))
     }
-}
-
-/// Spots in a loose square around (x, y), one per unit, so a wave doesn't
-/// pile onto one point.
-fn formation_around(n: usize, x: f32, y: f32) -> Vec<(f32, f32)> {
-    let cols = (n as f32).sqrt().ceil().max(1.0) as usize;
-    let off = (cols as f32 - 1.0) / 2.0;
-    (0..n).map(|k| {
-        let (px, py, _) = crate::map::travel(x, y, ((k % cols) as f32 - off) * 0.9, ((k / cols) as f32 - off) * 0.9);
-        (px, py)
-    }).collect()
 }
 
 /// Does a footprint have a tile next to it (corners included) in `reach`?

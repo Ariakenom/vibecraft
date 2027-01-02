@@ -1,6 +1,6 @@
 //! A* pathfinding on the tile grid.
 
-use crate::map::{delta, Map};
+use crate::map::{delta, pdist, Map};
 use std::cmp::Ordering;
 use std::collections::BinaryHeap;
 
@@ -199,5 +199,93 @@ impl Pathfinder {
         }
         out.reverse();
         out
+    }
+
+    /// One search for a whole group, backwards: from the tile `end` until it
+    /// has met every tile in `from`. True if it did; `way_home` then gives
+    /// each its way. With `limited` it gives up after `limit` tiles, as
+    /// `find` does; without, it goes on, so ask only for tiles known to
+    /// connect with `end`.
+    pub fn find_from(&mut self, map: &Map, naval: bool, end: (i32, i32), from: &[usize], limited: bool) -> bool {
+        let _s = crate::prof::span(crate::prof::Part::Paths);
+        self.generation += 1;
+        let stamp = self.generation;
+        self.heap.clear();
+        let w = map.w;
+        let mut wanted = from.to_vec();
+        wanted.sort_unstable();
+        wanted.dedup();
+        let Some(&first) = from.first() else { return true };
+        let middle = |i: usize| ((i as i32 % w) as f32 + 0.5, (i as i32 / w) as f32 + 0.5);
+        // No step nearer to anyone than this far from the first of them,
+        // less how far the others stand from it.
+        let (fx, fy) = middle(first);
+        let spread = wanted.iter().map(|&i| { let (x, y) = middle(i); pdist(fx, fy, x, y) }).fold(0.0, f32::max);
+        let h_of = |i: usize| { let (x, y) = middle(i); (pdist(x, y, fx, fy) - spread).max(0.0) };
+        let start = map.idx(end.0, end.1);
+        self.g[start] = 0.0;
+        self.seen[start] = stamp;
+        self.parent[start] = start as u32;
+        self.heap.push(Open { f: h_of(start), idx: start as u32 });
+        let (mut left, mut expanded) = (wanted.len(), 0);
+        while let Some(Open { idx, .. }) = self.heap.pop() {
+            let i = idx as usize;
+            if self.closed[i] == stamp {
+                continue;
+            }
+            self.closed[i] = stamp;
+            if wanted.binary_search(&i).is_ok() {
+                left -= 1;
+                if left == 0 {
+                    break;
+                }
+            }
+            expanded += 1;
+            if limited && expanded > self.limit {
+                break;
+            }
+            let (x, y) = (idx as i32 % w, idx as i32 / w);
+            for (dx, dy) in DIRS {
+                let (nx, ny) = (x + dx, y + dy);
+                if !map.inside(nx, ny) {
+                    continue;
+                }
+                let ni = map.idx(nx, ny);
+                // (Someone may stand where nobody can walk, a tile just
+                // built on, and still walk off it.)
+                if self.closed[ni] == stamp || !(map.passable_for(naval, nx, ny) || wanted.binary_search(&ni).is_ok()) {
+                    continue;
+                }
+                let diagonal = dx != 0 && dy != 0;
+                if diagonal && (!map.passable_for(naval, x + dx, y) || !map.passable_for(naval, x, y + dy)) {
+                    continue;
+                }
+                let ng = self.g[i] + if diagonal { std::f32::consts::SQRT_2 } else { 1.0 };
+                if self.seen[ni] != stamp || ng < self.g[ni] {
+                    self.seen[ni] = stamp;
+                    self.g[ni] = ng;
+                    self.parent[ni] = idx;
+                    self.heap.push(Open { f: ng + h_of(ni), idx: ni as u32 });
+                }
+            }
+        }
+        if crate::prof::on() {
+            crate::prof::path_tiles(expanded);
+        }
+        left == 0
+    }
+
+    /// After `find_from`: the tiles from `from` (not included) to its end,
+    /// or None if that search didn't meet it.
+    pub fn way_home(&self, map: &Map, from: usize) -> Option<Vec<(i32, i32)>> {
+        if self.closed[from] != self.generation {
+            return None;
+        }
+        let (mut out, mut i) = (Vec::new(), from);
+        while self.parent[i] as usize != i {
+            i = self.parent[i] as usize;
+            out.push((i as i32 % map.w, i as i32 / map.w));
+        }
+        Some(out)
     }
 }

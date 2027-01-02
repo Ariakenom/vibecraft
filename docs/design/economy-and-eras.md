@@ -172,11 +172,11 @@ so on. Each good has an era.
 | Tier | House | Max goods | Max residents | Goods that unlock in this era |
 |---|---|---|---|---|
 | 0 Ancient | Hut | 3 | 6 | grain, fish, meat, fruit |
-| 1 Medieval | Cottage | 5 | 12 | bread, clothes, beer |
-| 2 Gunpowder | Townhouse | 7 | 18 | furniture, books, circus shows |
-| 3 Industrial | Tenement | 9 | 24 | canned food, heating, newspapers |
-| 4 Modern | Apartment | 11 | 30 | electricity, radios |
-| 5 Atomic | Tower block | 13 | 36 | cars, TVs |
+| 1 Medieval | Cottage | 5 | 10 | bread, clothes, beer |
+| 2 Gunpowder | Townhouse | 7 | 14 | furniture, books, circus shows |
+| 3 Industrial | Tenement | 9 | 18 | canned food, heating, newspapers |
+| 4 Modern | Apartment | 11 | 22 | electricity, radios |
+| 5 Atomic | Tower block | 13 | 26 | cars, TVs |
 
 ### House tiers and eras
 
