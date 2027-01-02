@@ -1819,19 +1819,6 @@ impl Game {
         self.ents[id as usize].set_order(Order::Work(target));
     }
 
-    /// Positions in a loose square formation around a point.
-    fn formation(n: usize, x: f32, y: f32) -> Vec<(f32, f32)> {
-        let cols = (n as f32).sqrt().ceil() as usize;
-        let sp = 0.8;
-        (0..n)
-            .map(|k| {
-                let (c, r) = ((k % cols) as f32, (k / cols) as f32);
-                let off = (cols as f32 - 1.0) / 2.0;
-                (x + (c - off) * sp, y + (r - off) * sp)
-            })
-            .collect()
-    }
-
     /// What's under a map position. With `fog`, only what the local player
     /// can see counts (for the mouse). The simulation itself always picks
     /// with `fog: false`, because each player's computer has different fog
@@ -1993,10 +1980,7 @@ impl Game {
                 }
             }
             Intent::Move => {
-                let spots = Self::formation(units.len(), x, y);
-                for (&u, &(fx, fy)) in units.iter().zip(spots.iter()) {
-                    self.order_move(u, fx, fy);
-                }
+                self.order_group(&units, x, y, false);
             }
             Intent::Board(t) => {
                 let mut n = 0.0;
@@ -2017,7 +2001,7 @@ impl Game {
                 }
             }
             Intent::Unload => {
-                let spots = Self::formation(units.len(), x, y);
+                let spots = crate::group::formation(units.len(), x, y);
                 for (&u, &(fx, fy)) in units.iter().zip(spots.iter()) {
                     if self.ents[u as usize].kind == Kind::Transport && self.cargo(u).next().is_some() {
                         self.ents[u as usize].set_order(Order::Unload { x, y });
@@ -2067,17 +2051,9 @@ impl Game {
                 self.smart_order(&ids, x, y, owner);
             }
             Command::AttackMove { ids, x, y } => {
-                for id in own(self, &ids) {
-                    if self.ents[id as usize].is_building() {
-                        continue;
-                    }
-                    // Anyone who can fight, workers too.
-                    if self.ents[id as usize].kind.stats().attack > 0.0 {
-                        self.order_attack_move(id, x, y);
-                    } else {
-                        self.order_move(id, x, y);
-                    }
-                }
+                // (Anyone who can fight, workers too; the rest just go.)
+                let units: Vec<u32> = own(self, &ids).into_iter().filter(|&id| !self.ents[id as usize].is_building()).collect();
+                self.order_group(&units, x, y, true);
             }
             Command::Stop { ids } => {
                 for id in own(self, &ids) {
@@ -2550,7 +2526,7 @@ impl Game {
             return self.ents[i].set_order(Order::Idle);
         };
         let cargo: Vec<usize> = self.cargo(id).collect();
-        let spots = Self::formation(cargo.len(), x, y);
+        let spots = crate::group::formation(cargo.len(), x, y);
         for (k, j) in cargo.into_iter().enumerate() {
             let e = &mut self.ents[j];
             e.aboard = 0;
@@ -3008,6 +2984,12 @@ impl Game {
     fn compute_path(&mut self, i: usize, goal: Goal) {
         let (x, y, naval) = (self.ents[i].x, self.ents[i].y, self.ents[i].kind.is_naval());
         let tiles = self.pf.find(&self.map, naval, x, y, &goal);
+        self.follow(i, naval, goal, &tiles);
+    }
+
+    /// Give unit `i` its way to `goal`: these tiles, straightened.
+    pub(crate) fn follow(&mut self, i: usize, naval: bool, goal: Goal, tiles: &[(i32, i32)]) {
+        let (x, y) = (self.ents[i].x, self.ents[i].y);
         let pts: Vec<(f32, f32)> = tiles.iter().map(|&(tx, ty)| (tx as f32 + 0.5, ty as f32 + 0.5)).collect();
         // String-pulling: skip waypoints we can see past, so units walk in straight lines.
         let mut smooth = Vec::with_capacity(pts.len());

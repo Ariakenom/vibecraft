@@ -3125,3 +3125,55 @@ fn a_towns_nearest_coal_oil_bauxite_and_uranium_are_guarded() {
         }
     }
 }
+
+/// What ordering 60 units 60 tiles away costs, on each kind of map, to
+/// ground they can walk to and ground they can't.
+#[test]
+#[ignore]
+fn diag_group_orders() {
+    for (name, mode) in [("Skirmish", 0u32), ("Frontier large", 2), ("Globe", 4)] {
+        for seed in [1u32, 2, 3] {
+            let mut g = Game::of_mode(seed, 0, 2, mode);
+            for a in g.ais.iter_mut() { a.on = false; }
+            let c = g.find_first(1, Kind::Capitol).unwrap();
+            let (cx, cy) = (g.ents[c].x, g.ents[c].y);
+            let mut ids = vec![];
+            for k in 0..60 {
+                let (x, y) = (cx + (k % 8) as f32 * 0.8 - 2.8, cy + (k / 8) as f32 * 0.8 - 2.8);
+                if g.map.passable(x.floor() as i32, y.floor() as i32) { ids.push(g.spawn_unit(Kind::Spearman, 1, x, y)); }
+            }
+            for _ in 0..40 { g.tick(); g.events.clear(); }
+            let t0 = std::time::Instant::now();
+            for _ in 0..100 { g.tick(); g.events.clear(); }
+            let base = t0.elapsed().as_secs_f64() * 10.0;
+            let reach = g.reach_for_tests(cx, cy - 2.0);
+            let (w, h) = (g.map.w, g.map.h);
+            // Ground nearest 60 tiles off that they can walk to, and that they can't.
+            let mut best = [(f32::MAX, 0.0f32, 0.0f32); 2];
+            for y in 0..h { for x in 0..w {
+                if !g.map.passable(x, y) { continue; }
+                let i = g.map.idx(x, y);
+                let d = (crate::map::pdist(cx, cy, x as f32, y as f32) - 60.0).abs();
+                let s = if reach[i] { 0 } else { 1 };
+                if d < best[s].0 { best[s] = (d, x as f32 + 0.5, y as f32 + 0.5); }
+            } }
+            for (what, b) in [("reachable", best[0]), ("unreachable", best[1])] {
+                if b.0 == f32::MAX { println!("{name} {seed} {what}: none"); continue; }
+                let mut h = g.clone();
+                let t = std::time::Instant::now();
+                h.smart_order(&ids, b.1, b.2, 1);
+                let order = t.elapsed().as_secs_f64() * 1000.0;
+                let (mut worst, mut over, mut tot) = (0.0f64, 0, 0.0);
+                for _ in 0..1200 {
+                    // (Nobody feeds them: keep them alive for the walk.)
+                    for &i in &ids { h.ents[i as usize].hp = 50.0; }
+                    let t = std::time::Instant::now();
+                    h.tick(); h.events.clear();
+                    let ms = t.elapsed().as_secs_f64() * 1000.0;
+                    worst = worst.max(ms); tot += ms; if ms > 10.0 { over += 1; }
+                }
+                println!("{name} seed {seed} {what} ({:.0} off 60): idle tick {base:.2} ms, order {order:.1} ms, worst tick {worst:.1} ms, mean over 60 s {:.2}, ticks >10ms {over}, standing within 8 tiles {}", b.0, tot / 1200.0, ids.iter().filter(|&&i| h.alive(i) && crate::map::pdist(h.ents[i as usize].x, h.ents[i as usize].y, b.1, b.2) < 8.0).count());
+            }
+        }
+    }
+}
